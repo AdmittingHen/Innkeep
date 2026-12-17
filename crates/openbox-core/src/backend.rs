@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! The interface every CPU backend implements.
+//!
+//! A backend runs guest instructions until the guest does something the VMM
+//! has to handle (port I/O, MMIO, HLT), then returns a [`VcpuExit`]. KVM,
+//! WHP and Hypervisor.framework all work this way, and the software emulator
+//! mimics it, so the device layer and run loop never know which one is in use.
+
+use std::sync::Arc;
+
+use crate::error::Result;
+use crate::memory::GuestMemory;
+
+/// A way of running guest CPUs on this host.
+pub trait Accelerator {
+    /// Short name used on the command line, e.g. `kvm` or `emu`.
+    fn name(&self) -> &'static str;
+
+    /// Checks whether this backend can run here. Returns a reason if not.
+    fn probe(&self) -> std::result::Result<(), String>;
+
+    /// Creates a VM whose RAM is `memory`.
+    fn create_vm(&self, memory: Arc<GuestMemory>) -> Result<Box<dyn Vm>>;
+}
+
+/// One virtual machine on a backend.
+pub trait Vm {
+    /// Creates a virtual CPU that starts executing at `entry`.
+    fn create_vcpu(&mut self, id: u32, entry: &RealModeEntry) -> Result<Box<dyn Vcpu>>;
+}
+
+/// One virtual CPU.
+pub trait Vcpu {
+    /// Runs the guest until it needs the VMM.
+    fn run(&mut self) -> Result<VcpuExit>;
+
+    /// Supplies the value for the last [`VcpuExit::IoIn`]; it is delivered to
+    /// the guest on the next [`Vcpu::run`].
+    fn set_io_in_data(&mut self, value: u32);
+
+    /// Reads the general-purpose registers (for debugging and snapshots).
+    fn registers(&self) -> Result<CpuRegisters>;
+}
+
+/// Where a 16-bit real-mode guest starts. Later milestones add protected and
+/// long-mode entry for booting Linux and UEFI directly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RealModeEntry {
+    pub cs: u16,
+    pub ip: u16,
+    pub ss: u16,
+    pub sp: u16,
+}
+
+impl RealModeEntry {
+    /// Code and stack in segment 0, starting at `ip`, stack below it.
+    pub fn flat(ip: u16) -> Self {
+        Self {
+            cs: 0,
+            ip,
+            ss: 0,
+            sp: ip,
+        }
+    }
+}
+
+/// Why the vCPU stopped running guest code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VcpuExit {
+    /// `OUT` instruction: `size` is 1, 2 or 4 bytes.
+    IoOut { port: u16, size: u8, value: u32 },
+    /// `IN` instruction: answer with [`Vcpu::set_io_in_data`].
+    IoIn { port: u16, size: u8 },
+    /// `HLT` instruction.
+    Halt,
+    /// The guest shut down or triple-faulted.
+    Shutdown(String),
+    /// The backend's time slice ended with nothing for the VMM to do. The
+    /// run loop just calls `run` again; this keeps a busy guest from
+    /// blocking the VMM (pause, timers, UI) forever.
+    Yield,
+}
+
+/// x86 general-purpose and segment registers, 16-bit view.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CpuRegisters {
+    pub ax: u16,
+    pub bx: u16,
+    pub cx: u16,
+    pub dx: u16,
+    pub si: u16,
+    pub di: u16,
+    pub bp: u16,
+    pub sp: u16,
+    pub ip: u16,
+    pub flags: u16,
+    pub cs: u16,
+    pub ds: u16,
+    pub es: u16,
+    pub ss: u16,
+}

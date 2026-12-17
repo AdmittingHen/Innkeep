@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/openbox-core",
+    "crates/openbox-emu",
+    "crates/openbox-kvm",
+    "crates/openbox-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+repository = "https://github.com/AdmittingHen/OpenVM"
+rust-version = "1.80"
+
+[workspace.dependencies]
+openbox-core = { path = "crates/openbox-core" }
+openbox-emu = { path = "crates/openbox-emu" }
+openbox-kvm = { path = "crates/openbox-kvm" }
+thiserror = "2"

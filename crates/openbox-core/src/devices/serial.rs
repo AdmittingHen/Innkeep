@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! A 16550A UART, enough for guests (and later Linux's `console=ttyS0`) to
+//! print to the host. Receive and interrupts arrive in a later milestone.
+
+use std::collections::VecDeque;
+use std::io::Write;
+use std::sync::{Arc, Mutex};
+
+use crate::bus::{DeviceAction, PioDevice};
+
+/// Standard COM1 base port; the UART uses 8 ports from here.
+pub const COM1_PORT: u16 = 0x3F8;
+
+const DATA: u16 = 0; // THR (write) / RBR (read); DLL when DLAB=1
+const IER: u16 = 1; // DLM when DLAB=1
+const IIR_FCR: u16 = 2;
+const LCR: u16 = 3;
+const MCR: u16 = 4;
+const LSR: u16 = 5;
+const MSR: u16 = 6;
+const SCR: u16 = 7;
+
+const LCR_DLAB: u8 = 0x80;
+const LSR_DATA_READY: u8 = 0x01;
+const LSR_THR_EMPTY: u8 = 0x20;
+const LSR_TX_IDLE: u8 = 0x40;
+const IIR_NO_INTERRUPT: u8 = 0x01;
+
+pub struct Serial16550 {
+    out: Box<dyn Write + Send>,
+    input: VecDeque<u8>,
+    ier: u8,
+    lcr: u8,
+    mcr: u8,
+    scr: u8,
+    divisor: u16,
+}
+
+impl Serial16550 {
+    pub fn new(out: Box<dyn Write + Send>) -> Self {
+        Self {
+            out,
+            input: VecDeque::new(),
+            ier: 0,
+            lcr: 0x03, // 8N1
+            mcr: 0,
+            scr: 0,
+            divisor: 12, // 9600 baud
+        }
+    }
+
+    /// Queues bytes for the guest to read.
+    pub fn push_input(&mut self, bytes: &[u8]) {
+        self.input.extend(bytes);
+    }
+
+    fn dlab(&self) -> bool {
+        self.lcr & LCR_DLAB != 0
+    }
+}
+
+impl PioDevice for Serial16550 {
+    fn read(&mut self, offset: u16, _size: u8) -> u32 {
+        let v = match offset {
+            DATA if self.dlab() => self.divisor as u8,
+            DATA => self.input.pop_front().unwrap_or(0),
+            IER if self.dlab() => (self.divisor >> 8) as u8,
+            IER => self.ier,
+            IIR_FCR => IIR_NO_INTERRUPT,
+            LCR => self.lcr,
+            MCR => self.mcr,
+            LSR => {
+                let ready = if self.input.is_empty() {
+                    0
+                } else {
+                    LSR_DATA_READY
+                };
+                LSR_THR_EMPTY | LSR_TX_IDLE | ready
+            }
+            MSR => 0xB0, // CTS, DSR, DCD asserted
+            SCR => self.scr,
+            _ => 0xFF,
+        };
+        u32::from(v)
+    }
+
+    fn write(&mut self, offset: u16, _size: u8, value: u32) -> DeviceAction {
+        let v = value as u8;
+        match offset {
+            DATA if self.dlab() => self.divisor = (self.divisor & 0xFF00) | u16::from(v),
+            DATA => {
+                // Console output failing must not crash the guest.
+                let _ = self.out.write_all(&[v]);
+                let _ = self.out.flush();
+            }
+            IER if self.dlab() => self.divisor = (self.divisor & 0x00FF) | (u16::from(v) << 8),
+            IER => self.ier = v & 0x0F,
+            LCR => self.lcr = v,
+            MCR => self.mcr = v & 0x1F,
+            SCR => self.scr = v,
+            _ => {}
+        }
+        DeviceAction::Continue
+    }
+}
+
+/// A clonable in-memory sink, useful for tests and for capturing guest output.
+#[derive(Clone, Default)]
+pub struct SharedBuffer(Arc<Mutex<Vec<u8>>>);
+
+impl SharedBuffer {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn contents(&self) -> Vec<u8> {
+        self.0.lock().expect("buffer lock poisoned").clone()
+    }
+
+    pub fn to_string_lossy(&self) -> String {
+        String::from_utf8_lossy(&self.contents()).into_owned()
+    }
+}
+
+impl Write for SharedBuffer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .expect("buffer lock poisoned")
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transmits_and_reports_empty_thr() {
+        let buf = SharedBuffer::new();
+        let mut uart = Serial16550::new(Box::new(buf.clone()));
+        assert_eq!(uart.read(LSR, 1) as u8 & LSR_THR_EMPTY, LSR_THR_EMPTY);
+        for b in b"hi" {
+            uart.write(DATA, 1, u32::from(*b));
+        }
+        assert_eq!(buf.to_string_lossy(), "hi");
+    }
+
+    #[test]
+    fn divisor_latch_does_not_transmit() {
+        let buf = SharedBuffer::new();
+        let mut uart = Serial16550::new(Box::new(buf.clone()));
+        uart.write(LCR, 1, 0x83);
+        uart.write(DATA, 1, 0x01);
+        uart.write(IER, 1, 0x00);
+        assert_eq!(uart.read(DATA, 1), 1);
+        uart.write(LCR, 1, 0x03);
+        assert!(buf.contents().is_empty());
+    }
+
+    #[test]
+    fn receives_queued_input() {
+        let mut uart = Serial16550::new(Box::new(std::io::sink()));
+        uart.push_input(b"k");
+        assert_eq!(uart.read(LSR, 1) as u8 & LSR_DATA_READY, LSR_DATA_READY);
+        assert_eq!(uart.read(DATA, 1), u32::from(b'k'));
+        assert_eq!(uart.read(LSR, 1) as u8 & LSR_DATA_READY, 0);
+    }
+}

@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Backend-independent core of the OpenBox virtual machine monitor.
+//!
+//! Every CPU backend (KVM, Windows Hypervisor Platform, Hypervisor.framework,
+//! the software emulator) implements the traits in [`backend`]. Everything
+//! above that line (guest memory, devices, the run loop, and later snapshots
+//! and the management daemon) is shared by all of them.
+
+pub mod backend;
+pub mod bus;
+pub mod devices;
+pub mod error;
+pub mod memory;
+pub mod vmm;
+
+pub use backend::{Accelerator, CpuRegisters, RealModeEntry, Vcpu, VcpuExit, Vm};
+pub use bus::{DeviceAction, PioBus, PioDevice};
+pub use error::{Error, Result};
+pub use memory::GuestMemory;
+pub use vmm::{RunOutcome, Vmm};
