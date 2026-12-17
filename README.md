@@ -4,7 +4,13 @@ A free, open-source desktop virtualization app in the spirit of VirtualBox and V
 
 > **Status: milestone 0 (foundations).** OpenBox can boot a small real-mode test guest. It cannot run an operating system yet. See the roadmap below.
 
-## Try it
+## Download
+
+Prebuilt binaries for Linux (x86-64, ARM64), Windows (x86-64) and macOS (Apple Silicon) are on the [Releases page](https://github.com/AdmittingHen/OpenVM/releases). Builds of every commit on `main` are attached to its run on the [Actions tab](https://github.com/AdmittingHen/OpenVM/actions/workflows/build.yml) (sign-in required).
+
+Only the emulator backend runs on Windows and macOS so far; KVM is Linux-only.
+
+## Build from source
 
 You need Rust 1.80 or newer.
 
