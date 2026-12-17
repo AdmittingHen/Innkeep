@@ -1,12 +1,11 @@
 name: Build
 
-# Builds release binaries for every host OS.
-# - Every push to main: binaries are attached to the workflow run (Actions tab).
+# Builds release binaries for every host OS. Not run on every push yet:
+# - Run it by hand from the Actions tab: binaries are attached to that run.
 # - Pushing a tag like v0.1.0: the binaries are also published as a GitHub Release.
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 

@@ -1,0 +1,56 @@
+name: Installers
+
+# Runs install.sh / install.ps1 on fresh runners, both from a checkout and
+# the "piped from the web" way, then boots the demo guest with the result.
+
+on:
+  push:
+    branches: [main]
+    paths: ["install.sh", "install.ps1", ".github/workflows/installers.yml"]
+  pull_request:
+    paths: ["install.sh", "install.ps1", ".github/workflows/installers.yml"]
+  workflow_dispatch:
+
+jobs:
+  unix:
+    name: install.sh (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - name: From a checkout
+        run: ./install.sh --yes && "$HOME/.cargo/bin/openbox" run --demo
+      - name: Uninstall
+        run: ./install.sh --uninstall && test ! -e "$HOME/.cargo/bin/openbox"
+      - name: Piped into sh (clones the source)
+        run: |
+          cat install.sh | OPENBOX_REF="${{ github.head_ref || github.ref_name }}" sh -s -- --yes
+          "$HOME/.cargo/bin/openbox" run --demo
+
+  windows:
+    name: install.ps1 (windows-latest)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: From a checkout
+        shell: pwsh
+        run: |
+          ./install.ps1 -Yes
+          & "$env:USERPROFILE\.cargo\bin\openbox.exe" run --demo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Uninstall
+        shell: pwsh
+        run: |
+          ./install.ps1 -Uninstall
+          if (Test-Path "$env:USERPROFILE\.cargo\bin\openbox.exe") { exit 1 }
+      - name: Piped into iex (clones the source)
+        shell: pwsh
+        run: |
+          $env:OPENBOX_YES = '1'
+          $env:OPENBOX_REF = '${{ github.head_ref || github.ref_name }}'
+          Get-Content ./install.ps1 -Raw | Invoke-Expression
+          & "$env:USERPROFILE\.cargo\bin\openbox.exe" run --demo
+          if ($LASTEXITCODE -ne 0) { exit 1 }

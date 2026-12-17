@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# OpenBox installer for Windows. Builds from source.
+#
+#   irm https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.ps1 | iex
+#   .\install.ps1               (from a checkout: builds that checkout)
+#   .\install.ps1 -Uninstall
+#
+# What it does:
+#   1. Installs Git, the Microsoft C++ Build Tools and Rust with winget, if missing.
+#      (Rust on Windows needs Microsoft's linker. The Build Tools need a
+#      Visual Studio licence; Community is free for individuals and open source.)
+#   2. Gets the source (this checkout, or clones/updates %LOCALAPPDATA%\OpenVM\src).
+#   3. Builds and installs the `openbox` command into %USERPROFILE%\.cargo\bin.
+#
+# Options and environment:
+#   -Yes              answer yes to every question   (or $env:OPENBOX_YES = 1)
+#   -Uninstall        remove the `openbox` command   (or $env:OPENBOX_UNINSTALL = 1)
+#   $env:OPENBOX_SRC  where to clone the source
+#   $env:OPENBOX_REF  branch or tag to build (default main)
+
+[CmdletBinding()]
+param(
+    [switch]$Yes,
+    [switch]$Uninstall
+)
+
+$ErrorActionPreference = 'Stop'
+$RepoUrl = 'https://github.com/AdmittingHen/OpenVM.git'
+$SrcDir = if ($env:OPENBOX_SRC) { $env:OPENBOX_SRC } else { Join-Path $env:LOCALAPPDATA 'OpenVM\src' }
+$Ref = if ($env:OPENBOX_REF) { $env:OPENBOX_REF } else { 'main' }
+if ($env:OPENBOX_YES -eq '1') { $Yes = $true }
+if ($env:OPENBOX_UNINSTALL -eq '1') { $Uninstall = $true }
+
+function Say($msg)  { Write-Host "==> $msg" -ForegroundColor Cyan }
+function Warn($msg) { Write-Host "warning: $msg" -ForegroundColor Yellow }
+function Die($msg)  { Write-Host "error: $msg" -ForegroundColor Red; throw $msg }
+function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
+
+function Ask($question) {
+    if ($Yes) { return $true }
+    $reply = Read-Host "$question [y/N]"
+    return $reply -match '^(y|yes)$'
+}
+
+# Reload PATH from the registry so tools installed by winget are visible now.
+function Update-SessionPath {
+    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $env:Path = "$machine;$user"
+    $cargoBin = Join-Path $env:USERPROFILE '.cargo\bin'
+    if ((Test-Path $cargoBin) -and ($env:Path -notlike "*$cargoBin*")) { $env:Path = "$cargoBin;$env:Path" }
+}
+
+function Winget-Install($id, $extra = @()) {
+    if (-not (Have winget)) {
+        Die "winget is not available. Install 'App Installer' from the Microsoft Store, or install $id yourself."
+    }
+    Say "Installing $id with winget"
+    & winget install --id $id --exact --source winget --accept-package-agreements --accept-source-agreements @extra
+    if ($LASTEXITCODE -ne 0) { Die "winget could not install $id (exit code $LASTEXITCODE)" }
+    Update-SessionPath
+}
+
+function Test-MsvcTools {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    if (-not (Test-Path $vswhere)) { return $false }
+    $found = & $vswhere -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    return [bool]$found
+}
+
+Update-SessionPath
+
+if ($Uninstall) {
+    if ((Have cargo) -and ((cargo install --list) -match '^openbox-cli ')) {
+        cargo uninstall openbox-cli
+        Say "openbox removed. The source in $SrcDir was left in place."
+    } else {
+        Say 'openbox is not installed through cargo; nothing to do.'
+    }
+    return
+}
+
+# ---- 1. Tools ------------------------------------------------------------------
+
+if (-not (Have git)) {
+    if (Ask 'Git is missing. Install it with winget?') { Winget-Install 'Git.Git' } else { Die 'Git is required.' }
+}
+
+if (-not (Test-MsvcTools)) {
+    Warn 'The Microsoft C++ Build Tools are missing. Rust needs them to link programs on Windows.'
+    Warn 'This is a large download (several GB) and Windows will ask for administrator approval.'
+    if (Ask 'Install Visual Studio Build Tools with the C++ workload using winget?') {
+        Winget-Install 'Microsoft.VisualStudio.2022.BuildTools' @(
+            '--override', '--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+        )
+        if (-not (Test-MsvcTools)) { Die 'The C++ Build Tools still were not found. Restart and run this again.' }
+    } else {
+        Die 'The C++ Build Tools are required. See https://rust-lang.github.io/rustup/installation/windows-msvc.html'
+    }
+}
+
+if (-not (Have cargo)) {
+    if (Ask 'Rust is missing. Install it (rustup) with winget?') {
+        Winget-Install 'Rustlang.Rustup'
+        if (-not (Have cargo)) { & rustup default stable; Update-SessionPath }
+    } else {
+        Die 'Rust is required. Install it from https://rustup.rs and run this again.'
+    }
+}
+if (-not (Have cargo)) { Die 'cargo still was not found. Open a new terminal and run this again.' }
+Say "Using $(cargo --version)"
+
+# ---- 2. Source -------------------------------------------------------------------
+
+$scriptDir = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { $null }
+if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'crates\openbox-cli\Cargo.toml'))) {
+    $Src = $scriptDir
+    Say "Building the checkout in $Src"
+} else {
+    $Src = $SrcDir
+    if (Test-Path (Join-Path $Src '.git')) {
+        Say "Updating $Src"
+        git -C $Src fetch --depth 1 origin $Ref
+        if ($LASTEXITCODE -ne 0) { Die 'git fetch failed' }
+        git -C $Src checkout -q FETCH_HEAD
+    } else {
+        Say "Downloading the source to $Src"
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Src) | Out-Null
+        git clone --depth 1 --branch $Ref $RepoUrl $Src
+        if ($LASTEXITCODE -ne 0) { Die 'git clone failed' }
+    }
+}
+
+# ---- 3. Build and install ---------------------------------------------------------
+
+Say 'Building OpenBox (the first build takes a few minutes)'
+cargo install --locked --path (Join-Path $Src 'crates\openbox-cli') --force
+if ($LASTEXITCODE -ne 0) { Die 'the build failed' }
+
+$bin = Join-Path $env:USERPROFILE '.cargo\bin\openbox.exe'
+if (-not (Test-Path $bin)) { Die 'build finished but openbox.exe was not found' }
+
+Say "Installed: $bin"
+& $bin backends
+Warn 'On Windows only the emulator backend works so far; the Windows Hypervisor Platform backend is on the roadmap.'
+Say 'Try it:  openbox run --demo   (open a new terminal first if "openbox" is not found)'

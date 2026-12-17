@@ -4,9 +4,25 @@ A free, open-source desktop virtualization app in the spirit of VirtualBox and V
 
 > **Status: milestone 0 (foundations).** OpenBox can boot a small real-mode test guest. It cannot run an operating system yet. See the roadmap below.
 
-## Download
+## Install
 
-Prebuilt binaries for Linux (x86-64, ARM64), Windows (x86-64) and macOS (Apple Silicon) are on the [Releases page](https://github.com/AdmittingHen/OpenVM/releases). Builds of every commit on `main` are attached to its run on the [Actions tab](https://github.com/AdmittingHen/OpenVM/actions/workflows/build.yml) (sign-in required).
+The installers build OpenBox from source. They set up anything that's missing first: Git, a C linker, and Rust.
+
+**Linux and macOS**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.sh | sh
+```
+
+**Windows** (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.ps1 | iex
+```
+
+Then run `openbox run --demo`. To update, run the same command again. To remove it, run `./install.sh --uninstall` or `.\install.ps1 -Uninstall`.
+
+From a clone of this repo, `./install.sh` or `.\install.ps1` builds that checkout instead of downloading.
 
 Only the emulator backend runs on Windows and macOS so far; KVM is Linux-only.
 
