@@ -16,7 +16,7 @@ pub use imp::KvmAccelerator;
 mod unavailable {
     use std::sync::Arc;
 
-    use innkeep_core::{Accelerator, Error, GuestMemory, Result, Vm};
+    use innkeep_core::{Accelerator, Error, GuestMemory, Result, Vm, VmConfig};
 
     #[derive(Debug, Default)]
     pub struct KvmAccelerator;
@@ -30,7 +30,7 @@ mod unavailable {
             Err("KVM needs a Linux x86-64 host".into())
         }
 
-        fn create_vm(&self, _memory: Arc<GuestMemory>) -> Result<Box<dyn Vm>> {
+        fn create_vm(&self, _memory: Arc<GuestMemory>, _config: &VmConfig) -> Result<Box<dyn Vm>> {
             Err(Error::BackendUnavailable("kvm", self.probe().unwrap_err()))
         }
     }

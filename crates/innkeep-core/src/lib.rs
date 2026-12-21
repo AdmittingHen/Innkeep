@@ -13,7 +13,10 @@ pub mod error;
 pub mod memory;
 pub mod vmm;
 
-pub use backend::{Accelerator, CpuRegisters, RealModeEntry, Vcpu, VcpuExit, Vm};
+pub use backend::{
+    Accelerator, CpuEntry, CpuRegisters, IrqLine, Long64Entry, RealModeEntry, Vcpu, VcpuExit, Vm,
+    VmConfig,
+};
 pub use bus::{DeviceAction, PioBus, PioDevice};
 pub use error::{Error, Result};
 pub use memory::GuestMemory;

@@ -39,3 +39,35 @@ jobs:
         run: |
           nasm -f bin -o /tmp/hello.bin guests/hello.asm
           cmp /tmp/hello.bin guests/hello.bin
+
+  linux-boot:
+    name: boot Linux on KVM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+          ls -l /dev/kvm
+      - name: Get an Ubuntu generic kernel
+        run: |
+          sudo apt-get update -q
+          pkg=$(apt-cache depends linux-image-generic | awk '/Depends: linux-image-[0-9]/{print $2; exit}')
+          echo "kernel package: $pkg"
+          cd /tmp && apt-get download "$pkg" && dpkg-deb -x "$pkg"_*.deb k
+          sudo cp k/boot/vmlinuz-* /tmp/vmlinuz && sudo chmod 644 /tmp/vmlinuz
+      - name: Build the test initramfs
+        run: |
+          gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio
+      - run: cargo build --release
+      - name: Boot Linux into the test init
+        run: |
+          set -o pipefail
+          timeout 120 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/test.cpio 2>&1 | tee /tmp/boot.log
+          grep -q "INNKEEP-TEST: hello from Linux userspace" /tmp/boot.log
+          grep -q "guest powered off with exit code 0" /tmp/boot.log

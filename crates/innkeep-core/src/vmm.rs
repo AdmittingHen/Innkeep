@@ -10,6 +10,9 @@ use crate::error::Result;
 pub enum RunOutcome {
     /// The guest wrote an exit code to the exit device.
     PoweredOff(u32),
+    /// The guest asked to reset. Innkeep stops the VM; a reboot loop is the
+    /// management layer's job.
+    Reset,
     /// The guest halted with nothing left to wake it. Interrupt sources
     /// (timer, UART receive) arrive in a later milestone.
     Halted,
@@ -41,11 +44,11 @@ impl Vmm {
             }
             exits += 1;
             match vcpu.run()? {
-                VcpuExit::IoOut { port, size, value } => {
-                    if let DeviceAction::PowerOff(code) = self.bus.write(port, size, value) {
-                        return Ok(RunOutcome::PoweredOff(code));
-                    }
-                }
+                VcpuExit::IoOut { port, size, value } => match self.bus.write(port, size, value) {
+                    DeviceAction::Continue => {}
+                    DeviceAction::PowerOff(code) => return Ok(RunOutcome::PoweredOff(code)),
+                    DeviceAction::Reset => return Ok(RunOutcome::Reset),
+                },
                 VcpuExit::IoIn { port, size } => {
                     let value = self.bus.read(port, size);
                     vcpu.set_io_in_data(value);

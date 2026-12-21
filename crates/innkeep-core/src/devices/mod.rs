@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Device models. Each one is plain Rust with no backend knowledge.
 
+pub mod cmos;
 pub mod exit;
+pub mod i8042;
 pub mod serial;
 
+pub use cmos::{Cmos, CMOS_PORT, CMOS_PORT_LEN};
 pub use exit::{ExitDevice, EXIT_PORT};
-pub use serial::{Serial16550, SharedBuffer, COM1_PORT};
+pub use i8042::{I8042, I8042_DATA_PORT, I8042_PORT_LEN};
+pub use serial::{Serial16550, SharedBuffer, COM1_IRQ, COM1_PORT};

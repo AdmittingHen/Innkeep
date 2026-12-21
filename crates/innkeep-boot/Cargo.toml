@@ -1,0 +1,11 @@
+[package]
+name = "innkeep-boot"
+description = "Boot loaders for Innkeep guests: the Linux x86-64 boot protocol"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+innkeep-core.workspace = true
+thiserror.workspace = true

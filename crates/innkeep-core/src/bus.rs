@@ -7,6 +7,9 @@ pub enum DeviceAction {
     Continue,
     /// The guest asked to power off with this exit code.
     PowerOff(u32),
+    /// The guest asked to reset the machine (e.g. through the keyboard
+    /// controller, which is how Linux reboots with `reboot=k`).
+    Reset,
 }
 
 /// A device that answers on a range of I/O ports.

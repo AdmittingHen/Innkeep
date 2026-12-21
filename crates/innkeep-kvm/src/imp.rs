@@ -4,14 +4,34 @@ use std::path::Path;
 use std::sync::Arc;
 
 use innkeep_core::{
-    Accelerator, CpuRegisters, Error, GuestMemory, RealModeEntry, Result, Vcpu, VcpuExit, Vm,
+    Accelerator, CpuEntry, CpuRegisters, Error, GuestMemory, IrqLine, Long64Entry, RealModeEntry,
+    Result, Vcpu, VcpuExit, Vm, VmConfig,
 };
-use kvm_bindings::{kvm_run, kvm_userspace_memory_region};
+use kvm_bindings::{
+    kvm_pit_config, kvm_run, kvm_segment, kvm_sregs, kvm_userspace_memory_region,
+    KVM_MAX_CPUID_ENTRIES, KVM_PIT_SPEAKER_DUMMY,
+};
 use kvm_ioctls::{Kvm, VcpuExit as KvmExit, VcpuFd, VmFd};
 
 /// Intel CPUs without "unrestricted guest" need a TSS for real mode. Three
 /// pages just under 4 GiB, outside any RAM we map, as QEMU and Firecracker do.
 const TSS_ADDRESS: usize = 0xFFFB_D000;
+
+// Control register and EFER bits for 64-bit entry.
+const CR0_PE: u64 = 1 << 0;
+const CR0_ET: u64 = 1 << 4;
+const CR0_NE: u64 = 1 << 5;
+const CR0_PG: u64 = 1 << 31;
+const CR4_PAE: u64 = 1 << 5;
+const EFER_LME: u64 = 1 << 8;
+const EFER_LMA: u64 = 1 << 10;
+
+// Local APIC register offsets and delivery modes, for wiring the PIC
+// through LINT0 ("virtual wire" mode) like a PC firmware does.
+const APIC_LVT0: usize = 0x350;
+const APIC_LVT1: usize = 0x360;
+const APIC_MODE_NMI: u32 = 0x4;
+const APIC_MODE_EXTINT: u32 = 0x7;
 
 fn kvm_err(context: &str, e: kvm_ioctls::Error) -> Error {
     Error::Hypervisor(format!("{context}: {e}"))
@@ -36,13 +56,26 @@ impl Accelerator for KvmAccelerator {
             .map_err(|e| format!("cannot open /dev/kvm: {e} (is your user in the `kvm` group?)"))
     }
 
-    fn create_vm(&self, memory: Arc<GuestMemory>) -> Result<Box<dyn Vm>> {
+    fn create_vm(&self, memory: Arc<GuestMemory>, config: &VmConfig) -> Result<Box<dyn Vm>> {
         self.probe()
             .map_err(|why| Error::BackendUnavailable("kvm", why))?;
         let kvm = Kvm::new().map_err(|e| kvm_err("open /dev/kvm", e))?;
         let vm = kvm.create_vm().map_err(|e| kvm_err("KVM_CREATE_VM", e))?;
         vm.set_tss_address(TSS_ADDRESS)
             .map_err(|e| kvm_err("KVM_SET_TSS_ADDR", e))?;
+
+        if config.interrupt_controller {
+            // PIC + IOAPIC + local APICs and the PIT, emulated in the kernel.
+            // Must exist before any vCPU is created.
+            vm.create_irq_chip()
+                .map_err(|e| kvm_err("KVM_CREATE_IRQCHIP", e))?;
+            let pit = kvm_pit_config {
+                flags: KVM_PIT_SPEAKER_DUMMY,
+                ..Default::default()
+            };
+            vm.create_pit2(pit)
+                .map_err(|e| kvm_err("KVM_CREATE_PIT2", e))?;
+        }
 
         let region = kvm_userspace_memory_region {
             slot: 0,
@@ -57,48 +90,168 @@ impl Accelerator for KvmAccelerator {
             .map_err(|e| kvm_err("KVM_SET_USER_MEMORY_REGION", e))?;
 
         Ok(Box::new(KvmVm {
-            vm,
+            kvm,
+            vm: Arc::new(vm),
+            config: *config,
             _memory: memory,
         }))
     }
 }
 
 struct KvmVm {
-    vm: VmFd,
+    kvm: Kvm,
+    vm: Arc<VmFd>,
+    config: VmConfig,
     // Keeps guest RAM alive while KVM has it mapped.
     _memory: Arc<GuestMemory>,
 }
 
+/// Raises interrupt lines on KVM's in-kernel PIC and IOAPIC.
+struct KvmIrqLine(Arc<VmFd>);
+
+impl IrqLine for KvmIrqLine {
+    fn set_level(&self, irq: u32, high: bool) {
+        // Fails only if the irqchip is missing, which `irq_line` rules out.
+        let _ = self.0.set_irq_line(irq, high);
+    }
+}
+
+fn set_real_mode(fd: &VcpuFd, entry: &RealModeEntry) -> Result<()> {
+    let mut sregs = fd.get_sregs().map_err(|e| kvm_err("KVM_GET_SREGS", e))?;
+    sregs.cs.selector = entry.cs;
+    sregs.cs.base = u64::from(entry.cs) << 4;
+    sregs.ss.selector = entry.ss;
+    sregs.ss.base = u64::from(entry.ss) << 4;
+    for seg in [&mut sregs.ds, &mut sregs.es, &mut sregs.fs, &mut sregs.gs] {
+        seg.selector = 0;
+        seg.base = 0;
+    }
+    fd.set_sregs(&sregs)
+        .map_err(|e| kvm_err("KVM_SET_SREGS", e))?;
+
+    let mut regs = fd.get_regs().map_err(|e| kvm_err("KVM_GET_REGS", e))?;
+    regs.rip = u64::from(entry.ip);
+    regs.rsp = u64::from(entry.sp);
+    regs.rflags = 0x2;
+    fd.set_regs(&regs).map_err(|e| kvm_err("KVM_SET_REGS", e))
+}
+
+fn flat_segment(selector: u16, code: bool) -> kvm_segment {
+    kvm_segment {
+        base: 0,
+        limit: 0xFFFF_FFFF,
+        selector,
+        type_: if code { 0xB } else { 0x3 }, // execute/read accessed, or read/write accessed
+        present: 1,
+        dpl: 0,
+        db: u8::from(!code), // 64-bit code segments must have D=0
+        s: 1,
+        l: u8::from(code),
+        g: 1,
+        avl: 0,
+        unusable: 0,
+        padding: 0,
+    }
+}
+
+fn long_mode_sregs(mut sregs: kvm_sregs, entry: &Long64Entry) -> kvm_sregs {
+    sregs.gdt.base = entry.gdt_base;
+    sregs.gdt.limit = entry.gdt_limit;
+    sregs.idt.base = 0;
+    sregs.idt.limit = 0;
+
+    sregs.cs = flat_segment(entry.code_selector, true);
+    let data = flat_segment(entry.data_selector, false);
+    sregs.ds = data;
+    sregs.es = data;
+    sregs.fs = data;
+    sregs.gs = data;
+    sregs.ss = data;
+    // VM entry in long mode needs a usable 64-bit TSS in TR.
+    sregs.tr = kvm_segment {
+        base: 0,
+        limit: 0xFFFF,
+        selector: 0,
+        type_: 0xB, // 64-bit TSS, busy
+        present: 1,
+        s: 0,
+        ..Default::default()
+    };
+
+    sregs.cr0 = CR0_PE | CR0_ET | CR0_NE | CR0_PG;
+    sregs.cr3 = entry.cr3;
+    sregs.cr4 = CR4_PAE;
+    sregs.efer = EFER_LME | EFER_LMA;
+    sregs
+}
+
+impl KvmVm {
+    fn set_long_mode(&self, fd: &VcpuFd, entry: &Long64Entry) -> Result<()> {
+        // Show the guest the host CPU's features (as filtered by KVM).
+        let cpuid = self
+            .kvm
+            .get_supported_cpuid(KVM_MAX_CPUID_ENTRIES)
+            .map_err(|e| kvm_err("KVM_GET_SUPPORTED_CPUID", e))?;
+        fd.set_cpuid2(&cpuid)
+            .map_err(|e| kvm_err("KVM_SET_CPUID2", e))?;
+
+        let sregs = fd.get_sregs().map_err(|e| kvm_err("KVM_GET_SREGS", e))?;
+        fd.set_sregs(&long_mode_sregs(sregs, entry))
+            .map_err(|e| kvm_err("KVM_SET_SREGS", e))?;
+
+        let mut regs = fd.get_regs().map_err(|e| kvm_err("KVM_GET_REGS", e))?;
+        regs.rip = entry.rip;
+        regs.rsp = entry.rsp;
+        regs.rbp = entry.rsp;
+        regs.rsi = entry.rsi;
+        regs.rflags = 0x2;
+        fd.set_regs(&regs).map_err(|e| kvm_err("KVM_SET_REGS", e))?;
+
+        if self.config.interrupt_controller {
+            set_virtual_wire_mode(fd)?;
+        }
+        Ok(())
+    }
+}
+
+/// Routes PIC interrupts through LINT0 and NMIs through LINT1, which is
+/// what PC firmware leaves set up before it hands over to the OS.
+fn set_virtual_wire_mode(fd: &VcpuFd) -> Result<()> {
+    let mut lapic = fd.get_lapic().map_err(|e| kvm_err("KVM_GET_LAPIC", e))?;
+    let mut set_mode = |reg: usize, mode: u32| {
+        let bytes: [u8; 4] = std::array::from_fn(|i| lapic.regs[reg + i] as u8);
+        let value = (u32::from_le_bytes(bytes) & !0x700) | (mode << 8);
+        for (i, b) in value.to_le_bytes().iter().enumerate() {
+            lapic.regs[reg + i] = *b as _;
+        }
+    };
+    set_mode(APIC_LVT0, APIC_MODE_EXTINT);
+    set_mode(APIC_LVT1, APIC_MODE_NMI);
+    fd.set_lapic(&lapic)
+        .map_err(|e| kvm_err("KVM_SET_LAPIC", e))
+}
+
 impl Vm for KvmVm {
-    fn create_vcpu(&mut self, id: u32, entry: &RealModeEntry) -> Result<Box<dyn Vcpu>> {
+    fn create_vcpu(&mut self, id: u32, entry: &CpuEntry) -> Result<Box<dyn Vcpu>> {
         let fd = self
             .vm
             .create_vcpu(u64::from(id))
             .map_err(|e| kvm_err("KVM_CREATE_VCPU", e))?;
-
-        let mut sregs = fd.get_sregs().map_err(|e| kvm_err("KVM_GET_SREGS", e))?;
-        sregs.cs.selector = entry.cs;
-        sregs.cs.base = u64::from(entry.cs) << 4;
-        sregs.ss.selector = entry.ss;
-        sregs.ss.base = u64::from(entry.ss) << 4;
-        for seg in [&mut sregs.ds, &mut sregs.es, &mut sregs.fs, &mut sregs.gs] {
-            seg.selector = 0;
-            seg.base = 0;
+        match entry {
+            CpuEntry::RealMode(entry) => set_real_mode(&fd, entry)?,
+            CpuEntry::Long64(entry) => self.set_long_mode(&fd, entry)?,
         }
-        fd.set_sregs(&sregs)
-            .map_err(|e| kvm_err("KVM_SET_SREGS", e))?;
-
-        let mut regs = fd.get_regs().map_err(|e| kvm_err("KVM_GET_REGS", e))?;
-        regs.rip = u64::from(entry.ip);
-        regs.rsp = u64::from(entry.sp);
-        regs.rflags = 0x2;
-        fd.set_regs(&regs).map_err(|e| kvm_err("KVM_SET_REGS", e))?;
-
         Ok(Box::new(KvmVcpu {
             fd,
             queued: VecDeque::new(),
             pending_in: None,
         }))
+    }
+
+    fn irq_line(&self) -> Option<Arc<dyn IrqLine>> {
+        self.config
+            .interrupt_controller
+            .then(|| Arc::new(KvmIrqLine(Arc::clone(&self.vm))) as Arc<dyn IrqLine>)
     }
 }
 

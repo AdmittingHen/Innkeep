@@ -11,7 +11,8 @@ pub mod cpu;
 use std::sync::Arc;
 
 use innkeep_core::{
-    Accelerator, CpuRegisters, GuestMemory, RealModeEntry, Result, Vcpu, VcpuExit, Vm,
+    Accelerator, CpuEntry, CpuRegisters, Error, GuestMemory, IrqLine, Result, Vcpu, VcpuExit, Vm,
+    VmConfig,
 };
 
 use cpu::{Cpu, Step};
@@ -31,7 +32,13 @@ impl Accelerator for EmuAccelerator {
         Ok(())
     }
 
-    fn create_vm(&self, memory: Arc<GuestMemory>) -> Result<Box<dyn Vm>> {
+    fn create_vm(&self, memory: Arc<GuestMemory>, config: &VmConfig) -> Result<Box<dyn Vm>> {
+        if config.interrupt_controller {
+            return Err(Error::BackendUnavailable(
+                "emu",
+                "the emulator has no interrupt controller yet; use the kvm backend".into(),
+            ));
+        }
         Ok(Box::new(EmuVm { memory }))
     }
 }
@@ -41,11 +48,21 @@ struct EmuVm {
 }
 
 impl Vm for EmuVm {
-    fn create_vcpu(&mut self, _id: u32, entry: &RealModeEntry) -> Result<Box<dyn Vcpu>> {
-        Ok(Box::new(EmuVcpu {
-            cpu: Cpu::new(entry),
-            memory: Arc::clone(&self.memory),
-        }))
+    fn create_vcpu(&mut self, _id: u32, entry: &CpuEntry) -> Result<Box<dyn Vcpu>> {
+        match entry {
+            CpuEntry::RealMode(entry) => Ok(Box::new(EmuVcpu {
+                cpu: Cpu::new(entry),
+                memory: Arc::clone(&self.memory),
+            })),
+            CpuEntry::Long64(_) => Err(Error::BackendUnavailable(
+                "emu",
+                "the emulator runs 16-bit real-mode guests only so far; use the kvm backend".into(),
+            )),
+        }
+    }
+
+    fn irq_line(&self) -> Option<Arc<dyn IrqLine>> {
+        None
     }
 }
 

@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/innkeep-core",
+    "crates/innkeep-boot",
     "crates/innkeep-emu",
     "crates/innkeep-kvm",
     "crates/innkeep-cli",
@@ -16,6 +17,7 @@ rust-version = "1.80"
 
 [workspace.dependencies]
 innkeep-core = { path = "crates/innkeep-core" }
+innkeep-boot = { path = "crates/innkeep-boot" }
 innkeep-emu = { path = "crates/innkeep-emu" }
 innkeep-kvm = { path = "crates/innkeep-kvm" }
 thiserror = "2"
