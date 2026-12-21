@@ -26,6 +26,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
+#include <termios.h>
 #include <unistd.h>
 
 #define INNKEEP_EXIT_PORT 0x504
@@ -170,6 +171,8 @@ int main(void) {
     test_console_input();
 
     say("INNKEEP-TEST: powering off\n", 0, 0);
+    // Let the serial port finish sending before the VM goes away.
+    tcdrain(con);
     if (ioperm(INNKEEP_EXIT_PORT, 1, 1) == 0) outb(0, INNKEEP_EXIT_PORT);
     say("INNKEEP-TEST: exit device not reachable\n", 0, 0);
     for (;;) pause();

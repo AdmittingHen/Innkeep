@@ -197,8 +197,10 @@ impl KvmVm {
             match entry.function {
                 // Initial APIC ID in EBX[31:24].
                 0x1 => entry.ebx = (entry.ebx & 0x00FF_FFFF) | (id << 24),
-                // x2APIC ID in EDX for the topology leaves.
+                // x2APIC ID in EDX for the Intel topology leaves.
                 0xB | 0x1F => entry.edx = id,
+                // AMD's extended APIC ID.
+                0x8000_001E => entry.eax = id,
                 _ => {}
             }
         }
