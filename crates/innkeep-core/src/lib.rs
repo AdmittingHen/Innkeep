@@ -11,13 +11,14 @@ pub mod bus;
 pub mod devices;
 pub mod error;
 pub mod memory;
+pub mod virtio;
 pub mod vmm;
 
 pub use backend::{
     Accelerator, CpuEntry, CpuRegisters, IrqLine, Long64Entry, RealModeEntry, Vcpu, VcpuExit, Vm,
     VmConfig,
 };
-pub use bus::{DeviceAction, PioBus, PioDevice};
+pub use bus::{DeviceAction, MmioBus, MmioDevice, PioBus, PioDevice, Shared};
 pub use error::{Error, Result};
 pub use memory::GuestMemory;
 pub use vmm::{RunOutcome, Vmm};

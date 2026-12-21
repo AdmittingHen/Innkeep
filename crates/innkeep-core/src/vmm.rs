@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The run loop: run the vCPU, hand its exits to devices, repeat.
+//! The run loop: run a vCPU, hand its exits to devices, repeat.
+//!
+//! A [`Vmm`] holds the buses behind locks and is cheap to clone, so each
+//! vCPU runs this loop on its own thread against the same devices.
+
+use std::sync::{Arc, Mutex};
 
 use crate::backend::{Vcpu, VcpuExit};
-use crate::bus::{DeviceAction, PioBus};
+use crate::bus::{DeviceAction, MmioBus, PioBus};
 use crate::error::Result;
 
 /// How a VM run ended.
@@ -13,8 +18,8 @@ pub enum RunOutcome {
     /// The guest asked to reset. Innkeep stops the VM; a reboot loop is the
     /// management layer's job.
     Reset,
-    /// The guest halted with nothing left to wake it. Interrupt sources
-    /// (timer, UART receive) arrive in a later milestone.
+    /// The guest halted with nothing left to wake it (only possible without
+    /// an interrupt controller).
     Halted,
     /// The guest shut down or triple-faulted.
     Shutdown(String),
@@ -22,46 +27,64 @@ pub enum RunOutcome {
     ExitLimit,
 }
 
+#[derive(Clone)]
 pub struct Vmm {
-    pub bus: PioBus,
+    pub pio: Arc<Mutex<PioBus>>,
+    pub mmio: Arc<Mutex<MmioBus>>,
     /// Stop after this many vCPU exits; `None` means no limit.
     pub max_exits: Option<u64>,
 }
 
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().expect("bus lock poisoned")
+}
+
 impl Vmm {
-    pub fn new(bus: PioBus) -> Self {
+    pub fn new(pio: PioBus) -> Self {
+        Self::with_buses(pio, MmioBus::new())
+    }
+
+    pub fn with_buses(pio: PioBus, mmio: MmioBus) -> Self {
         Self {
-            bus,
+            pio: Arc::new(Mutex::new(pio)),
+            mmio: Arc::new(Mutex::new(mmio)),
             max_exits: None,
         }
     }
 
-    pub fn run(&mut self, vcpu: &mut dyn Vcpu) -> Result<RunOutcome> {
+    /// Runs `vcpu` until the guest powers off, resets or stops.
+    pub fn run(&self, vcpu: &mut dyn Vcpu) -> Result<RunOutcome> {
         let mut exits: u64 = 0;
         loop {
             if self.max_exits.is_some_and(|max| exits >= max) {
                 return Ok(RunOutcome::ExitLimit);
             }
             exits += 1;
-            match vcpu.run()? {
-                VcpuExit::IoOut { port, size, value } => match self.bus.write(port, size, value) {
-                    DeviceAction::Continue => {}
-                    DeviceAction::PowerOff(code) => return Ok(RunOutcome::PoweredOff(code)),
-                    DeviceAction::Reset => return Ok(RunOutcome::Reset),
-                },
+            let action = match vcpu.run()? {
+                VcpuExit::IoOut { port, size, value } => lock(&self.pio).write(port, size, value),
                 VcpuExit::IoIn { port, size } => {
-                    let value = self.bus.read(port, size);
+                    let value = lock(&self.pio).read(port, size);
                     vcpu.set_io_in_data(value);
+                    DeviceAction::Continue
                 }
-                // No memory-mapped devices yet: like an empty address on a
-                // real board, reads return all ones and writes are dropped.
-                VcpuExit::MmioRead { size, .. } => {
-                    vcpu.set_mmio_read_data(&vec![0xFF; usize::from(size)]);
+                VcpuExit::MmioRead { addr, size } => {
+                    let mut data = vec![0u8; usize::from(size)];
+                    lock(&self.mmio).read(addr, &mut data);
+                    vcpu.set_mmio_read_data(&data);
+                    DeviceAction::Continue
                 }
-                VcpuExit::MmioWrite { .. } => {}
-                VcpuExit::Yield => {}
+                VcpuExit::MmioWrite { addr, size, value } => {
+                    let bytes = value.to_le_bytes();
+                    lock(&self.mmio).write(addr, &bytes[..usize::from(size).min(8)])
+                }
+                VcpuExit::Yield => DeviceAction::Continue,
                 VcpuExit::Halt => return Ok(RunOutcome::Halted),
                 VcpuExit::Shutdown(reason) => return Ok(RunOutcome::Shutdown(reason)),
+            };
+            match action {
+                DeviceAction::Continue => {}
+                DeviceAction::PowerOff(code) => return Ok(RunOutcome::PoweredOff(code)),
+                DeviceAction::Reset => return Ok(RunOutcome::Reset),
             }
         }
     }

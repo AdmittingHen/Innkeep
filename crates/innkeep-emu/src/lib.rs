@@ -54,7 +54,7 @@ impl Vm for EmuVm {
                 cpu: Cpu::new(entry),
                 memory: Arc::clone(&self.memory),
             })),
-            CpuEntry::Long64(_) => Err(Error::BackendUnavailable(
+            CpuEntry::Long64(_) | CpuEntry::WaitForStartup => Err(Error::BackendUnavailable(
                 "emu",
                 "the emulator runs 16-bit real-mode guests only so far; use the kvm backend".into(),
             )),

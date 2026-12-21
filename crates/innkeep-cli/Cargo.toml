@@ -16,3 +16,6 @@ innkeep-emu.workspace = true
 innkeep-kvm.workspace = true
 innkeep-boot.workspace = true
 clap = { version = "4.5", features = ["derive"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

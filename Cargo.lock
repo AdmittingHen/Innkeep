@@ -133,12 +133,14 @@ dependencies = [
  "innkeep-core",
  "innkeep-emu",
  "innkeep-kvm",
+ "libc",
 ]
 
 [[package]]
 name = "innkeep-core"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "thiserror",
 ]
 

@@ -68,6 +68,37 @@ jobs:
       - name: Boot Linux into the test init
         run: |
           set -o pipefail
-          timeout 120 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/test.cpio 2>&1 | tee /tmp/boot.log
+          timeout 120 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/test.cpio < /dev/null 2>&1 | tee /tmp/boot.log
           grep -q "INNKEEP-TEST: hello from Linux userspace" /tmp/boot.log
           grep -q "guest powered off with exit code 0" /tmp/boot.log
+      - name: Set up a disk, a TAP network and a UDP responder
+        run: |
+          truncate -s 8M /tmp/disk.img
+          printf 'INNKEEP-DISK-SECTOR0' | dd of=/tmp/disk.img conv=notrunc status=none
+          sudo ip tuntap add innkeep0 mode tap user "$(whoami)"
+          sudo ip addr add 10.0.2.1/24 dev innkeep0
+          sudo ip link set innkeep0 up
+          python3 - <<'PY' &
+          import socket
+          s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          s.bind(("10.0.2.1", 5555))
+          while True:
+              data, addr = s.recvfrom(256)
+              open("/tmp/net-received", "ab").write(data + b"\n")
+              s.sendto(b"HOST-REPLY", addr)
+          PY
+          sleep 1
+      - name: Boot with 4 CPUs, a disk, networking and console input
+        run: |
+          set -o pipefail
+          (sleep 8; printf 'hello-from-host\n'; sleep 60) | timeout 120 ./target/release/innkeep boot \
+            --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
+            --cpus 4 --memory-mib 1024 --disk /tmp/disk.img --net tap:innkeep0 2>&1 | tee /tmp/boot2.log
+          grep -q "INNKEEP-TEST: cpus online: 4" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: disk sector 0: INNKEEP-DISK-SECTOR0" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: disk write ok" /tmp/boot2.log
+          dd if=/tmp/disk.img bs=512 skip=1 count=1 status=none | grep -q "GUEST-WROTE-THIS"
+          grep -q "INNKEEP-TEST: net reply: HOST-REPLY" /tmp/boot2.log
+          grep -q "INNKEEP-NET-OK" /tmp/net-received
+          grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/boot2.log
+          grep -q "guest powered off with exit code 0" /tmp/boot2.log

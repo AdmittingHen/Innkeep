@@ -21,3 +21,4 @@ innkeep-boot = { path = "crates/innkeep-boot" }
 innkeep-emu = { path = "crates/innkeep-emu" }
 innkeep-kvm = { path = "crates/innkeep-kvm" }
 thiserror = "2"
+libc = "0.2"

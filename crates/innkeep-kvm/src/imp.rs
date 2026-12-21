@@ -186,15 +186,27 @@ fn long_mode_sregs(mut sregs: kvm_sregs, entry: &Long64Entry) -> kvm_sregs {
 }
 
 impl KvmVm {
-    fn set_long_mode(&self, fd: &VcpuFd, entry: &Long64Entry) -> Result<()> {
-        // Show the guest the host CPU's features (as filtered by KVM).
-        let cpuid = self
+    /// Shows the guest the host CPU's features (as filtered by KVM), with
+    /// this vCPU's APIC ID filled in so the guest can tell its CPUs apart.
+    fn set_cpuid(&self, fd: &VcpuFd, id: u32) -> Result<()> {
+        let mut cpuid = self
             .kvm
             .get_supported_cpuid(KVM_MAX_CPUID_ENTRIES)
             .map_err(|e| kvm_err("KVM_GET_SUPPORTED_CPUID", e))?;
+        for entry in cpuid.as_mut_slice() {
+            match entry.function {
+                // Initial APIC ID in EBX[31:24].
+                0x1 => entry.ebx = (entry.ebx & 0x00FF_FFFF) | (id << 24),
+                // x2APIC ID in EDX for the topology leaves.
+                0xB | 0x1F => entry.edx = id,
+                _ => {}
+            }
+        }
         fd.set_cpuid2(&cpuid)
-            .map_err(|e| kvm_err("KVM_SET_CPUID2", e))?;
+            .map_err(|e| kvm_err("KVM_SET_CPUID2", e))
+    }
 
+    fn set_long_mode(&self, fd: &VcpuFd, entry: &Long64Entry) -> Result<()> {
         let sregs = fd.get_sregs().map_err(|e| kvm_err("KVM_GET_SREGS", e))?;
         fd.set_sregs(&long_mode_sregs(sregs, entry))
             .map_err(|e| kvm_err("KVM_SET_SREGS", e))?;
@@ -239,7 +251,20 @@ impl Vm for KvmVm {
             .map_err(|e| kvm_err("KVM_CREATE_VCPU", e))?;
         match entry {
             CpuEntry::RealMode(entry) => set_real_mode(&fd, entry)?,
-            CpuEntry::Long64(entry) => self.set_long_mode(&fd, entry)?,
+            CpuEntry::Long64(entry) => {
+                self.set_cpuid(&fd, id)?;
+                self.set_long_mode(&fd, entry)?;
+            }
+            CpuEntry::WaitForStartup => {
+                if !self.config.interrupt_controller {
+                    return Err(Error::Hypervisor(
+                        "secondary CPUs need the interrupt controller".into(),
+                    ));
+                }
+                // KVM keeps non-boot vCPUs waiting for INIT/SIPI by itself.
+                self.set_cpuid(&fd, id)?;
+                set_virtual_wire_mode(&fd)?;
+            }
         }
         Ok(Box::new(KvmVcpu {
             fd,

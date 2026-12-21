@@ -9,5 +9,7 @@
 //! milestone.
 
 pub mod linux;
+pub mod mptable;
 
 pub use linux::{load_linux, BootError, LinuxImage, LoadedLinux};
+pub use mptable::{write_mp_table, MAX_CPUS};

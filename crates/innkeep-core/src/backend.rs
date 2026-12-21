@@ -50,7 +50,7 @@ pub trait IrqLine: Send + Sync {
 }
 
 /// One virtual CPU.
-pub trait Vcpu {
+pub trait Vcpu: Send {
     /// Runs the guest until it needs the VMM.
     fn run(&mut self) -> Result<VcpuExit>;
 
@@ -75,6 +75,9 @@ pub enum CpuEntry {
     /// expects. The loader has already written page tables and a GDT into
     /// guest memory.
     Long64(Long64Entry),
+    /// A secondary CPU that waits until the boot CPU starts it with the
+    /// INIT/SIPI sequence (needs an interrupt controller).
+    WaitForStartup,
 }
 
 /// Entry state for a 64-bit guest (see `innkeep-boot`).
