@@ -2,7 +2,7 @@
 
 A free, open-source desktop virtualization app in the spirit of VirtualBox and VMware Workstation, written in Rust. It is meant to run Windows, Linux and macOS guests on Linux, Windows and macOS hosts, using each OS's built-in hypervisor and a software engine for guests built for a different CPU.
 
-> **Status: milestone 3 in progress.** On Linux hosts with KVM, Innkeep runs Linux VMs from the terminal: multiple CPUs, ACPI tables, a PCI bus with virtio disks and networking (MSI-X interrupts), TAP networking and an interactive serial console. There's no graphics, firmware (so no Windows or ISO installs) or GUI yet. See the roadmap below.
+> **Status: milestone 3.** On Linux hosts with KVM, Innkeep boots UEFI firmware and runs ordinary Linux disk images (CI boots the Ubuntu 24.04 cloud image to its login prompt): multiple CPUs, ACPI, a PCI bus with virtio disks and networking (MSI-X), TAP networking and an interactive serial console. There's no graphics, CD/ISO drive, Windows support or GUI yet. See the roadmap below.
 
 ## Install
 
@@ -57,6 +57,32 @@ innkeep boot --kernel /boot/vmlinuz-$(uname -r) --initrd my-initramfs.cpio
 
 The kernel's console prints to your terminal. On most distros `/boot/vmlinuz-*` is readable only by root, so copy it somewhere first (`sudo cp /boot/vmlinuz-$(uname -r) /tmp/vmlinuz && sudo chmod 644 /tmp/vmlinuz`). Without `--initrd`, the kernel boots and then stops because there's nothing to run. `tools/test-initramfs` has a tiny test program and a script that packs it into an initramfs; CI uses it on every push. Defaults: 512 MiB of RAM, command line `console=ttyS0 reboot=k panic=-1 pci=off acpi=off` (`--memory-mib` and `--cmdline` change them).
 
+### Boot a disk image through UEFI
+
+Innkeep can boot UEFI firmware instead of a kernel, then the firmware boots the disk like a PC would. It uses OVMF built for VMMs (`CLOUDHV.fd`, published by the Cloud Hypervisor project):
+
+```sh
+curl -fLo CLOUDHV.fd https://github.com/cloud-hypervisor/edk2/releases/latest/download/CLOUDHV.fd
+
+# Ubuntu's cloud image, converted to a raw disk and given room to grow
+curl -fLO https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+qemu-img convert -O raw noble-server-cloudimg-amd64.img ubuntu.raw
+truncate -s 20G ubuntu.raw
+
+innkeep boot --firmware CLOUDHV.fd --disk ubuntu.raw --cpus 2 --memory-mib 2048
+```
+
+Cloud images have no password set, so to log in, give them a cloud-init "seed" disk as a second `--disk`. Make one with `cloud-localds seed.img user-data` (package `cloud-image-utils`), where `user-data` contains:
+
+```yaml
+#cloud-config
+password: changeme
+chpasswd: { expire: false }
+ssh_pwauth: true
+```
+
+`--firmware` needs ACPI and PCI devices (the defaults).
+
 ### Disks, networking, CPUs and the console
 
 ```sh
@@ -98,7 +124,7 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 | Crate | What it is |
 | --- | --- |
 | `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
-| `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state), ACPI tables (with a small AML encoder) and the MP table. |
+| `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state), PVH loader for UEFI firmware, ACPI tables (with a small AML encoder) and the MP table. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
 | `innkeep-cli` | The `innkeep` command. |
@@ -112,7 +138,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (in progress):** PCI bus with virtio-pci and MSI-X (done), ACPI tables with ACPI power-off (done); next UEFI (OVMF) and TPM 2.0, so Windows 11 and standard Linux ISOs install.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Still to do: a CD/ISO drive (for installers), graphics, TPM 2.0 and Secure Boot for Windows 11.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
