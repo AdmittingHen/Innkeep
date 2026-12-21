@@ -1,30 +1,30 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# OpenBox installer for Linux and macOS. Builds from source.
+# Innkeep installer for Linux and macOS. Builds from source.
 #
-#   curl -fsSL https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.sh | sh
 #   ./install.sh                 (from a checkout: builds that checkout)
 #   ./install.sh --uninstall
 #
 # What it does:
 #   1. Checks for git and a C linker; offers to install them if missing.
 #   2. Installs Rust with rustup if `cargo` is missing.
-#   3. Gets the source (this checkout, or clones/updates ~/.local/src/OpenVM).
-#   4. Builds and installs the `openbox` command into ~/.cargo/bin.
+#   3. Gets the source (this checkout, or clones/updates ~/.local/src/Innkeep).
+#   4. Builds and installs the `innkeep` command into ~/.cargo/bin.
 #   5. On Linux, checks that KVM is usable and offers to fix permissions.
 #
 # Options and environment:
 #   --yes, -y         answer yes to every question (for scripts and CI)
-#   --uninstall       remove the `openbox` command
-#   OPENBOX_SRC       where to clone the source (default ~/.local/src/OpenVM)
-#   OPENBOX_REF       branch or tag to build (default main)
+#   --uninstall       remove the `innkeep` command
+#   INNKEEP_SRC       where to clone the source (default ~/.local/src/Innkeep)
+#   INNKEEP_REF       branch or tag to build (default main)
 
 set -eu
 
-REPO_URL="https://github.com/AdmittingHen/OpenVM.git"
-SRC_DIR="${OPENBOX_SRC:-$HOME/.local/src/OpenVM}"
-REF="${OPENBOX_REF:-main}"
+REPO_URL="https://github.com/AdmittingHen/Innkeep.git"
+SRC_DIR="${INNKEEP_SRC:-$HOME/.local/src/Innkeep}"
+REF="${INNKEEP_REF:-main}"
 ASSUME_YES=0
 UNINSTALL=0
 
@@ -73,11 +73,11 @@ esac
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
 if [ "$UNINSTALL" = 1 ]; then
-    if have cargo && cargo install --list | grep -q '^openbox-cli '; then
-        cargo uninstall openbox-cli
-        say "openbox removed. The source in $SRC_DIR was left in place."
+    if have cargo && cargo install --list | grep -q '^innkeep-cli '; then
+        cargo uninstall innkeep-cli
+        say "innkeep removed. The source in $SRC_DIR was left in place."
     else
-        say "openbox is not installed through cargo; nothing to do."
+        say "innkeep is not installed through cargo; nothing to do."
     fi
     exit 0
 fi
@@ -139,7 +139,7 @@ script_dir=""
 case "$0" in
     */*) script_dir="$(cd "$(dirname "$0")" && pwd)" ;;
 esac
-if [ -n "$script_dir" ] && [ -f "$script_dir/crates/openbox-cli/Cargo.toml" ]; then
+if [ -n "$script_dir" ] && [ -f "$script_dir/crates/innkeep-cli/Cargo.toml" ]; then
     SRC="$script_dir"
     say "Building the checkout in $SRC"
 else
@@ -157,12 +157,12 @@ fi
 
 # ---- 4. Build and install -----------------------------------------------------
 
-say "Building OpenBox (the first build takes a minute or two)"
-cargo install --locked --path "$SRC/crates/openbox-cli" --force
+say "Building Innkeep (the first build takes a minute or two)"
+cargo install --locked --path "$SRC/crates/innkeep-cli" --force
 
-BIN="$HOME/.cargo/bin/openbox"
-[ -x "$BIN" ] || BIN="$(command -v openbox || true)"
-[ -n "$BIN" ] || die "build finished but the openbox command was not found"
+BIN="$HOME/.cargo/bin/innkeep"
+[ -x "$BIN" ] || BIN="$(command -v innkeep || true)"
+[ -n "$BIN" ] || die "build finished but the innkeep command was not found"
 
 # ---- 5. KVM (Linux) -------------------------------------------------------------
 
@@ -187,4 +187,4 @@ case ":$PATH:" in
     *":$HOME/.cargo/bin:"*) ;;
     *) warn "~/.cargo/bin is not on your PATH yet. Open a new terminal, or run: . \"\$HOME/.cargo/env\"" ;;
 esac
-say "Try it:  openbox run --demo"
+say "Try it:  innkeep run --demo"

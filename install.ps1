@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# OpenBox installer for Windows. Builds from source.
+# Innkeep installer for Windows. Builds from source.
 #
-#   irm https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.ps1 | iex
 #   .\install.ps1               (from a checkout: builds that checkout)
 #   .\install.ps1 -Uninstall
 #
@@ -10,14 +10,14 @@
 #   1. Installs Git, the Microsoft C++ Build Tools and Rust with winget, if missing.
 #      (Rust on Windows needs Microsoft's linker. The Build Tools need a
 #      Visual Studio licence; Community is free for individuals and open source.)
-#   2. Gets the source (this checkout, or clones/updates %LOCALAPPDATA%\OpenVM\src).
-#   3. Builds and installs the `openbox` command into %USERPROFILE%\.cargo\bin.
+#   2. Gets the source (this checkout, or clones/updates %LOCALAPPDATA%\Innkeep\src).
+#   3. Builds and installs the `innkeep` command into %USERPROFILE%\.cargo\bin.
 #
 # Options and environment:
-#   -Yes              answer yes to every question   (or $env:OPENBOX_YES = 1)
-#   -Uninstall        remove the `openbox` command   (or $env:OPENBOX_UNINSTALL = 1)
-#   $env:OPENBOX_SRC  where to clone the source
-#   $env:OPENBOX_REF  branch or tag to build (default main)
+#   -Yes              answer yes to every question   (or $env:INNKEEP_YES = 1)
+#   -Uninstall        remove the `innkeep` command   (or $env:INNKEEP_UNINSTALL = 1)
+#   $env:INNKEEP_SRC  where to clone the source
+#   $env:INNKEEP_REF  branch or tag to build (default main)
 
 [CmdletBinding()]
 param(
@@ -26,11 +26,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$RepoUrl = 'https://github.com/AdmittingHen/OpenVM.git'
-$SrcDir = if ($env:OPENBOX_SRC) { $env:OPENBOX_SRC } else { Join-Path $env:LOCALAPPDATA 'OpenVM\src' }
-$Ref = if ($env:OPENBOX_REF) { $env:OPENBOX_REF } else { 'main' }
-if ($env:OPENBOX_YES -eq '1') { $Yes = $true }
-if ($env:OPENBOX_UNINSTALL -eq '1') { $Uninstall = $true }
+$RepoUrl = 'https://github.com/AdmittingHen/Innkeep.git'
+$SrcDir = if ($env:INNKEEP_SRC) { $env:INNKEEP_SRC } else { Join-Path $env:LOCALAPPDATA 'Innkeep\src' }
+$Ref = if ($env:INNKEEP_REF) { $env:INNKEEP_REF } else { 'main' }
+if ($env:INNKEEP_YES -eq '1') { $Yes = $true }
+if ($env:INNKEEP_UNINSTALL -eq '1') { $Uninstall = $true }
 
 function Say($msg)  { Write-Host "==> $msg" -ForegroundColor Cyan }
 function Warn($msg) { Write-Host "warning: $msg" -ForegroundColor Yellow }
@@ -72,11 +72,11 @@ function Test-MsvcTools {
 Update-SessionPath
 
 if ($Uninstall) {
-    if ((Have cargo) -and ((cargo install --list) -match '^openbox-cli ')) {
-        cargo uninstall openbox-cli
-        Say "openbox removed. The source in $SrcDir was left in place."
+    if ((Have cargo) -and ((cargo install --list) -match '^innkeep-cli ')) {
+        cargo uninstall innkeep-cli
+        Say "innkeep removed. The source in $SrcDir was left in place."
     } else {
-        Say 'openbox is not installed through cargo; nothing to do.'
+        Say 'innkeep is not installed through cargo; nothing to do.'
     }
     return
 }
@@ -114,7 +114,7 @@ Say "Using $(cargo --version)"
 # ---- 2. Source -------------------------------------------------------------------
 
 $scriptDir = if ($PSCommandPath) { Split-Path -Parent $PSCommandPath } else { $null }
-if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'crates\openbox-cli\Cargo.toml'))) {
+if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'crates\innkeep-cli\Cargo.toml'))) {
     $Src = $scriptDir
     Say "Building the checkout in $Src"
 } else {
@@ -134,14 +134,14 @@ if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'crates\openbox-cli\Cargo.t
 
 # ---- 3. Build and install ---------------------------------------------------------
 
-Say 'Building OpenBox (the first build takes a few minutes)'
-cargo install --locked --path (Join-Path $Src 'crates\openbox-cli') --force
+Say 'Building Innkeep (the first build takes a few minutes)'
+cargo install --locked --path (Join-Path $Src 'crates\innkeep-cli') --force
 if ($LASTEXITCODE -ne 0) { Die 'the build failed' }
 
-$bin = Join-Path $env:USERPROFILE '.cargo\bin\openbox.exe'
-if (-not (Test-Path $bin)) { Die 'build finished but openbox.exe was not found' }
+$bin = Join-Path $env:USERPROFILE '.cargo\bin\innkeep.exe'
+if (-not (Test-Path $bin)) { Die 'build finished but innkeep.exe was not found' }
 
 Say "Installed: $bin"
 & $bin backends
 Warn 'On Windows only the emulator backend works so far; the Windows Hypervisor Platform backend is on the roadmap.'
-Say 'Try it:  openbox run --demo   (open a new terminal first if "openbox" is not found)'
+Say 'Try it:  innkeep run --demo   (open a new terminal first if "innkeep" is not found)'

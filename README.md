@@ -1,26 +1,26 @@
-# OpenBox
+# Innkeep
 
 A free, open-source desktop virtualization app in the spirit of VirtualBox and VMware Workstation, written in Rust. It is meant to run Windows, Linux and macOS guests on Linux, Windows and macOS hosts, using each OS's built-in hypervisor and a software engine for guests built for a different CPU.
 
-> **Status: milestone 0 (foundations).** OpenBox can boot a small real-mode test guest. It cannot run an operating system yet. See the roadmap below.
+> **Status: milestone 0 (foundations).** Innkeep can boot a small real-mode test guest. It cannot run an operating system yet. See the roadmap below.
 
 ## Install
 
-The installers build OpenBox from source. They set up anything that's missing first: Git, a C linker, and Rust.
+The installers build Innkeep from source. They set up anything that's missing first: Git, a C linker, and Rust.
 
 **Linux and macOS**
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.sh | sh
 ```
 
 **Windows** (PowerShell)
 
 ```powershell
-irm https://raw.githubusercontent.com/AdmittingHen/OpenVM/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.ps1 | iex
 ```
 
-Then run `openbox run --demo`. To update, run the same command again. To remove it, run `./install.sh --uninstall` or `.\install.ps1 -Uninstall`.
+Then run `innkeep run --demo`. To update, run the same command again. To remove it, run `./install.sh --uninstall` or `.\install.ps1 -Uninstall`.
 
 From a clone of this repo, `./install.sh` or `.\install.ps1` builds that checkout instead of downloading.
 
@@ -40,14 +40,14 @@ cargo test                     # unit and end-to-end tests
 Expected output of the demo:
 
 ```
-[openbox] backend: kvm, RAM: 1 MiB
-Hello from an OpenBox guest!
+[innkeep] backend: kvm, RAM: 1 MiB
+Hello from an Innkeep guest!
 sum(1..100) = 5050
 self-test passed
-[openbox] guest powered off with exit code 0
+[innkeep] guest powered off with exit code 0
 ```
 
-`openbox run <image.bin>` boots any raw 16-bit image, loaded and started at `0000:1000` by default (`--load-addr` changes this). The guest's COM1 serial port goes to stdout. Writing a byte to port `0x504` powers the VM off, and that byte becomes the process exit code.
+`innkeep run <image.bin>` boots any raw 16-bit image, loaded and started at `0000:1000` by default (`--load-addr` changes this). The guest's COM1 serial port goes to stdout. Writing a byte to port `0x504` powers the VM off, and that byte becomes the process exit code.
 
 ### Using KVM on Linux
 
@@ -63,10 +63,10 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `openbox-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, exit device) and the run loop. No backend-specific code. |
-| `openbox-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
-| `openbox-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
-| `openbox-cli` | The `openbox` command. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, exit device) and the run loop. No backend-specific code. |
+| `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
+| `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
+| `innkeep-cli` | The `innkeep` command. |
 | `guests/` | Test guests in NASM assembly, with prebuilt binaries. |
 
 Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The devices and run loop never know whether KVM, a future WHP or Hypervisor.framework backend, or the emulator is running the guest.

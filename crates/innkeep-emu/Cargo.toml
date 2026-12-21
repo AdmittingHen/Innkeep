@@ -1,0 +1,10 @@
+[package]
+name = "innkeep-emu"
+description = "Software CPU backend for Innkeep: runs guests without hardware virtualization (start of the cross-architecture engine)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+innkeep-core.workspace = true

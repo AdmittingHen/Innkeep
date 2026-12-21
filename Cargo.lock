@@ -117,6 +117,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
+name = "innkeep-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "innkeep-core",
+ "innkeep-emu",
+ "innkeep-kvm",
+]
+
+[[package]]
+name = "innkeep-core"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "innkeep-emu"
+version = "0.1.0"
+dependencies = [
+ "innkeep-core",
+]
+
+[[package]]
+name = "innkeep-kvm"
+version = "0.1.0"
+dependencies = [
+ "innkeep-core",
+ "kvm-bindings",
+ "kvm-ioctls",
+]
+
+[[package]]
 name = "is_terminal_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -145,48 +178,15 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
-
-[[package]]
-name = "openbox-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "openbox-core",
- "openbox-emu",
- "openbox-kvm",
-]
-
-[[package]]
-name = "openbox-core"
-version = "0.1.0"
-dependencies = [
- "thiserror",
-]
-
-[[package]]
-name = "openbox-emu"
-version = "0.1.0"
-dependencies = [
- "openbox-core",
-]
-
-[[package]]
-name = "openbox-kvm"
-version = "0.1.0"
-dependencies = [
- "kvm-bindings",
- "kvm-ioctls",
- "openbox-core",
-]
 
 [[package]]
 name = "proc-macro2"

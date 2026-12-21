@@ -22,13 +22,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: From a checkout
-        run: ./install.sh --yes && "$HOME/.cargo/bin/openbox" run --demo
+        run: ./install.sh --yes && "$HOME/.cargo/bin/innkeep" run --demo
       - name: Uninstall
-        run: ./install.sh --uninstall && test ! -e "$HOME/.cargo/bin/openbox"
+        run: ./install.sh --uninstall && test ! -e "$HOME/.cargo/bin/innkeep"
       - name: Piped into sh (clones the source)
         run: |
-          cat install.sh | OPENBOX_REF="${{ github.head_ref || github.ref_name }}" sh -s -- --yes
-          "$HOME/.cargo/bin/openbox" run --demo
+          cat install.sh | INNKEEP_REF="${{ github.head_ref || github.ref_name }}" sh -s -- --yes
+          "$HOME/.cargo/bin/innkeep" run --demo
 
   windows:
     name: install.ps1 (windows-latest)
@@ -39,18 +39,18 @@ jobs:
         shell: pwsh
         run: |
           ./install.ps1 -Yes
-          & "$env:USERPROFILE\.cargo\bin\openbox.exe" run --demo
+          & "$env:USERPROFILE\.cargo\bin\innkeep.exe" run --demo
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Uninstall
         shell: pwsh
         run: |
           ./install.ps1 -Uninstall
-          if (Test-Path "$env:USERPROFILE\.cargo\bin\openbox.exe") { exit 1 }
+          if (Test-Path "$env:USERPROFILE\.cargo\bin\innkeep.exe") { exit 1 }
       - name: Piped into iex (clones the source)
         shell: pwsh
         run: |
-          $env:OPENBOX_YES = '1'
-          $env:OPENBOX_REF = '${{ github.head_ref || github.ref_name }}'
+          $env:INNKEEP_YES = '1'
+          $env:INNKEEP_REF = '${{ github.head_ref || github.ref_name }}'
           Get-Content ./install.ps1 -Raw | Invoke-Expression
-          & "$env:USERPROFILE\.cargo\bin\openbox.exe" run --demo
+          & "$env:USERPROFILE\.cargo\bin\innkeep.exe" run --demo
           if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -6,7 +6,7 @@
 //! CPU. Protected mode, long mode, ARM64 and the JIT come in later
 //! milestones; the structure (decode, execute, exit on I/O) stays the same.
 
-use openbox_core::{CpuRegisters, Error, GuestMemory, RealModeEntry, Result, VcpuExit};
+use innkeep_core::{CpuRegisters, Error, GuestMemory, RealModeEntry, Result, VcpuExit};
 
 // Register numbers as encoded in x86 instructions.
 const AX: usize = 0;

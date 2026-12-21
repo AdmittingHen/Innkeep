@@ -1,13 +1,13 @@
 [package]
-name = "openbox-kvm"
-description = "KVM CPU backend for OpenBox (Linux hosts)"
+name = "innkeep-kvm"
+description = "KVM CPU backend for Innkeep (Linux hosts)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-openbox-core.workspace = true
+innkeep-core.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 kvm-ioctls = "0.25"

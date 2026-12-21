@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ;
-; OpenBox test guest: 16-bit real mode, loaded at 0000:1000.
+; Innkeep test guest: 16-bit real mode, loaded at 0000:1000.
 ; Prints a banner over the COM1 serial port, does some arithmetic,
 ; checks the answer and reports pass (0) or fail (1) to the exit device.
 ;
@@ -121,7 +121,7 @@ put_decimal:
     pop  ax
     ret
 
-banner    db "Hello from an OpenBox guest!", 13, 10, 0
+banner    db "Hello from an Innkeep guest!", 13, 10, 0
 sum_label db "sum(1..100) = ", 0
 crlf      db 13, 10, 0
 pass_msg  db "self-test passed", 13, 10, 0

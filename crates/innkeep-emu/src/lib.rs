@@ -10,7 +10,7 @@ pub mod cpu;
 
 use std::sync::Arc;
 
-use openbox_core::{
+use innkeep_core::{
     Accelerator, CpuRegisters, GuestMemory, RealModeEntry, Result, Vcpu, VcpuExit, Vm,
 };
 

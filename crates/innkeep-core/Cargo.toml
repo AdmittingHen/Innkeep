@@ -1,6 +1,6 @@
 [package]
-name = "openbox-core"
-description = "Backend-independent core of the OpenBox VMM: guest memory, CPU backend traits, device bus and run loop"
+name = "innkeep-core"
+description = "Backend-independent core of the Innkeep VMM: guest memory, CPU backend traits, device bus and run loop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

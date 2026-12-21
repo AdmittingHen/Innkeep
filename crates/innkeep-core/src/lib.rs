@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Backend-independent core of the OpenBox virtual machine monitor.
+//! Backend-independent core of the Innkeep virtual machine monitor.
 //!
 //! Every CPU backend (KVM, Windows Hypervisor Platform, Hypervisor.framework,
 //! the software emulator) implements the traits in [`backend`]. Everything

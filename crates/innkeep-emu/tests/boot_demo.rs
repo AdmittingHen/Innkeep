@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use openbox_core::devices::{ExitDevice, Serial16550, SharedBuffer, COM1_PORT, EXIT_PORT};
-use openbox_core::{Accelerator, GuestMemory, PioBus, RealModeEntry, RunOutcome, Vmm};
-use openbox_emu::EmuAccelerator;
+use innkeep_core::devices::{ExitDevice, Serial16550, SharedBuffer, COM1_PORT, EXIT_PORT};
+use innkeep_core::{Accelerator, GuestMemory, PioBus, RealModeEntry, RunOutcome, Vmm};
+use innkeep_emu::EmuAccelerator;
 
 const GUEST: &[u8] = include_bytes!("../../../guests/hello.bin");
 
@@ -30,7 +30,7 @@ fn demo_guest_prints_and_passes_self_test() {
     assert_eq!(vmm.run(vcpu.as_mut()).unwrap(), RunOutcome::PoweredOff(0));
     assert_eq!(
         console.to_string_lossy(),
-        "Hello from an OpenBox guest!\r\nsum(1..100) = 5050\r\nself-test passed\r\n"
+        "Hello from an Innkeep guest!\r\nsum(1..100) = 5050\r\nself-test passed\r\n"
     );
 }
 

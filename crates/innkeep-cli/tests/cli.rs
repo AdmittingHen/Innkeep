@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! End-to-end tests of the `openbox` binary.
+//! End-to-end tests of the `innkeep` binary.
 
 use std::path::Path;
 use std::process::Command;
 
-const BIN: &str = env!("CARGO_BIN_EXE_openbox");
+const BIN: &str = env!("CARGO_BIN_EXE_innkeep");
 
 fn run(args: &[&str]) -> (i32, String, String) {
-    let out = Command::new(BIN).args(args).output().expect("run openbox");
+    let out = Command::new(BIN).args(args).output().expect("run innkeep");
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -25,7 +25,7 @@ fn demo_runs_on_emulator() {
 #[test]
 fn guest_exit_code_becomes_process_exit_code() {
     // mov al,42 ; mov dx,0x504 ; out dx,al ; hlt
-    let dir = std::env::temp_dir().join(format!("openbox-test-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("innkeep-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let image = dir.join("exit42.bin");
     std::fs::write(&image, [0xB0, 42, 0xBA, 0x04, 0x05, 0xEE, 0xF4]).unwrap();

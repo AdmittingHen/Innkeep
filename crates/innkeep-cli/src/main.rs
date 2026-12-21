@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! `openbox`: run and inspect virtual machines from the command line.
+//! `innkeep`: run and inspect virtual machines from the command line.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::{Parser, Subcommand, ValueEnum};
-use openbox_core::devices::{ExitDevice, Serial16550, COM1_PORT, EXIT_PORT};
-use openbox_core::{Accelerator, GuestMemory, PioBus, RealModeEntry, RunOutcome, Vmm};
-use openbox_emu::EmuAccelerator;
-use openbox_kvm::KvmAccelerator;
+use innkeep_core::devices::{ExitDevice, Serial16550, COM1_PORT, EXIT_PORT};
+use innkeep_core::{Accelerator, GuestMemory, PioBus, RealModeEntry, RunOutcome, Vmm};
+use innkeep_emu::EmuAccelerator;
+use innkeep_kvm::KvmAccelerator;
 
 /// The built-in test guest (see guests/hello.asm).
 const DEMO_GUEST: &[u8] = include_bytes!("../../../guests/hello.bin");
 
 #[derive(Parser)]
-#[command(name = "openbox", version, about = "OpenBox virtual machine monitor")]
+#[command(name = "innkeep", version, about = "Innkeep virtual machine monitor")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -148,7 +148,7 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
     vmm.max_exits = args.max_exits;
 
     eprintln!(
-        "[openbox] backend: {}, RAM: {} MiB",
+        "[innkeep] backend: {}, RAM: {} MiB",
         backend.name(),
         memory.size() >> 20
     );
@@ -157,7 +157,7 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
     if args.regs {
         if let Ok(r) = vcpu.registers() {
             eprintln!(
-                "[openbox] AX={:04x} BX={:04x} CX={:04x} DX={:04x} SI={:04x} DI={:04x} \
+                "[innkeep] AX={:04x} BX={:04x} CX={:04x} DX={:04x} SI={:04x} DI={:04x} \
                  BP={:04x} SP={:04x} CS:IP={:04x}:{:04x} FLAGS={:04x}",
                 r.ax, r.bx, r.cx, r.dx, r.si, r.di, r.bp, r.sp, r.cs, r.ip, r.flags
             );
@@ -166,11 +166,11 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
 
     match outcome.map_err(|e| format!("VM stopped with an error: {e}"))? {
         RunOutcome::PoweredOff(code) => {
-            eprintln!("[openbox] guest powered off with exit code {code}");
+            eprintln!("[innkeep] guest powered off with exit code {code}");
             Ok(ExitCode::from(code.min(255) as u8))
         }
         RunOutcome::Halted => {
-            eprintln!("[openbox] guest halted");
+            eprintln!("[innkeep] guest halted");
             Ok(ExitCode::SUCCESS)
         }
         RunOutcome::Shutdown(reason) => Err(format!("guest shut down: {reason}")),
@@ -183,7 +183,7 @@ fn main() -> ExitCode {
     match cli.command {
         Command::Backends => cmd_backends(),
         Command::Run(args) => cmd_run(args).unwrap_or_else(|e| {
-            eprintln!("openbox: {e}");
+            eprintln!("innkeep: {e}");
             ExitCode::from(125)
         }),
     }

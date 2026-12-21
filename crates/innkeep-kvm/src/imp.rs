@@ -3,11 +3,11 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
 
-use kvm_bindings::{kvm_run, kvm_userspace_memory_region};
-use kvm_ioctls::{Kvm, VcpuExit as KvmExit, VcpuFd, VmFd};
-use openbox_core::{
+use innkeep_core::{
     Accelerator, CpuRegisters, Error, GuestMemory, RealModeEntry, Result, Vcpu, VcpuExit, Vm,
 };
+use kvm_bindings::{kvm_run, kvm_userspace_memory_region};
+use kvm_ioctls::{Kvm, VcpuExit as KvmExit, VcpuFd, VmFd};
 
 /// Intel CPUs without "unrestricted guest" need a TSS for real mode. Three
 /// pages just under 4 GiB, outside any RAM we map, as QEMU and Firecracker do.

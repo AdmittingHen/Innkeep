@@ -16,7 +16,7 @@ pub use imp::KvmAccelerator;
 mod unavailable {
     use std::sync::Arc;
 
-    use openbox_core::{Accelerator, Error, GuestMemory, Result, Vm};
+    use innkeep_core::{Accelerator, Error, GuestMemory, Result, Vm};
 
     #[derive(Debug, Default)]
     pub struct KvmAccelerator;
