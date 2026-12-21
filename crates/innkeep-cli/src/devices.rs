@@ -27,6 +27,7 @@ pub enum Transport {
 pub type Starter = Box<dyn FnOnce() + Send>;
 
 /// Hands one received frame to the guest's network device.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 type Deliver = Box<dyn FnMut(&[u8]) + Send>;
 
 pub struct DeviceSetup {
@@ -108,6 +109,8 @@ impl DeviceSetup {
         Ok(())
     }
 
+    // Networking backends exist only on Linux hosts so far.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     /// Adds a network device. `recv` blocks until a frame arrives from the
     /// host side and returns its length.
     pub fn add_net(
