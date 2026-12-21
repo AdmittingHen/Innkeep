@@ -63,6 +63,9 @@ mod tests {
         let ticks = f64::from(b.wrapping_sub(a));
         // Compare against the time that really passed (busy CI hosts oversleep).
         let expected = elapsed * 3_579_545.0;
-        assert!(ticks > expected * 0.8 && ticks < expected * 1.2, "{ticks} vs {expected}");
+        assert!(
+            ticks > expected * 0.8 && ticks < expected * 1.2,
+            "{ticks} vs {expected}"
+        );
     }
 }

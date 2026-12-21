@@ -115,7 +115,7 @@ jobs:
           grep -q "INNKEEP-TEST: bochs driver load: ok" /tmp/boot2.log
           grep -q "INNKEEP-TEST: framebuffer: [0-9]" /tmp/boot2.log
           python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
-          convert /tmp/direct.ppm /tmp/direct-display.png
+          python3 tools/ppm2png.py /tmp/direct.ppm /tmp/direct-display.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
