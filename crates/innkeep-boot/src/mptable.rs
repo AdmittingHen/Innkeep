@@ -61,22 +61,23 @@ fn entries(cpus: u32, pci: bool) -> (Vec<u8>, u16) {
         count += 1;
     }
 
-    let mut bus = [0u8; 8];
-    bus[0] = ENTRY_BUS;
-    bus[1] = 0;
-    bus[2..8].copy_from_slice(b"ISA   ");
-    e.extend_from_slice(&bus);
-    count += 1;
-    // Linux numbers PCI buses in the order the table lists them, so MP bus
-    // 1 is PCI bus 0.
+    // Linux compares MP bus IDs with PCI bus numbers directly, so PCI bus 0
+    // must be MP bus 0; ISA then takes ID 1.
+    let isa_bus = u8::from(pci);
     if pci {
         let mut bus = [0u8; 8];
         bus[0] = ENTRY_BUS;
-        bus[1] = 1;
+        bus[1] = 0;
         bus[2..8].copy_from_slice(b"PCI   ");
         e.extend_from_slice(&bus);
         count += 1;
     }
+    let mut bus = [0u8; 8];
+    bus[0] = ENTRY_BUS;
+    bus[1] = isa_bus;
+    bus[2..8].copy_from_slice(b"ISA   ");
+    e.extend_from_slice(&bus);
+    count += 1;
 
     let ioapic_id = cpus as u8;
     let mut ioapic = [0u8; 8];
@@ -99,7 +100,7 @@ fn entries(cpus: u32, pci: bool) -> (Vec<u8>, u16) {
         } else {
             INT_TYPE_INT
         };
-        io[4] = 0; // source bus: ISA
+        io[4] = isa_bus;
         io[5] = pin;
         io[6] = ioapic_id;
         io[7] = pin;
@@ -113,7 +114,7 @@ fn entries(cpus: u32, pci: bool) -> (Vec<u8>, u16) {
             io[0] = ENTRY_IO_INTERRUPT;
             io[1] = INT_TYPE_INT;
             io[2..4].copy_from_slice(&FLAGS_PCI_INTX.to_le_bytes());
-            io[4] = 1; // source bus: PCI
+            io[4] = 0; // source bus: PCI bus 0
             io[5] = slot << 2; // device number, INTA#
             io[6] = ioapic_id;
             io[7] = PCI_FIRST_PIN + slot - 1;
@@ -226,10 +227,14 @@ mod tests {
             u16::from_le_bytes([hdr[34], hdr[35]]),
             1 + 2 + 1 + 16 + 8 + 2
         );
-        let pci_bus = 44 + 20 + 8;
-        assert_eq!(&t[pci_bus + 2..pci_bus + 8], b"PCI   ");
-        // First PCI interrupt entry: slot 1 INTA -> pin 16, level/high.
-        let first = 44 + 20 + 16 + 8 + 16 * 8;
-        assert_eq!(&t[first..first + 8], &[3, 0, 0x0D, 0, 1, 4, 1, 16]);
+        let pci_bus = 44 + 20;
+        assert_eq!(&t[pci_bus..pci_bus + 8], b"\x01\x00PCI   ");
+        assert_eq!(&t[pci_bus + 8..pci_bus + 16], b"\x01\x01ISA   ");
+        // First ISA interrupt entry comes from bus 1.
+        let isa0 = 44 + 20 + 16 + 8;
+        assert_eq!(t[isa0 + 4], 1);
+        // First PCI interrupt entry: bus 0, slot 1 INTA -> pin 16, level/high.
+        let first = isa0 + 16 * 8;
+        assert_eq!(&t[first..first + 8], &[3, 0, 0x0D, 0, 0, 4, 1, 16]);
     }
 }
