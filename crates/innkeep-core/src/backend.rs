@@ -41,6 +41,22 @@ pub trait Vm {
     /// A handle devices use to raise interrupt lines, if this VM has an
     /// interrupt controller.
     fn irq_line(&self) -> Option<Arc<dyn IrqLine>>;
+
+    /// A handle devices use to map host memory (e.g. a framebuffer) into
+    /// guest-physical address space, if the backend supports it.
+    fn memory_mapper(&self) -> Option<Arc<dyn MemoryMapper>> {
+        None
+    }
+}
+
+/// Maps host memory into the guest so the guest reads and writes it
+/// directly, without a VM exit per access (needed for framebuffers).
+pub trait MemoryMapper: Send + Sync {
+    /// Maps `memory` at guest-physical `guest_addr`, replacing any earlier
+    /// mapping of the same `memory`.
+    fn map(&self, memory: &Arc<GuestMemory>, guest_addr: u64) -> Result<()>;
+    /// Removes the mapping of `memory`, if any.
+    fn unmap(&self, memory: &Arc<GuestMemory>) -> Result<()>;
 }
 
 /// Raises and lowers ISA interrupt lines (IRQ 0-15) on the guest's

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use innkeep_core::{
-    Accelerator, CpuEntry, CpuRegisters, Error, GuestMemory, IrqLine, Long64Entry,
+    Accelerator, CpuEntry, CpuRegisters, Error, GuestMemory, IrqLine, Long64Entry, MemoryMapper,
     Protected32Entry, RealModeEntry, Result, Vcpu, VcpuExit, Vm, VmConfig,
 };
 use kvm_bindings::{
@@ -89,9 +89,14 @@ impl Accelerator for KvmAccelerator {
         unsafe { vm.set_user_memory_region(region) }
             .map_err(|e| kvm_err("KVM_SET_USER_MEMORY_REGION", e))?;
 
+        let vm = Arc::new(vm);
         Ok(Box::new(KvmVm {
             kvm,
-            vm: Arc::new(vm),
+            mapper: Arc::new(KvmMemoryMapper {
+                vm: Arc::clone(&vm),
+                slots: std::sync::Mutex::new(Vec::new()),
+            }),
+            vm,
             config: *config,
             _memory: memory,
         }))
@@ -101,9 +106,71 @@ impl Accelerator for KvmAccelerator {
 struct KvmVm {
     kvm: Kvm,
     vm: Arc<VmFd>,
+    mapper: Arc<KvmMemoryMapper>,
     config: VmConfig,
     // Keeps guest RAM alive while KVM has it mapped.
     _memory: Arc<GuestMemory>,
+}
+
+/// Extra KVM memory slots (slot 0 is guest RAM).
+struct KvmMemoryMapper {
+    vm: Arc<VmFd>,
+    /// (slot number, host address, size, mapped memory) per extra mapping.
+    slots: std::sync::Mutex<Vec<(u32, u64, Arc<GuestMemory>)>>,
+}
+
+impl KvmMemoryMapper {
+    fn set_region(
+        &self,
+        slot: u32,
+        guest_addr: u64,
+        memory: &GuestMemory,
+        size: u64,
+    ) -> Result<()> {
+        let region = kvm_userspace_memory_region {
+            slot,
+            flags: 0,
+            guest_phys_addr: guest_addr,
+            memory_size: size,
+            userspace_addr: memory.host_address(),
+        };
+        // SAFETY: the memory stays alive while mapped: `slots` holds an Arc
+        // to it until the slot is deleted (size 0).
+        unsafe { self.vm.set_user_memory_region(region) }
+            .map_err(|e| kvm_err("KVM_SET_USER_MEMORY_REGION", e))
+    }
+}
+
+impl MemoryMapper for KvmMemoryMapper {
+    fn map(&self, memory: &Arc<GuestMemory>, guest_addr: u64) -> Result<()> {
+        let mut slots = self.slots.lock().expect("slot lock");
+        let existing = slots.iter().position(|(_, _, m)| Arc::ptr_eq(m, memory));
+        let slot = match existing {
+            Some(i) => {
+                let slot = slots[i].0;
+                // KVM can't move a slot; delete it, then re-add it.
+                self.set_region(slot, slots[i].1, memory, 0)?;
+                slots.remove(i);
+                slot
+            }
+            None => (1..)
+                .find(|n| slots.iter().all(|(s, _, _)| s != n))
+                .expect("free slot number"),
+        };
+        self.set_region(slot, guest_addr, memory, memory.size() as u64)?;
+        slots.push((slot, guest_addr, Arc::clone(memory)));
+        Ok(())
+    }
+
+    fn unmap(&self, memory: &Arc<GuestMemory>) -> Result<()> {
+        let mut slots = self.slots.lock().expect("slot lock");
+        if let Some(i) = slots.iter().position(|(_, _, m)| Arc::ptr_eq(m, memory)) {
+            let (slot, addr, _) = slots[i];
+            self.set_region(slot, addr, memory, 0)?;
+            slots.remove(i);
+        }
+        Ok(())
+    }
 }
 
 /// Raises interrupt lines on KVM's in-kernel PIC and IOAPIC.
@@ -330,6 +397,10 @@ impl Vm for KvmVm {
             pending_in: None,
             pending_mmio_read: None,
         }))
+    }
+
+    fn memory_mapper(&self) -> Option<Arc<dyn MemoryMapper>> {
+        Some(Arc::clone(&self.mapper) as Arc<dyn MemoryMapper>)
     }
 
     fn irq_line(&self) -> Option<Arc<dyn IrqLine>> {

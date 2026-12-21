@@ -3,6 +3,7 @@
 
 mod console;
 mod devices;
+mod vnc;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -129,6 +130,21 @@ struct BootArgs {
     /// only by the older MP table).
     #[arg(long)]
     no_acpi: bool,
+
+    /// Give the VM a graphics adapter (a Bochs display with 16 MiB of video
+    /// memory). See it with --vnc or --screenshot.
+    #[arg(long)]
+    display: bool,
+
+    /// Serve the display over VNC on this address, e.g. 127.0.0.1:5900.
+    /// Implies --display.
+    #[arg(long, value_name = "ADDR")]
+    vnc: Option<String>,
+
+    /// Save the display to this file (PPM image) every two seconds and when
+    /// the VM stops. Implies --display.
+    #[arg(long, value_name = "FILE")]
+    screenshot: Option<PathBuf>,
 
     /// How virtio devices connect: `pci` (default) or `mmio`.
     #[arg(long, value_enum, default_value_t = Transport::Pci)]
@@ -339,6 +355,14 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     if let Some(spec) = &args.net {
         attach_net(spec, &mut devices)?;
     }
+    let display = if args.display || args.vnc.is_some() || args.screenshot.is_some() {
+        let display =
+            innkeep_core::display::Display::new(DISPLAY_VRAM_BYTES).map_err(|e| e.to_string())?;
+        devices.add_display(display.clone(), vm.memory_mapper())?;
+        Some(display)
+    } else {
+        None
+    };
     let mut cmdline = args.cmdline.clone();
     cmdline.push_str(&devices.cmdline);
     if !devices.uses_pci() && !cmdline.contains("pci=") {
@@ -460,6 +484,15 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         memory.size() >> 20,
     );
 
+    if let Some(display) = &display {
+        if let Some(addr) = &args.vnc {
+            vnc::start(addr, display.clone())?;
+        }
+        if let Some(path) = &args.screenshot {
+            start_screenshots(path.clone(), display.clone());
+        }
+    }
+
     let net_starters = std::mem::take(&mut devices.starters);
     let mut vmm = Vmm::with_buses(pio, devices.mmio);
     vmm.max_exits = args.common.max_exits;
@@ -492,6 +525,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         .recv()
         .unwrap_or_else(|_| Err("all vCPUs stopped".into()));
     console::restore_terminal();
+    if let (Some(display), Some(path)) = (&display, &args.screenshot) {
+        save_screenshot(path, display);
+    }
     let code = report_outcome(outcome.map_err(|e| format!("VM stopped with an error: {e}")));
     // Other vCPU threads may still be inside the hypervisor; end the process.
     std::process::exit(match code {
@@ -501,6 +537,36 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             125
         }
     });
+}
+
+/// Video memory for the display adapter.
+const DISPLAY_VRAM_BYTES: usize = 16 << 20;
+
+/// Writes the display to `path` (via a temporary file, so readers never see
+/// half an image). Does nothing while the display is off.
+fn save_screenshot(path: &std::path::Path, display: &innkeep_core::display::Display) {
+    let Some(frame) = display.snapshot() else {
+        return;
+    };
+    let tmp = path.with_extension("tmp");
+    let written = std::fs::File::create(&tmp).and_then(|f| {
+        let mut w = std::io::BufWriter::new(f);
+        innkeep_core::display::ppm::write_ppm(&frame, &mut w)?;
+        std::io::Write::flush(&mut w)
+    });
+    if written.is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
+}
+
+fn start_screenshots(path: PathBuf, display: innkeep_core::display::Display) {
+    std::thread::Builder::new()
+        .name("screenshot".into())
+        .spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            save_screenshot(&path, &display);
+        })
+        .expect("spawn screenshot thread");
 }
 
 /// Attaches a network device. `spec` is `tap:NAME`.

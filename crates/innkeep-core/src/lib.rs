@@ -9,6 +9,7 @@
 pub mod backend;
 pub mod bus;
 pub mod devices;
+pub mod display;
 pub mod error;
 pub mod memory;
 pub mod pci;
@@ -16,8 +17,8 @@ pub mod virtio;
 pub mod vmm;
 
 pub use backend::{
-    Accelerator, CpuEntry, CpuRegisters, IrqLine, Long64Entry, Protected32Entry, RealModeEntry,
-    Vcpu, VcpuExit, Vm, VmConfig,
+    Accelerator, CpuEntry, CpuRegisters, IrqLine, Long64Entry, MemoryMapper, Protected32Entry,
+    RealModeEntry, Vcpu, VcpuExit, Vm, VmConfig,
 };
 pub use bus::{DeviceAction, MmioBus, MmioDevice, PioBus, PioDevice, Shared};
 pub use error::{Error, Result};

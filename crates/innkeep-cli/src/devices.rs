@@ -23,6 +23,10 @@ pub enum Transport {
     Mmio,
 }
 
+/// Where the display's video memory starts until the guest moves it
+/// (16 MiB aligned, inside the PCI window, clear of the per-slot windows).
+const DISPLAY_VRAM_ADDR: u64 = 0xE000_0000;
+
 /// Something to start once the VM is about to run (e.g. a receive thread).
 pub type Starter = Box<dyn FnOnce() + Send>;
 
@@ -172,6 +176,29 @@ impl DeviceSetup {
                 })
                 .expect("spawn network thread");
         }));
+        Ok(())
+    }
+
+    /// Adds a Bochs display adapter showing `display`.
+    pub fn add_display(
+        &mut self,
+        display: innkeep_core::display::Display,
+        mapper: Option<Arc<dyn innkeep_core::MemoryMapper>>,
+    ) -> Result<(), String> {
+        if !self.uses_pci() {
+            return Err("the display needs PCI devices (drop --virtio mmio)".into());
+        }
+        let slot = self.next_pci_slot()?;
+        let dev = innkeep_core::display::BochsDisplay::new(
+            display,
+            mapper,
+            DISPLAY_VRAM_ADDR,
+            PciBus::slot_window(slot),
+        );
+        self.pci
+            .lock()
+            .expect("pci lock")
+            .insert(slot, Box::new(dev));
         Ok(())
     }
 

@@ -16,12 +16,16 @@ const FIRST_CAP: usize = 0x40;
 pub enum BarKind {
     /// 32-bit, non-prefetchable memory.
     Memory32,
+    /// 32-bit prefetchable memory (e.g. a framebuffer).
+    Prefetchable32,
 }
 
 #[derive(Debug, Clone, Copy)]
 struct Bar {
     size: u64,
     addr: u64,
+    /// Low flag bits reported with the address (bit 3: prefetchable).
+    flags: u32,
     /// The guest wrote all ones and is reading back the size mask.
     sizing: bool,
 }
@@ -70,10 +74,14 @@ impl ConfigSpace {
     /// Adds a BAR of `size` bytes (a power of two) at `addr`.
     pub fn add_bar(&mut self, index: usize, kind: BarKind, size: u64, addr: u64) {
         assert!(size.is_power_of_two() && size >= 16 && addr % size == 0);
-        let BarKind::Memory32 = kind;
+        let flags = match kind {
+            BarKind::Memory32 => 0,
+            BarKind::Prefetchable32 => 0x8,
+        };
         self.bars[index] = Some(Bar {
             size,
             addr,
+            flags,
             sizing: false,
         });
     }
@@ -133,8 +141,8 @@ impl ConfigSpace {
         if let Some(i) = Self::bar_index(offset) {
             return match self.bars[i] {
                 None => 0,
-                Some(b) if b.sizing => !(b.size as u32 - 1),
-                Some(b) => b.addr as u32,
+                Some(b) if b.sizing => !(b.size as u32 - 1) | b.flags,
+                Some(b) => b.addr as u32 | b.flags,
             };
         }
         u32::from_le_bytes(self.bytes[offset..offset + 4].try_into().expect("4 bytes"))
@@ -175,6 +183,15 @@ impl ConfigSpace {
         self.bytes[offset..offset + data.len()].copy_from_slice(data);
     }
 
+    /// Where BAR `index` currently points (0 if absent or unassigned).
+    pub fn bar_address(&self, index: usize) -> u64 {
+        self.bars
+            .get(index)
+            .copied()
+            .flatten()
+            .map_or(0, |b| b.addr)
+    }
+
     /// The BAR covering guest address `addr`, and the offset into it.
     pub fn bar_containing(&self, addr: u64) -> Option<(usize, u64)> {
         if !self.memory_enabled() {
@@ -205,6 +222,16 @@ mod tests {
         c.write(0x04, &[0x06, 0x00]);
         assert_eq!(c.bar_containing(0xC020_0010), Some((0, 0x10)));
         assert_eq!(c.bar_containing(0xC020_8000), None);
+        assert_eq!(c.bar_address(0), 0xC020_0000);
+    }
+
+    #[test]
+    fn prefetchable_bar_reports_flag() {
+        let mut c = ConfigSpace::new(0x1234, 0x1111, 0x03_00_00, 2);
+        c.add_bar(0, BarKind::Prefetchable32, 16 << 20, 0xE000_0000);
+        assert_eq!(c.read_dword(0x10), 0xE000_0008);
+        c.write(0x10, &0xFFFF_FFFFu32.to_le_bytes());
+        assert_eq!(c.read_dword(0x10), 0xFF00_0008);
     }
 
     #[test]
