@@ -105,11 +105,15 @@ jobs:
           grep -q "INNKEEP-TEST: pci devices: 3" /tmp/boot2.log
           grep -q "INNKEEP-TEST: virtio uses MSI-X" /tmp/boot2.log
           ! grep -q "probably buggy MP table" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: acpi: yes" /tmp/boot2.log
+          grep -q "ACPI: PCI Root Bridge \[PCI0\]" /tmp/boot2.log
+          grep -q "reboot: Power down" /tmp/boot2.log
       - name: Same devices over virtio-mmio
         run: |
           set -o pipefail
           timeout 120 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
-            --virtio mmio --cpus 2 --disk /tmp/disk.img --net tap:innkeep0 < /dev/null 2>&1 | tee /tmp/boot3.log
+            --virtio mmio --no-acpi --cpus 2 --disk /tmp/disk.img --net tap:innkeep0 < /dev/null 2>&1 | tee /tmp/boot3.log
           grep -q "INNKEEP-TEST: disk sector 0: INNKEEP-DISK-SECTOR0" /tmp/boot3.log
           grep -q "INNKEEP-TEST: net reply: HOST-REPLY" /tmp/boot3.log
+          grep -q "INNKEEP-TEST: acpi: no" /tmp/boot3.log
           grep -q "guest powered off with exit code 0" /tmp/boot3.log

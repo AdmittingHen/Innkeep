@@ -11,9 +11,10 @@ use std::sync::{mpsc, Arc};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use devices::{DeviceSetup, Transport};
 use innkeep_core::devices::{
-    Cmos, ExitDevice, Serial16550, CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT, EXIT_PORT, I8042,
-    I8042_DATA_PORT, I8042_PORT_LEN,
+    AcpiPm, Cmos, ExitDevice, Serial16550, CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT,
+    EXIT_PORT, I8042, I8042_DATA_PORT, I8042_PORT_LEN,
 };
+use innkeep_core::pci::PciBus;
 use innkeep_core::{
     virtio, Accelerator, CpuEntry, GuestMemory, PioBus, RealModeEntry, RunOutcome, Shared, Vcpu,
     VmConfig, Vmm,
@@ -25,9 +26,9 @@ use innkeep_kvm::KvmAccelerator;
 const DEMO_GUEST: &[u8] = include_bytes!("../../../guests/hello.bin");
 
 /// Kernel command line used when `--cmdline` is not given: serial console,
-/// no ACPI (Innkeep doesn't provide ACPI tables yet), reboot through the
-/// keyboard controller, and stop on panic instead of hanging.
-const DEFAULT_CMDLINE: &str = "console=ttyS0 reboot=k panic=-1 acpi=off";
+/// and reboot (which stops the VM) on panic instead of hanging. Without ACPI
+/// (`--no-acpi`), Innkeep adds `acpi=off reboot=k`.
+const DEFAULT_CMDLINE: &str = "console=ttyS0 panic=-1";
 
 #[derive(Parser)]
 #[command(name = "innkeep", version, about = "Innkeep virtual machine monitor")]
@@ -112,6 +113,11 @@ struct BootArgs {
     /// Attach the disks read-only.
     #[arg(long)]
     read_only: bool,
+
+    /// Don't provide ACPI tables (CPUs and interrupts are then described
+    /// only by the older MP table).
+    #[arg(long)]
+    no_acpi: bool,
 
     /// How virtio devices connect: `pci` (default) or `mmio`.
     #[arg(long, value_enum, default_value_t = Transport::Pci)]
@@ -321,11 +327,33 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     if !devices.uses_pci() && !cmdline.contains("pci=") {
         cmdline.push_str(" pci=off");
     }
+    if args.no_acpi && !cmdline.contains("acpi=") {
+        cmdline.push_str(" acpi=off reboot=k");
+    }
 
     let loaded = innkeep_boot::load_linux(&memory, &kernel, initrd.as_deref(), &cmdline)
         .map_err(|e| e.to_string())?;
     innkeep_boot::write_mp_table(&memory, args.cpus, devices.uses_pci())
         .map_err(|e| e.to_string())?;
+    if !args.no_acpi {
+        let pci = devices.uses_pci();
+        let acpi = innkeep_boot::AcpiConfig {
+            cpus: args.cpus,
+            pci_window: pci.then_some((
+                innkeep_core::pci::PCI_MMIO_BASE as u32,
+                (innkeep_core::pci::PCI_MMIO_BASE + innkeep_core::pci::PCI_MMIO_SIZE - 1) as u32,
+            )),
+            pci_irqs: if pci {
+                (1..=innkeep_core::pci::PCI_INTX_SLOTS)
+                    .filter_map(|s| PciBus::intx_irq(s).map(|irq| (s as u32, irq)))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        };
+        let rsdp = innkeep_boot::write_acpi_tables(&memory, &acpi).map_err(|e| e.to_string())?;
+        innkeep_boot::linux::set_rsdp(&memory, rsdp).map_err(|e| e.to_string())?;
+    }
 
     let mut vcpus = Vec::new();
     for id in 0..args.cpus {
@@ -345,6 +373,16 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     pio.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(I8042::new()));
     pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
     pio.insert(EXIT_PORT, 1, Box::new(ExitDevice));
+    if !args.no_acpi {
+        pio.insert(
+            innkeep_boot::acpi::ACPI_PM_PORT,
+            innkeep_boot::acpi::ACPI_PM_PORT_LEN,
+            Box::new(AcpiPm::new(
+                innkeep_boot::acpi::S5_SLEEP_TYPE,
+                innkeep_boot::acpi::RESET_VALUE,
+            )),
+        );
+    }
     devices.attach(&mut pio);
 
     eprintln!(

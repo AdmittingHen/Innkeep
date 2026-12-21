@@ -54,6 +54,7 @@ const OFF_CMDLINE_SIZE: usize = 0x238;
 const OFF_PREF_ADDRESS: usize = 0x258;
 const OFF_INIT_SIZE: usize = 0x260;
 const OFF_VID_MODE: usize = 0x1FA;
+const BP_ACPI_RSDP_ADDR: u64 = 0x070;
 const BP_E820_ENTRIES: u64 = 0x1E8;
 const BP_E820_TABLE: u64 = 0x2D0;
 const E820_MAX_ENTRIES: usize = 128;
@@ -262,6 +263,13 @@ pub fn load_linux(
         initrd: initrd_range,
         version: image.version,
     })
+}
+
+/// Tells the kernel where the ACPI RSDP is (`boot_params.acpi_rsdp_addr`),
+/// so it doesn't have to scan the BIOS area for it.
+pub fn set_rsdp(memory: &GuestMemory, rsdp: u64) -> Result<()> {
+    memory.write(ZERO_PAGE_ADDR + BP_ACPI_RSDP_ADDR, &rsdp.to_le_bytes())?;
+    Ok(())
 }
 
 fn write_boot_params(

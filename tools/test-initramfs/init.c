@@ -24,6 +24,7 @@
 #include <sys/io.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
+#include <sys/reboot.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -193,9 +194,17 @@ int main(void) {
     test_net();
     test_console_input();
 
+    struct stat st;
+    int acpi = stat("/sys/firmware/acpi/tables/DSDT", &st) == 0;
+    say("INNKEEP-TEST: acpi: %s\n", acpi ? "yes" : "no", 0);
     say("INNKEEP-TEST: powering off\n", 0, 0);
     // Let the serial port finish sending before the VM goes away.
     tcdrain(con);
+    if (acpi) {
+        // The kernel powers off through ACPI S5.
+        sync();
+        reboot(RB_POWER_OFF);
+    }
     if (ioperm(INNKEEP_EXIT_PORT, 1, 1) == 0) outb(0, INNKEEP_EXIT_PORT);
     say("INNKEEP-TEST: exit device not reachable\n", 0, 0);
     for (;;) pause();

@@ -8,8 +8,10 @@
 //! UEFI firmware (for installing ordinary OS images) comes in a later
 //! milestone.
 
+pub mod acpi;
 pub mod linux;
 pub mod mptable;
 
+pub use acpi::{write_acpi_tables, AcpiConfig};
 pub use linux::{load_linux, BootError, LinuxImage, LoadedLinux};
 pub use mptable::{write_mp_table, MAX_CPUS};
