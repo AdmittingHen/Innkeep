@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Builds a VM's virtio devices on either transport:
+//! - PCI (default): devices on a PCI bus with MSI-X, like other hypervisors;
+//! - MMIO: devices at fixed addresses, announced on the kernel command line.
+
+use std::sync::{Arc, Mutex};
+
+use clap::ValueEnum;
+use innkeep_core::pci::{self, PciBus, VirtioPci};
+use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioMmio, VirtioNet};
+use innkeep_core::{GuestMemory, IrqLine, MmioBus, PioBus, Shared};
+
+/// Guest-physical base of the first virtio-mmio device.
+const VIRTIO_MMIO_BASE: u64 = 0xD000_0000;
+/// ISA interrupt lines free for virtio-mmio devices on a PC.
+const VIRTIO_MMIO_IRQS: [u32; 9] = [5, 6, 7, 9, 10, 11, 12, 14, 15];
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Transport {
+    /// Virtio devices on a PCI bus (with MSI-X interrupts).
+    Pci,
+    /// Virtio devices at fixed MMIO addresses, listed on the kernel command line.
+    Mmio,
+}
+
+/// Something to start once the VM is about to run (e.g. a receive thread).
+pub type Starter = Box<dyn FnOnce() + Send>;
+
+/// Hands one received frame to the guest's network device.
+type Deliver = Box<dyn FnMut(&[u8]) + Send>;
+
+pub struct DeviceSetup {
+    transport: Transport,
+    memory: Arc<GuestMemory>,
+    irq: Arc<dyn IrqLine>,
+    pub mmio: MmioBus,
+    pci: Arc<Mutex<PciBus>>,
+    mmio_used: usize,
+    /// Arguments to append to the kernel command line.
+    pub cmdline: String,
+    pub starters: Vec<Starter>,
+}
+
+impl DeviceSetup {
+    pub fn new(transport: Transport, memory: Arc<GuestMemory>, irq: Arc<dyn IrqLine>) -> Self {
+        Self {
+            transport,
+            memory,
+            irq,
+            mmio: MmioBus::new(),
+            pci: Arc::new(Mutex::new(PciBus::new())),
+            mmio_used: 0,
+            cmdline: String::new(),
+            starters: Vec::new(),
+        }
+    }
+
+    pub fn uses_pci(&self) -> bool {
+        self.transport == Transport::Pci
+    }
+
+    fn next_mmio_slot(&mut self) -> Result<(u64, u32), String> {
+        let i = self.mmio_used;
+        let irq = *VIRTIO_MMIO_IRQS
+            .get(i)
+            .ok_or("too many virtio-mmio devices (at most 9)")?;
+        self.mmio_used += 1;
+        let base = VIRTIO_MMIO_BASE + i as u64 * virtio::MMIO_REGION_SIZE;
+        self.cmdline.push(' ');
+        self.cmdline.push_str(&virtio::cmdline_entry(base, irq));
+        Ok((base, irq))
+    }
+
+    fn next_pci_slot(&self) -> Result<usize, String> {
+        let slot = self
+            .pci
+            .lock()
+            .expect("pci lock")
+            .next_slot()
+            .ok_or("no free PCI slots")?;
+        Ok(slot)
+    }
+
+    pub fn add_disk(&mut self, disk: VirtioBlock) -> Result<(), String> {
+        match self.transport {
+            Transport::Mmio => {
+                let (base, irq) = self.next_mmio_slot()?;
+                let dev = VirtioMmio::new(disk, Arc::clone(&self.memory))
+                    .with_irq(Arc::clone(&self.irq), irq);
+                self.mmio
+                    .insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
+            }
+            Transport::Pci => {
+                let slot = self.next_pci_slot()?;
+                let dev = VirtioPci::new(
+                    disk,
+                    Arc::clone(&self.memory),
+                    Arc::clone(&self.irq),
+                    PciBus::slot_window(slot),
+                    PciBus::intx_irq(slot),
+                );
+                self.pci
+                    .lock()
+                    .expect("pci lock")
+                    .insert(slot, Box::new(dev));
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds a network device. `recv` blocks until a frame arrives from the
+    /// host side and returns its length.
+    pub fn add_net(
+        &mut self,
+        mac: [u8; 6],
+        backend: Box<dyn NetBackend>,
+        mut recv: impl FnMut(&mut [u8]) -> std::io::Result<usize> + Send + 'static,
+    ) -> Result<(), String> {
+        let net = VirtioNet::new(mac, backend);
+        let deliver: Deliver = match self.transport {
+            Transport::Mmio => {
+                let (base, irq) = self.next_mmio_slot()?;
+                let (dev, shared) = Shared::new(
+                    VirtioMmio::new(net, Arc::clone(&self.memory))
+                        .with_irq(Arc::clone(&self.irq), irq),
+                );
+                self.mmio
+                    .insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
+                Box::new(move |frame: &[u8]| {
+                    let mut t = shared.lock().expect("net lock poisoned");
+                    if t.driver_ready() {
+                        t.with_queues(|n, q, m| n.receive(q, m, frame));
+                    }
+                })
+            }
+            Transport::Pci => {
+                let slot = self.next_pci_slot()?;
+                let dev = VirtioPci::new(
+                    net,
+                    Arc::clone(&self.memory),
+                    Arc::clone(&self.irq),
+                    PciBus::slot_window(slot),
+                    PciBus::intx_irq(slot),
+                );
+                self.pci
+                    .lock()
+                    .expect("pci lock")
+                    .insert(slot, Box::new(dev));
+                let bus = Arc::clone(&self.pci);
+                Box::new(move |frame: &[u8]| {
+                    let mut bus = bus.lock().expect("pci lock poisoned");
+                    if let Some(dev) = bus.device_mut::<VirtioPci<VirtioNet>>(slot) {
+                        if dev.driver_ready() {
+                            dev.with_queues(0, |n, q, m| n.receive(q, m, frame));
+                        }
+                    }
+                })
+            }
+        };
+        let mut deliver = deliver;
+        self.starters.push(Box::new(move || {
+            std::thread::Builder::new()
+                .name("net-rx".into())
+                .spawn(move || {
+                    let mut buf = vec![0u8; 65_536];
+                    while let Ok(n) = recv(&mut buf) {
+                        deliver(&buf[..n]);
+                    }
+                })
+                .expect("spawn network thread");
+        }));
+        Ok(())
+    }
+
+    /// Puts the PCI bus (if used) on the port and memory buses.
+    pub fn attach(&mut self, pio: &mut PioBus) {
+        if self.uses_pci() {
+            pio.insert(
+                pci::PCI_CONFIG_PORT,
+                pci::PCI_CONFIG_PORT_LEN,
+                Box::new(Shared(Arc::clone(&self.pci))),
+            );
+            self.mmio.insert(
+                pci::PCI_MMIO_BASE,
+                pci::PCI_MMIO_SIZE,
+                Box::new(Shared(Arc::clone(&self.pci))),
+            );
+        }
+    }
+}

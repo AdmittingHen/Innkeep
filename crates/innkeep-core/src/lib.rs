@@ -11,6 +11,7 @@ pub mod bus;
 pub mod devices;
 pub mod error;
 pub mod memory;
+pub mod pci;
 pub mod virtio;
 pub mod vmm;
 

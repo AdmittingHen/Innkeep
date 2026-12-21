@@ -14,6 +14,7 @@
 //   gcc -static -Os -o init init.c
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <net/if.h>
 #include <netinet/in.h>
@@ -63,6 +64,27 @@ static void test_cpus(void) {
     char n[16];
     snprintf(n, sizeof n, "%d", cpus);
     say("INNKEEP-TEST: cpus online: %s\n", n, 0);
+}
+
+static void test_pci(void) {
+    DIR *d = opendir("/sys/bus/pci/devices");
+    if (!d) return;
+    int n = 0;
+    for (struct dirent *e; (e = readdir(d));)
+        if (e->d_name[0] != '.') n++;
+    closedir(d);
+    char num[16];
+    snprintf(num, sizeof num, "%d", n);
+    say("INNKEEP-TEST: pci devices: %s\n", num, 0);
+
+    char buf[16384] = {0};
+    int fd = open("/proc/interrupts", O_RDONLY);
+    if (fd < 0) return;
+    ssize_t total = 0, r;
+    while ((r = read(fd, buf + total, sizeof buf - 1 - total)) > 0) total += r;
+    close(fd);
+    if (strstr(buf, "PCI-MSIX") && strstr(buf, "virtio"))
+        say("INNKEEP-TEST: virtio uses MSI-X\n", 0, 0);
 }
 
 static void test_disk(void) {
@@ -166,6 +188,7 @@ int main(void) {
     say("INNKEEP-TEST: %s\n", mem, 0);
 
     test_cpus();
+    test_pci();
     test_disk();
     test_net();
     test_console_input();

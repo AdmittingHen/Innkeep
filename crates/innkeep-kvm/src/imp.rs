@@ -114,6 +114,16 @@ impl IrqLine for KvmIrqLine {
         // Fails only if the irqchip is missing, which `irq_line` rules out.
         let _ = self.0.set_irq_line(irq, high);
     }
+
+    fn signal_msi(&self, address: u64, data: u32) {
+        let msi = kvm_bindings::kvm_msi {
+            address_lo: address as u32,
+            address_hi: (address >> 32) as u32,
+            data,
+            ..Default::default()
+        };
+        let _ = self.0.signal_msi(msi);
+    }
 }
 
 fn set_real_mode(fd: &VcpuFd, entry: &RealModeEntry) -> Result<()> {

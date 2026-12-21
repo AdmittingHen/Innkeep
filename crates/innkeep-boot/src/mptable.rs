@@ -31,6 +31,12 @@ const INT_TYPE_INT: u8 = 0;
 const INT_TYPE_NMI: u8 = 1;
 const INT_TYPE_EXTINT: u8 = 3;
 
+/// Interrupt flags: active high, level triggered (PCI INTx as KVM delivers it).
+const FLAGS_PCI_INTX: u16 = 0x0D;
+/// PCI slots 1-8 send INTA# to IOAPIC pins 16-23.
+const PCI_FIRST_PIN: u8 = 16;
+const PCI_SLOTS: u8 = 8;
+
 const CPU_ENABLED: u8 = 1;
 const CPU_BSP: u8 = 2;
 
@@ -39,7 +45,7 @@ fn checksum(bytes: &[u8]) -> u8 {
 }
 
 /// Builds the configuration table entries.
-fn entries(cpus: u32) -> (Vec<u8>, u16) {
+fn entries(cpus: u32, pci: bool) -> (Vec<u8>, u16) {
     let mut e = Vec::new();
     let mut count = 0u16;
     for id in 0..cpus {
@@ -61,6 +67,16 @@ fn entries(cpus: u32) -> (Vec<u8>, u16) {
     bus[2..8].copy_from_slice(b"ISA   ");
     e.extend_from_slice(&bus);
     count += 1;
+    // Linux numbers PCI buses in the order the table lists them, so MP bus
+    // 1 is PCI bus 0.
+    if pci {
+        let mut bus = [0u8; 8];
+        bus[0] = ENTRY_BUS;
+        bus[1] = 1;
+        bus[2..8].copy_from_slice(b"PCI   ");
+        e.extend_from_slice(&bus);
+        count += 1;
+    }
 
     let ioapic_id = cpus as u8;
     let mut ioapic = [0u8; 8];
@@ -74,7 +90,8 @@ fn entries(cpus: u32) -> (Vec<u8>, u16) {
 
     // ISA IRQ n arrives on IOAPIC pin n, as KVM's default routing wires it;
     // pin 0 carries the 8259 PIC (ExtINT) like on PC boards.
-    for pin in 0..IOAPIC_PINS {
+    let isa_pins = if pci { PCI_FIRST_PIN } else { IOAPIC_PINS };
+    for pin in 0..isa_pins {
         let mut io = [0u8; 8];
         io[0] = ENTRY_IO_INTERRUPT;
         io[1] = if pin == 0 {
@@ -90,6 +107,21 @@ fn entries(cpus: u32) -> (Vec<u8>, u16) {
         count += 1;
     }
 
+    if pci {
+        for slot in 1..=PCI_SLOTS {
+            let mut io = [0u8; 8];
+            io[0] = ENTRY_IO_INTERRUPT;
+            io[1] = INT_TYPE_INT;
+            io[2..4].copy_from_slice(&FLAGS_PCI_INTX.to_le_bytes());
+            io[4] = 1; // source bus: PCI
+            io[5] = slot << 2; // device number, INTA#
+            io[6] = ioapic_id;
+            io[7] = PCI_FIRST_PIN + slot - 1;
+            e.extend_from_slice(&io);
+            count += 1;
+        }
+    }
+
     for (kind, lint) in [(INT_TYPE_EXTINT, 0u8), (INT_TYPE_NMI, 1u8)] {
         let mut li = [0u8; 8];
         li[0] = ENTRY_LOCAL_INTERRUPT;
@@ -103,14 +135,15 @@ fn entries(cpus: u32) -> (Vec<u8>, u16) {
 }
 
 /// Writes the floating pointer and configuration table for `cpus` CPUs.
-pub fn write_mp_table(memory: &GuestMemory, cpus: u32) -> Result<()> {
+/// With `pci`, also describes PCI bus 0 and its INTx routing.
+pub fn write_mp_table(memory: &GuestMemory, cpus: u32, pci: bool) -> Result<()> {
     if cpus == 0 || cpus > MAX_CPUS {
         return Err(BootError::NotEnoughMemory(format!(
             "{cpus} CPUs requested; Innkeep supports 1 to {MAX_CPUS}"
         )));
     }
     let table_addr = MPTABLE_ADDR + 16;
-    let (body, count) = entries(cpus);
+    let (body, count) = entries(cpus, pci);
 
     let mut header = [0u8; 44];
     header[0..4].copy_from_slice(b"PCMP");
@@ -144,7 +177,7 @@ mod tests {
     #[test]
     fn tables_are_well_formed() {
         let mem = GuestMemory::new(2 << 20).unwrap();
-        write_mp_table(&mem, 4).unwrap();
+        write_mp_table(&mem, 4, false).unwrap();
 
         let mut fp = [0u8; 16];
         mem.read(MPTABLE_ADDR, &mut fp).unwrap();
@@ -173,8 +206,30 @@ mod tests {
     #[test]
     fn rejects_bad_cpu_counts() {
         let mem = GuestMemory::new(2 << 20).unwrap();
-        assert!(write_mp_table(&mem, 0).is_err());
-        assert!(write_mp_table(&mem, MAX_CPUS + 1).is_err());
-        write_mp_table(&mem, MAX_CPUS).unwrap();
+        assert!(write_mp_table(&mem, 0, false).is_err());
+        assert!(write_mp_table(&mem, MAX_CPUS + 1, true).is_err());
+        write_mp_table(&mem, MAX_CPUS, true).unwrap();
+    }
+
+    #[test]
+    fn pci_routing_entries() {
+        let mem = GuestMemory::new(2 << 20).unwrap();
+        write_mp_table(&mem, 1, true).unwrap();
+        let mut hdr = [0u8; 44];
+        mem.read(MPTABLE_ADDR + 16, &mut hdr).unwrap();
+        let len = u16::from_le_bytes([hdr[4], hdr[5]]) as usize;
+        let mut t = vec![0u8; len];
+        mem.read(MPTABLE_ADDR + 16, &mut t).unwrap();
+        assert_eq!(t.iter().fold(0u8, |a, b| a.wrapping_add(*b)), 0);
+        // CPU, 2 buses, IOAPIC, 16 ISA + 8 PCI interrupts, 2 local.
+        assert_eq!(
+            u16::from_le_bytes([hdr[34], hdr[35]]),
+            1 + 2 + 1 + 16 + 8 + 2
+        );
+        let pci_bus = 44 + 20 + 8;
+        assert_eq!(&t[pci_bus + 2..pci_bus + 8], b"PCI   ");
+        // First PCI interrupt entry: slot 1 INTA -> pin 16, level/high.
+        let first = 44 + 20 + 16 + 8 + 16 * 8;
+        assert_eq!(&t[first..first + 8], &[3, 0, 0x0D, 0, 1, 4, 1, 16]);
     }
 }

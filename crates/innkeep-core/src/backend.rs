@@ -47,6 +47,11 @@ pub trait Vm {
 /// interrupt controller.
 pub trait IrqLine: Send + Sync {
     fn set_level(&self, irq: u32, high: bool);
+
+    /// Delivers a message-signalled interrupt (MSI/MSI-X): a write of `data`
+    /// to `address` in the local APIC's range. Backends without MSI support
+    /// ignore it.
+    fn signal_msi(&self, _address: u64, _data: u32) {}
 }
 
 /// One virtual CPU.

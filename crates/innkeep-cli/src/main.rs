@@ -2,19 +2,21 @@
 //! `innkeep`: run and inspect virtual machines from the command line.
 
 mod console;
+mod devices;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{mpsc, Arc};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use devices::{DeviceSetup, Transport};
 use innkeep_core::devices::{
     Cmos, ExitDevice, Serial16550, CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT, EXIT_PORT, I8042,
     I8042_DATA_PORT, I8042_PORT_LEN,
 };
 use innkeep_core::{
-    virtio, Accelerator, CpuEntry, GuestMemory, MmioBus, PioBus, RealModeEntry, RunOutcome, Shared,
-    Vcpu, VmConfig, Vmm,
+    virtio, Accelerator, CpuEntry, GuestMemory, PioBus, RealModeEntry, RunOutcome, Shared, Vcpu,
+    VmConfig, Vmm,
 };
 use innkeep_emu::EmuAccelerator;
 use innkeep_kvm::KvmAccelerator;
@@ -23,9 +25,9 @@ use innkeep_kvm::KvmAccelerator;
 const DEMO_GUEST: &[u8] = include_bytes!("../../../guests/hello.bin");
 
 /// Kernel command line used when `--cmdline` is not given: serial console,
-/// no PCI or ACPI yet (Innkeep doesn't emulate them yet), reboot through the
+/// no ACPI (Innkeep doesn't provide ACPI tables yet), reboot through the
 /// keyboard controller, and stop on panic instead of hanging.
-const DEFAULT_CMDLINE: &str = "console=ttyS0 reboot=k panic=-1 pci=off acpi=off";
+const DEFAULT_CMDLINE: &str = "console=ttyS0 reboot=k panic=-1 acpi=off";
 
 #[derive(Parser)]
 #[command(name = "innkeep", version, about = "Innkeep virtual machine monitor")]
@@ -110,6 +112,10 @@ struct BootArgs {
     /// Attach the disks read-only.
     #[arg(long)]
     read_only: bool,
+
+    /// How virtio devices connect: `pci` (default) or `mmio`.
+    #[arg(long, value_enum, default_value_t = Transport::Pci)]
+    virtio: Transport,
 
     /// Network device: `tap:NAME` connects to a host TAP interface
     /// (Linux; create it with `sudo ip tuntap add NAME mode tap user $USER`).
@@ -257,11 +263,6 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
     run_vm(&mut Vmm::new(bus), vcpu.as_mut(), &args.common)
 }
 
-/// Guest-physical base of the first virtio-mmio device (above RAM, below
-/// the IOAPIC and local APIC).
-const VIRTIO_MMIO_BASE: u64 = 0xD000_0000;
-/// ISA interrupt lines free for virtio devices on a PC.
-const VIRTIO_IRQS: [u32; 9] = [5, 6, 7, 9, 10, 11, 12, 14, 15];
 /// Guest RAM must end below the MMIO window for now.
 const MAX_MEMORY_MIB: usize = 3072;
 
@@ -275,13 +276,6 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
     if args.cpus == 0 || args.cpus > innkeep_boot::MAX_CPUS {
         return Err(format!("--cpus must be 1 to {}", innkeep_boot::MAX_CPUS));
-    }
-    let device_count = args.disk.len() + usize::from(args.net.is_some());
-    if device_count > VIRTIO_IRQS.len() {
-        return Err(format!(
-            "at most {} disks and network devices in total",
-            VIRTIO_IRQS.len()
-        ));
     }
 
     let backend = pick_backend(args.common.backend)?;
@@ -306,17 +300,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         .irq_line()
         .ok_or("the kvm backend did not provide an interrupt controller")?;
 
-    // Devices on the memory-mapped bus, each announced on the command line.
-    let mut mmio = MmioBus::new();
-    let mut cmdline = args.cmdline.clone();
-    let mut slots = (0..VIRTIO_IRQS.len()).map(|i| {
-        (
-            VIRTIO_MMIO_BASE + i as u64 * virtio::MMIO_REGION_SIZE,
-            VIRTIO_IRQS[i],
-        )
-    });
+    // Virtio devices, on PCI or MMIO.
+    let mut devices = DeviceSetup::new(args.virtio, Arc::clone(&memory), Arc::clone(&irq_line));
     for path in &args.disk {
-        let (base, irq) = slots.next().expect("checked above");
         let disk = virtio::VirtioBlock::open(path, args.read_only)
             .map_err(|e| format!("cannot open disk {}: {e}", path.display()))?;
         eprintln!(
@@ -325,26 +311,21 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             (disk.sectors() * 512) >> 20,
             if args.read_only { ", read-only" } else { "" }
         );
-        let dev =
-            virtio::VirtioMmio::new(disk, Arc::clone(&memory)).with_irq(Arc::clone(&irq_line), irq);
-        mmio.insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
-        cmdline.push(' ');
-        cmdline.push_str(&virtio::cmdline_entry(base, irq));
+        devices.add_disk(disk)?;
     }
-    let net_start = match &args.net {
-        None => None,
-        Some(spec) => {
-            let (base, irq) = slots.next().expect("checked above");
-            let start = attach_net(spec, &memory, &irq_line, &mut mmio, base, irq)?;
-            cmdline.push(' ');
-            cmdline.push_str(&virtio::cmdline_entry(base, irq));
-            Some(start)
-        }
-    };
+    if let Some(spec) = &args.net {
+        attach_net(spec, &mut devices)?;
+    }
+    let mut cmdline = args.cmdline.clone();
+    cmdline.push_str(&devices.cmdline);
+    if !devices.uses_pci() && !cmdline.contains("pci=") {
+        cmdline.push_str(" pci=off");
+    }
 
     let loaded = innkeep_boot::load_linux(&memory, &kernel, initrd.as_deref(), &cmdline)
         .map_err(|e| e.to_string())?;
-    innkeep_boot::write_mp_table(&memory, args.cpus).map_err(|e| e.to_string())?;
+    innkeep_boot::write_mp_table(&memory, args.cpus, devices.uses_pci())
+        .map_err(|e| e.to_string())?;
 
     let mut vcpus = Vec::new();
     for id in 0..args.cpus {
@@ -364,6 +345,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     pio.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(I8042::new()));
     pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
     pio.insert(EXIT_PORT, 1, Box::new(ExitDevice));
+    devices.attach(&mut pio);
 
     eprintln!(
         "[innkeep] backend: {}, CPUs: {}, RAM: {} MiB, kernel: {}",
@@ -376,12 +358,13 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         eprintln!("[innkeep] initramfs: {} KiB at {addr:#x}", size >> 10);
     }
 
-    let mut vmm = Vmm::with_buses(pio, mmio);
+    let net_starters = std::mem::take(&mut devices.starters);
+    let mut vmm = Vmm::with_buses(pio, devices.mmio);
     vmm.max_exits = args.common.max_exits;
 
     // The first vCPU (or the console) to finish decides the outcome.
     let (done_tx, done_rx) = mpsc::channel::<Result<RunOutcome, String>>();
-    if let Some(start) = net_start {
+    for start in net_starters {
         start();
     }
     let quit_tx = done_tx.clone();
@@ -418,17 +401,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     });
 }
 
-/// Attaches a network device. `spec` is `tap:NAME`. Returns a function that
-/// starts receiving once the VM is about to run.
+/// Attaches a network device. `spec` is `tap:NAME`.
 #[cfg(target_os = "linux")]
-fn attach_net(
-    spec: &str,
-    memory: &Arc<GuestMemory>,
-    irq_line: &Arc<dyn innkeep_core::IrqLine>,
-    mmio: &mut MmioBus,
-    base: u64,
-    irq: u32,
-) -> Result<Box<dyn FnOnce()>, String> {
+fn attach_net(spec: &str, devices: &mut DeviceSetup) -> Result<(), String> {
     let name = spec
         .strip_prefix("tap:")
         .ok_or_else(|| format!("unknown network `{spec}`; use tap:NAME"))?;
@@ -443,36 +418,11 @@ fn attach_net(
             .collect::<Vec<_>>()
             .join(":")
     );
-    let net = virtio::VirtioNet::new(mac, Box::new(tap));
-    let (dev, shared) = Shared::new(
-        virtio::VirtioMmio::new(net, Arc::clone(memory)).with_irq(Arc::clone(irq_line), irq),
-    );
-    mmio.insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
-    Ok(Box::new(move || {
-        std::thread::Builder::new()
-            .name("net-rx".into())
-            .spawn(move || {
-                let mut buf = vec![0u8; 65_536];
-                while let Ok(n) = reader.recv(&mut buf) {
-                    let mut t = shared.lock().expect("net lock poisoned");
-                    if t.driver_ready() {
-                        t.with_queues(|net, queues, mem| net.receive(queues, mem, &buf[..n]));
-                    }
-                }
-            })
-            .expect("spawn network thread");
-    }))
+    devices.add_net(mac, Box::new(tap), move |buf| reader.recv(buf))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn attach_net(
-    _spec: &str,
-    _memory: &Arc<GuestMemory>,
-    _irq_line: &Arc<dyn innkeep_core::IrqLine>,
-    _mmio: &mut MmioBus,
-    _base: u64,
-    _irq: u32,
-) -> Result<Box<dyn FnOnce()>, String> {
+fn attach_net(_spec: &str, _devices: &mut DeviceSetup) -> Result<(), String> {
     Err("networking is only available on Linux hosts so far".into())
 }
 
