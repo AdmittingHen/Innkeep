@@ -105,6 +105,15 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 - Virtio devices sit on a PCI bus by default, like on other hypervisors (`lspci` in the guest shows them). `--virtio mmio` uses the simpler memory-mapped transport instead.
 - The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
 
+### Graphics: the virtual screen
+
+`--display` gives the VM a display adapter compatible with the Bochs/QEMU "standard VGA" (PCI `1234:1111`, 16 MiB of video memory, up to 2560x1600). Linux drives it with its `bochs` driver, and the console appears on the screen. `--vnc` and `--screenshot` turn it on too.
+
+- `--vnc 127.0.0.1:5900` serves the screen over VNC. Connect with any VNC viewer (TigerVNC, RealVNC, Remmina, macOS Screen Sharing). There's no password yet, so keep it on `127.0.0.1` or a trusted network. Keyboard and mouse input over VNC aren't hooked up yet; type on the serial console.
+- `--screenshot screen.ppm` saves the screen every 2 seconds and when the VM stops. `python3 tools/ppm2png.py screen.ppm screen.png` converts it to PNG.
+
+The UEFI firmware used above has no video driver, so firmware screens only appear on the serial console, and so does a distro whose image lacks the `bochs` module (Ubuntu's cloud images keep it in `linux-modules-extra`). A firmware build with a video driver is next.
+
 ### Raw test images
 
 `innkeep run <image.bin>` boots any raw 16-bit image, loaded and started at `0000:1000` by default (`--load-addr` changes this). The guest's COM1 serial port goes to stdout. Writing a byte to port `0x504` powers the VM off, and that byte becomes the process exit code.
@@ -123,7 +132,7 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, the Bochs-compatible display adapter, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
 | `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state), PVH loader for UEFI firmware, ACPI tables (with a small AML encoder) and the MP table. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
@@ -138,7 +147,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Still to do: a CD/ISO drive (for installers), graphics, TPM 2.0 and Secure Boot for Windows 11.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Still to do: firmware video driver, a native window, VNC input, a CD/ISO drive (for installers), TPM 2.0 and Secure Boot for Windows 11.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
