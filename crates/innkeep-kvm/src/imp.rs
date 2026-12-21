@@ -245,6 +245,7 @@ impl Vm for KvmVm {
             fd,
             queued: VecDeque::new(),
             pending_in: None,
+            pending_mmio_read: None,
         }))
     }
 
@@ -261,6 +262,8 @@ struct KvmVcpu {
     queued: VecDeque<VcpuExit>,
     /// Size of the `IN` waiting for data, if any.
     pending_in: Option<u8>,
+    /// Size of the MMIO read waiting for data, if any.
+    pending_mmio_read: Option<u8>,
 }
 
 fn le_value(bytes: &[u8]) -> u32 {
@@ -312,6 +315,23 @@ impl Vcpu for KvmVcpu {
                     size: data.len() as u8,
                 })
             }
+            KvmExit::MmioRead(addr, data) => {
+                self.pending_mmio_read = Some(data.len() as u8);
+                Ok(VcpuExit::MmioRead {
+                    addr,
+                    size: data.len() as u8,
+                })
+            }
+            KvmExit::MmioWrite(addr, data) => Ok(VcpuExit::MmioWrite {
+                addr,
+                size: data.len() as u8,
+                value: {
+                    let mut b = [0u8; 8];
+                    let n = data.len().min(8);
+                    b[..n].copy_from_slice(&data[..n]);
+                    u64::from_le_bytes(b)
+                },
+            }),
             KvmExit::Hlt => Ok(VcpuExit::Halt),
             KvmExit::Shutdown => Ok(VcpuExit::Shutdown(
                 "guest shut down or triple-faulted".into(),
@@ -339,6 +359,20 @@ impl Vcpu for KvmVcpu {
             let dst = (run as *mut kvm_run as *mut u8).add(io.data_offset as usize);
             let bytes = value.to_le_bytes();
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, usize::from(size).min(4));
+        }
+    }
+
+    fn set_mmio_read_data(&mut self, data: &[u8]) {
+        let Some(size) = self.pending_mmio_read.take() else {
+            return;
+        };
+        let run: &mut kvm_run = self.fd.get_kvm_run();
+        // SAFETY: the last exit was KVM_EXIT_MMIO, so `mmio` is the active
+        // union field; KVM copies `data` into the guest on the next KVM_RUN.
+        unsafe {
+            let mmio = &mut run.__bindgen_anon_1.mmio;
+            let n = usize::from(size).min(data.len()).min(mmio.data.len());
+            mmio.data[..n].copy_from_slice(&data[..n]);
         }
     }
 

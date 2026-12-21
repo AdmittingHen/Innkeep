@@ -261,7 +261,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
     let mut bus = PioBus::new();
     bus.insert(COM1_PORT, 8, Box::new(serial));
-    bus.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(I8042));
+    bus.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(I8042::new()));
     bus.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
     bus.insert(EXIT_PORT, 1, Box::new(ExitDevice));
 

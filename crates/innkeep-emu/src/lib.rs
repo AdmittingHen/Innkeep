@@ -85,6 +85,10 @@ impl Vcpu for EmuVcpu {
         self.cpu.complete_io_in(value);
     }
 
+    fn set_mmio_read_data(&mut self, _data: &[u8]) {
+        // The real-mode emulator only sees RAM; it never exits for MMIO.
+    }
+
     fn registers(&self) -> Result<CpuRegisters> {
         Ok(self.cpu.registers())
     }

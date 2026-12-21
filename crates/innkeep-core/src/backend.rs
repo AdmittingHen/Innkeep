@@ -58,6 +58,10 @@ pub trait Vcpu {
     /// the guest on the next [`Vcpu::run`].
     fn set_io_in_data(&mut self, value: u32);
 
+    /// Supplies the bytes for the last [`VcpuExit::MmioRead`]; delivered to
+    /// the guest on the next [`Vcpu::run`].
+    fn set_mmio_read_data(&mut self, data: &[u8]);
+
     /// Reads the general-purpose registers (for debugging and snapshots).
     fn registers(&self) -> Result<CpuRegisters>;
 }
@@ -119,6 +123,11 @@ pub enum VcpuExit {
     IoOut { port: u16, size: u8, value: u32 },
     /// `IN` instruction: answer with [`Vcpu::set_io_in_data`].
     IoIn { port: u16, size: u8 },
+    /// Read from a guest-physical address that isn't RAM: answer with
+    /// [`Vcpu::set_mmio_read_data`].
+    MmioRead { addr: u64, size: u8 },
+    /// Write to a guest-physical address that isn't RAM.
+    MmioWrite { addr: u64, size: u8, value: u64 },
     /// `HLT` instruction.
     Halt,
     /// The guest shut down or triple-faulted.

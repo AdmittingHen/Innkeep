@@ -53,6 +53,12 @@ impl Vmm {
                     let value = self.bus.read(port, size);
                     vcpu.set_io_in_data(value);
                 }
+                // No memory-mapped devices yet: like an empty address on a
+                // real board, reads return all ones and writes are dropped.
+                VcpuExit::MmioRead { size, .. } => {
+                    vcpu.set_mmio_read_data(&vec![0xFF; usize::from(size)]);
+                }
+                VcpuExit::MmioWrite { .. } => {}
                 VcpuExit::Yield => {}
                 VcpuExit::Halt => return Ok(RunOutcome::Halted),
                 VcpuExit::Shutdown(reason) => return Ok(RunOutcome::Shutdown(reason)),
