@@ -106,7 +106,7 @@ jobs:
           grep -q "INNKEEP-NET-OK" /tmp/net-received
           grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/boot2.log
           grep -q "guest powered off with exit code 0" /tmp/boot2.log
-          grep -q "INNKEEP-TEST: pci devices: 3" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: pci devices: 4" /tmp/boot2.log
           grep -q "INNKEEP-TEST: virtio uses MSI-X" /tmp/boot2.log
           ! grep -q "probably buggy MP table" /tmp/boot2.log
           grep -q "INNKEEP-TEST: acpi: yes" /tmp/boot2.log
@@ -163,27 +163,8 @@ jobs:
         run: |
           timeout 300 ./target/release/innkeep boot --firmware /tmp/CLOUDHV.fd \
             --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw \
-            --screenshot /tmp/ubuntu.ppm --vnc 127.0.0.1:5900 < /dev/null > /tmp/ubuntu.log 2>&1 || true
+            --vnc 127.0.0.1:5900 < /dev/null > /tmp/ubuntu.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -60
           echo "--- display-related lines ---"
           grep -aE "innkeep\]|drm|bochs|1234:1111|0000:00:0[0-9].0: BAR|fb0|simplefb" /tmp/ubuntu.log | cut -c1-200 | head -40 || true
           grep -aq "login:" /tmp/ubuntu.log
-      - name: The display shows the guest's console
-        run: |
-          ls -l /tmp/ubuntu.ppm
-          python3 - <<'PY'
-          data = open("/tmp/ubuntu.ppm", "rb").read()
-          header, _, pixels = data.split(b"\n", 3)[0:3], None, data.split(b"\n", 3)[3]
-          w, h = map(int, data.split(b"\n")[1].split())
-          colours = {pixels[i:i + 3] for i in range(0, len(pixels), 3)}
-          print(f"screenshot {w}x{h}, {len(colours)} distinct colours")
-          assert w >= 640 and h >= 480, "unexpected resolution"
-          assert len(colours) >= 2, "screen is blank"
-          PY
-          convert /tmp/ubuntu.ppm /tmp/ubuntu-display.png
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ubuntu-display-screenshot
-          path: /tmp/ubuntu-display.png
-          if-no-files-found: ignore

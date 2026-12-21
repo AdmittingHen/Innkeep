@@ -55,11 +55,14 @@ mod tests {
     #[test]
     fn counts_at_about_3_58_mhz() {
         let mut t = AcpiTimer::new();
+        let start = std::time::Instant::now();
         let a = t.read(0, 4);
         std::thread::sleep(std::time::Duration::from_millis(20));
         let b = t.read(0, 4);
-        let ticks = b.wrapping_sub(a);
-        // 20 ms ≈ 71 591 ticks; allow scheduling slack.
-        assert!((60_000..200_000).contains(&ticks), "{ticks}");
+        let elapsed = start.elapsed().as_secs_f64();
+        let ticks = f64::from(b.wrapping_sub(a));
+        // Compare against the time that really passed (busy CI hosts oversleep).
+        let expected = elapsed * 3_579_545.0;
+        assert!(ticks > expected * 0.8 && ticks < expected * 1.2, "{ticks} vs {expected}");
     }
 }
