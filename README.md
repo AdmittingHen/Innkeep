@@ -112,7 +112,15 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 - `--vnc 127.0.0.1:5900` serves the screen over VNC. Connect with any VNC viewer (TigerVNC, RealVNC, Remmina, macOS Screen Sharing). There's no password yet, so keep it on `127.0.0.1` or a trusted network. Keyboard and mouse input over VNC aren't hooked up yet; type on the serial console.
 - `--screenshot screen.ppm` saves the screen every 2 seconds and when the VM stops. `python3 tools/ppm2png.py screen.ppm screen.png` converts it to PNG.
 
-The UEFI firmware used above has no video driver, so firmware screens only appear on the serial console, and so does a distro whose image lacks the `bochs` module (Ubuntu's cloud images keep it in `linux-modules-extra`). A firmware build with a video driver is next.
+For firmware screens (and a screen for any UEFI guest, even one without the `bochs` driver), build the firmware with a video driver:
+
+```sh
+sudo apt install build-essential uuid-dev nasm acpica-tools python3   # Debian/Ubuntu
+tools/firmware/build-ovmf.sh ~/innkeep-fw     # about 2-10 minutes
+innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --disk ubuntu.raw --vnc 127.0.0.1:5900
+```
+
+This is edk2's Cloud Hypervisor firmware with the QEMU video driver added. The firmware draws its screens at 800x600, and Linux keeps using that screen through its built-in `simpledrm` driver. The prebuilt Cloud Hypervisor firmware only uses the serial console. CI builds this firmware on every run (the `innkeep-uefi-firmware` artifact).
 
 ### Raw test images
 
@@ -147,7 +155,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Still to do: firmware video driver, a native window, VNC input, a CD/ISO drive (for installers), TPM 2.0 and Secure Boot for Windows 11.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video (done). Still to do: a native window, VNC input, a CD/ISO drive (for installers), TPM 2.0 and Secure Boot for Windows 11.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
