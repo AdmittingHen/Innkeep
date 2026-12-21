@@ -2,7 +2,7 @@
 
 A free, open-source desktop virtualization app in the spirit of VirtualBox and VMware Workstation, written in Rust. It is meant to run Windows, Linux and macOS guests on Linux, Windows and macOS hosts, using each OS's built-in hypervisor and a software engine for guests built for a different CPU.
 
-> **Status: milestone 0 (foundations).** Innkeep can boot a small real-mode test guest. It cannot run an operating system yet. See the roadmap below.
+> **Status: milestone 1.** On Linux hosts with KVM, Innkeep boots a Linux kernel straight to its serial console. There's no disk, network, keyboard input or graphics yet, so it can't run an installed OS. See the roadmap below.
 
 ## Install
 
@@ -47,6 +47,18 @@ self-test passed
 [innkeep] guest powered off with exit code 0
 ```
 
+### Boot Linux
+
+On a Linux host with KVM:
+
+```sh
+innkeep boot --kernel /boot/vmlinuz-$(uname -r) --initrd my-initramfs.cpio
+```
+
+The kernel's console prints to your terminal. On most distros `/boot/vmlinuz-*` is readable only by root, so copy it somewhere first (`sudo cp /boot/vmlinuz-$(uname -r) /tmp/vmlinuz && sudo chmod 644 /tmp/vmlinuz`). Without `--initrd`, the kernel boots and then stops because there's nothing to run. `tools/test-initramfs` has a tiny test program and a script that packs it into an initramfs; CI uses it on every push. Defaults: 512 MiB of RAM, command line `console=ttyS0 reboot=k panic=-1 pci=off acpi=off` (`--memory-mib` and `--cmdline` change them).
+
+### Raw test images
+
 `innkeep run <image.bin>` boots any raw 16-bit image, loaded and started at `0000:1000` by default (`--load-addr` changes this). The guest's COM1 serial port goes to stdout. Writing a byte to port `0x504` powers the VM off, and that byte becomes the process exit code.
 
 ### Using KVM on Linux
@@ -63,7 +75,8 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, exit device) and the run loop. No backend-specific code. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device) and the run loop. No backend-specific code. |
+| `innkeep-boot` | Linux loader: puts a bzImage, initramfs and command line in guest memory and builds the 64-bit start state. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
 | `innkeep-cli` | The `innkeep` command. |
@@ -73,12 +86,13 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 
 ## Roadmap
 
-1. **Foundations (now):** core interfaces, KVM and emulator backends, serial console, CLI.
-2. **Boot Linux:** 64-bit boot protocol, guest page tables, interrupt controller and timer, virtio-blk and virtio-net, booting a Linux kernel with initramfs on KVM.
-3. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-4. **Firmware:** UEFI (OVMF) and TPM 2.0, so Windows 11 and standard Linux ISOs install.
-5. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
-6. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
+1. **Foundations (done):** core interfaces, KVM and emulator backends, serial console, CLI.
+2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
+3. **Usable Linux VM (next):** typing into the serial console, virtio disks and networking, more than one CPU.
+4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
+5. **Firmware:** UEFI (OVMF) and TPM 2.0, so Windows 11 and standard Linux ISOs install.
+6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
+7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
 The full plan, with architecture, risks and team sizing, is in the project plan doc.
 

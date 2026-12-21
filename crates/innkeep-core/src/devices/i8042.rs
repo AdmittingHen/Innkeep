@@ -24,6 +24,7 @@ const STATUS_OFFSET: u16 = 4;
 const STATUS_OUTPUT_FULL: u8 = 0x01;
 const STATUS_SYSTEM_FLAG: u8 = 0x04;
 const STATUS_LAST_WAS_COMMAND: u8 = 0x08;
+const STATUS_NOT_INHIBITED: u8 = 0x10; // keylock off
 
 // Controller commands (written to the command port).
 const CMD_READ_CTR: u8 = 0x20;
@@ -58,6 +59,8 @@ const KBD_ID: [u8; 2] = [0xAB, 0x83];
 /// Controller configuration byte at reset: keyboard interrupt on, system
 /// flag set, scancode translation on.
 const CTR_DEFAULT: u8 = 0x45;
+const CTR_KBD_DISABLED: u8 = 0x10;
+const CTR_AUX_DISABLED: u8 = 0x20;
 
 /// What the next data-port write means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,7 +98,7 @@ impl I8042 {
     }
 
     fn status(&self) -> u8 {
-        let mut s = STATUS_SYSTEM_FLAG;
+        let mut s = STATUS_SYSTEM_FLAG | STATUS_NOT_INHIBITED;
         if !self.output.is_empty() {
             s |= STATUS_OUTPUT_FULL;
         }
@@ -118,7 +121,12 @@ impl I8042 {
             CMD_WRITE_OUTPUT => self.expect = Expect::OutputPort,
             CMD_WRITE_AUX => self.expect = Expect::AuxByte,
             CMD_PULSE_RESET => return DeviceAction::Reset,
-            CMD_DISABLE_AUX | CMD_ENABLE_AUX | CMD_DISABLE_KBD | CMD_ENABLE_KBD => {}
+            // Enabling and disabling a port shows up in the configuration
+            // byte, which Linux reads back to check.
+            CMD_DISABLE_AUX => self.ctr |= CTR_AUX_DISABLED,
+            CMD_ENABLE_AUX => self.ctr &= !CTR_AUX_DISABLED,
+            CMD_DISABLE_KBD => self.ctr |= CTR_KBD_DISABLED,
+            CMD_ENABLE_KBD => self.ctr &= !CTR_KBD_DISABLED,
             _ => {}
         }
         DeviceAction::Continue
@@ -213,6 +221,21 @@ mod tests {
         assert_eq!(read_data(&mut kbd), Some(KBD_ACK));
         assert_eq!(read_data(&mut kbd), Some(KBD_ACK));
         assert_eq!(read_data(&mut kbd), None);
+    }
+
+    #[test]
+    fn port_enable_and_disable_show_in_configuration() {
+        let mut kbd = I8042::new();
+        kbd.write(STATUS_OFFSET, 1, u32::from(CMD_DISABLE_AUX));
+        kbd.write(STATUS_OFFSET, 1, u32::from(CMD_READ_CTR));
+        assert_eq!(
+            read_data(&mut kbd).unwrap() & CTR_AUX_DISABLED,
+            CTR_AUX_DISABLED
+        );
+        kbd.write(STATUS_OFFSET, 1, u32::from(CMD_ENABLE_AUX));
+        kbd.write(STATUS_OFFSET, 1, u32::from(CMD_READ_CTR));
+        assert_eq!(read_data(&mut kbd).unwrap() & CTR_AUX_DISABLED, 0);
+        assert_ne!(kbd.read(STATUS_OFFSET, 1) as u8 & STATUS_NOT_INHIBITED, 0);
     }
 
     #[test]
