@@ -27,6 +27,7 @@
 #include <sys/reboot.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/utsname.h>
 #include <termios.h>
 #include <unistd.h>
@@ -86,6 +87,27 @@ static void test_pci(void) {
     close(fd);
     if (strstr(buf, "PCI-MSIX") && strstr(buf, "virtio"))
         say("INNKEEP-TEST: virtio uses MSI-X\n", 0, 0);
+}
+
+// Loads /bochs.ko (if present) and reports the display it drives.
+static void test_display(void) {
+    int fd = open("/bochs.ko", O_RDONLY);
+    if (fd < 0) return;
+    long rc = syscall(SYS_finit_module, fd, "", 0);
+    close(fd);
+    say("INNKEEP-TEST: bochs driver load: %s\n", rc == 0 ? "ok" : "failed", 0);
+    sleep(2);
+    char size[64];
+    first_line("/sys/class/graphics/fb0/virtual_size", size, sizeof size);
+    say("INNKEEP-TEST: framebuffer: %s\n", size[0] ? size : "none", 0);
+    // Draw something on the console so the screenshot isn't empty.
+    int tty = open("/dev/tty1", O_WRONLY);
+    if (tty >= 0) {
+        const char *msg = "\n\n   Hello from Innkeep's virtual display!\n";
+        for (int i = 0; i < 5; i++) (void)!write(tty, msg, strlen(msg));
+        close(tty);
+    }
+    sleep(3);  // let a screenshot happen
 }
 
 static void test_disk(void) {
@@ -190,6 +212,7 @@ int main(void) {
 
     test_cpus();
     test_pci();
+    test_display();
     test_disk();
     test_net();
     test_console_input();

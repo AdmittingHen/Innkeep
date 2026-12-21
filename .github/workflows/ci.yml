@@ -60,10 +60,13 @@ jobs:
           echo "kernel package: $pkg"
           cd /tmp && apt-get download "$pkg" && dpkg-deb -x "$pkg"_*.deb k
           sudo cp k/boot/vmlinuz-* /tmp/vmlinuz && sudo chmod 644 /tmp/vmlinuz
+          mods=$(echo "$pkg" | sed 's/linux-image-/linux-modules-/')
+          apt-get download "$mods" && dpkg-deb -x "$mods"_*.deb m
+          zstd -dc $(find m -name 'bochs.ko.zst') > /tmp/bochs.ko
       - name: Build the test initramfs
         run: |
           gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c
-          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko
       - run: cargo build --release
       - name: Boot Linux into the test init
         run: |
@@ -93,7 +96,8 @@ jobs:
           set -o pipefail
           (sleep 8; printf 'hello-from-host\n'; sleep 60) | timeout 120 ./target/release/innkeep boot \
             --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
-            --cpus 4 --memory-mib 1024 --disk /tmp/disk.img --net tap:innkeep0 2>&1 | tee /tmp/boot2.log
+            --cpus 4 --memory-mib 1024 --disk /tmp/disk.img --net tap:innkeep0 \
+            --screenshot /tmp/direct.ppm 2>&1 | tee /tmp/boot2.log
           grep -q "INNKEEP-TEST: cpus online: 4" /tmp/boot2.log
           grep -q "INNKEEP-TEST: disk sector 0: INNKEEP-DISK-SECTOR0" /tmp/boot2.log
           grep -q "INNKEEP-TEST: disk write ok" /tmp/boot2.log
@@ -108,6 +112,16 @@ jobs:
           grep -q "INNKEEP-TEST: acpi: yes" /tmp/boot2.log
           grep -q "ACPI: PCI Root Bridge \[PCI0\]" /tmp/boot2.log
           grep -q "reboot: Power down" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: bochs driver load: ok" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: framebuffer: [0-9]" /tmp/boot2.log
+          python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
+          convert /tmp/direct.ppm /tmp/direct-display.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-boot-display-screenshot
+          path: /tmp/direct-display.png
+          if-no-files-found: ignore
       - name: Same devices over virtio-mmio
         run: |
           set -o pipefail

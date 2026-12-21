@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Builds a minimal initramfs (newc cpio) with /init and /dev/console,
-without needing root to create the device node.
+without needing root to create the device node. Extra files (e.g. kernel
+modules) go in the root directory under their own names.
 
-    mkcpio.py <init-binary> <output.cpio>
+    mkcpio.py <init-binary> <output.cpio> [extra files...]
 """
 import os
 import sys
@@ -25,15 +26,19 @@ def entry(name, mode, data=b"", rdev=(0, 0), ino=[100]):
 
 
 def main():
-    init_path, output = sys.argv[1], sys.argv[2]
+    init_path, output, extras = sys.argv[1], sys.argv[2], sys.argv[3:]
     with open(init_path, "rb") as f:
         init = f.read()
-    archive = b"".join([
+    parts = [
         entry("dev", 0o040755),
         entry("dev/console", 0o020600, rdev=(5, 1)),
         entry("init", 0o100755, init),
-        entry("TRAILER!!!", 0),
-    ])
+    ]
+    for path in extras:
+        with open(path, "rb") as f:
+            parts.append(entry(os.path.basename(path), 0o100644, f.read()))
+    parts.append(entry("TRAILER!!!", 0))
+    archive = b"".join(parts)
     archive += b"\0" * (-len(archive) % 512)
     with open(output, "wb") as f:
         f.write(archive)
