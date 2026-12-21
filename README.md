@@ -2,7 +2,7 @@
 
 A free, open-source desktop virtualization app in the spirit of VirtualBox and VMware Workstation, written in Rust. It is meant to run Windows, Linux and macOS guests on Linux, Windows and macOS hosts, using each OS's built-in hypervisor and a software engine for guests built for a different CPU.
 
-> **Status: milestone 1.** On Linux hosts with KVM, Innkeep boots a Linux kernel straight to its serial console. There's no disk, network, keyboard input or graphics yet, so it can't run an installed OS. See the roadmap below.
+> **Status: milestone 2.** On Linux hosts with KVM, Innkeep runs Linux VMs from the terminal: multiple CPUs, virtio disks, TAP networking and an interactive serial console. There's no graphics, firmware (so no Windows or ISO installs) or GUI yet. See the roadmap below.
 
 ## Install
 
@@ -57,6 +57,26 @@ innkeep boot --kernel /boot/vmlinuz-$(uname -r) --initrd my-initramfs.cpio
 
 The kernel's console prints to your terminal. On most distros `/boot/vmlinuz-*` is readable only by root, so copy it somewhere first (`sudo cp /boot/vmlinuz-$(uname -r) /tmp/vmlinuz && sudo chmod 644 /tmp/vmlinuz`). Without `--initrd`, the kernel boots and then stops because there's nothing to run. `tools/test-initramfs` has a tiny test program and a script that packs it into an initramfs; CI uses it on every push. Defaults: 512 MiB of RAM, command line `console=ttyS0 reboot=k panic=-1 pci=off acpi=off` (`--memory-mib` and `--cmdline` change them).
 
+### Disks, networking, CPUs and the console
+
+```sh
+innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
+  --cpus 4 --memory-mib 2048 \
+  --disk root.img --disk data.img \
+  --net tap:innkeep0
+```
+
+- `--disk FILE` attaches a raw disk image as `/dev/vda`, `/dev/vdb` and so on (add `--read-only` to protect them). Make a blank one with `truncate -s 10G data.img`. To convert a qcow2 or VMDK image to raw: `qemu-img convert -O raw in.qcow2 out.img`.
+- To boot a root filesystem from a disk without an initramfs, point the kernel at it: `--cmdline "console=ttyS0 reboot=k panic=-1 pci=off acpi=off root=/dev/vda rw"`. Use `/dev/vda1` if the image has a partition table. The kernel needs ext4 and virtio built in, as distro kernels do.
+- `--net tap:NAME` connects the VM's `eth0` to a host TAP interface. Create one once, then bridge it or give it an address:
+  ```sh
+  sudo ip tuntap add innkeep0 mode tap user $USER
+  sudo ip addr add 10.0.2.1/24 dev innkeep0 && sudo ip link set innkeep0 up
+  ```
+  Inside the guest, give `eth0` an address on the same subnet (e.g. `10.0.2.15/24`).
+- `--cpus N` (1-64) gives the VM N virtual CPUs.
+- The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
+
 ### Raw test images
 
 `innkeep run <image.bin>` boots any raw 16-bit image, loaded and started at `0000:1000` by default (`--load-addr` changes this). The guest's COM1 serial port goes to stdout. Writing a byte to port `0x504` powers the VM off, and that byte becomes the process exit code.
@@ -75,8 +95,8 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device) and the run loop. No backend-specific code. |
-| `innkeep-boot` | Linux loader: puts a bzImage, initramfs and command line in guest memory and builds the 64-bit start state. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), virtio-mmio with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
+| `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state) and the MP table that describes CPUs and interrupts. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
 | `innkeep-cli` | The `innkeep` command. |
@@ -88,7 +108,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 
 1. **Foundations (done):** core interfaces, KVM and emulator backends, serial console, CLI.
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
-3. **Usable Linux VM (next):** typing into the serial console, virtio disks and networking, more than one CPU.
+3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
 5. **Firmware:** UEFI (OVMF) and TPM 2.0, so Windows 11 and standard Linux ISOs install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
