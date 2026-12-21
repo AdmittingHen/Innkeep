@@ -11,7 +11,9 @@
 pub mod acpi;
 pub mod linux;
 pub mod mptable;
+pub mod pvh;
 
 pub use acpi::{write_acpi_tables, AcpiConfig};
 pub use linux::{load_linux, BootError, LinuxImage, LoadedLinux};
 pub use mptable::{write_mp_table, MAX_CPUS};
+pub use pvh::{load_pvh, LoadedPvh, MemoryRegion};

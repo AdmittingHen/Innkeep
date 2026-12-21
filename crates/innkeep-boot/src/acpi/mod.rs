@@ -21,11 +21,12 @@ pub const ACPI_ADDR: u64 = 0xE_0000;
 const ACPI_REGION: u64 = 0x1_0000;
 
 /// The power-management device's ports: sleep control, sleep status, reset.
-pub const ACPI_PM_PORT: u16 = 0x3C0;
+/// The same ports Cloud Hypervisor uses, which its OVMF build expects.
+pub const ACPI_PM_PORT: u16 = 0x600;
 pub const ACPI_PM_PORT_LEN: u16 = 8;
 pub const SLEEP_CONTROL_OFFSET: u16 = 0;
 pub const SLEEP_STATUS_OFFSET: u16 = 1;
-pub const RESET_OFFSET: u16 = 4;
+pub const RESET_OFFSET: u16 = 0;
 pub const RESET_VALUE: u8 = 1;
 /// The `_S5` (soft off) sleep type the guest writes to sleep control.
 pub const S5_SLEEP_TYPE: u8 = 5;
@@ -42,6 +43,8 @@ pub struct AcpiConfig {
     pub pci_window: Option<(u32, u32)>,
     /// (PCI slot, GSI) for each slot's INTA#.
     pub pci_irqs: Vec<(u32, u32)>,
+    /// PCIe memory-mapped configuration space (ECAM) base for bus 0.
+    pub pci_ecam: Option<u64>,
 }
 
 fn checksum(bytes: &[u8]) -> u8 {
@@ -113,6 +116,17 @@ fn madt(cpus: u32) -> Vec<u8> {
     table(b"APIC", 5, &b)
 }
 
+/// MCFG: where PCIe configuration space is memory-mapped (segment 0, bus 0).
+fn mcfg(base: u64) -> Vec<u8> {
+    let mut b = vec![0u8; 8]; // reserved
+    b.extend_from_slice(&base.to_le_bytes());
+    b.extend_from_slice(&0u16.to_le_bytes()); // segment
+    b.push(0); // first bus
+    b.push(0); // last bus
+    b.extend_from_slice(&[0; 4]);
+    table(b"MCFG", 1, &b)
+}
+
 fn dsdt(config: &AcpiConfig) -> Vec<u8> {
     let mut sb = Vec::new();
 
@@ -139,7 +153,12 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
             .collect();
 
         let mut pci = Vec::new();
-        pci.extend(aml::name_decl("_HID", &aml::eisa_id("PNP0A03")));
+        if config.pci_ecam.is_some() {
+            pci.extend(aml::name_decl("_HID", &aml::eisa_id("PNP0A08")));
+            pci.extend(aml::name_decl("_CID", &aml::eisa_id("PNP0A03")));
+        } else {
+            pci.extend(aml::name_decl("_HID", &aml::eisa_id("PNP0A03")));
+        }
         pci.extend(aml::name_decl("_UID", &aml::integer(0)));
         pci.extend(aml::name_decl("_SEG", &aml::integer(0)));
         pci.extend(aml::name_decl("_BBN", &aml::integer(0)));
@@ -207,6 +226,10 @@ pub fn write_acpi_tables(memory: &GuestMemory, config: &AcpiConfig) -> Result<u6
     for a in [fadt_addr, madt_addr] {
         xsdt_body.extend_from_slice(&a.to_le_bytes());
     }
+    if let Some(base) = config.pci_ecam {
+        let mcfg_addr = place(&mcfg(base))?;
+        xsdt_body.extend_from_slice(&mcfg_addr.to_le_bytes());
+    }
     let xsdt_addr = place(&table(b"XSDT", 1, &xsdt_body))?;
 
     let mut rsdp = [0u8; 36];
@@ -248,6 +271,7 @@ mod tests {
             cpus: 4,
             pci_window: Some((0xC000_0000, 0xCFFF_FFFF)),
             pci_irqs: (1..=8).map(|s| (s, 15 + s)).collect(),
+            pci_ecam: Some(0xE800_0000),
         };
         let rsdp_addr = write_acpi_tables(&mem, &cfg).unwrap();
         let rsdp = read(&mem, rsdp_addr, 36);
@@ -265,7 +289,11 @@ mod tests {
             .collect();
         let tables: Vec<Vec<u8>> = entries.iter().map(|a| read_table(&mem, *a)).collect();
         let sigs: Vec<&[u8]> = tables.iter().map(|t| &t[0..4]).collect();
-        assert_eq!(sigs, vec![&b"FACP"[..], &b"APIC"[..]]);
+        assert_eq!(sigs, vec![&b"FACP"[..], &b"APIC"[..], &b"MCFG"[..]]);
+        assert_eq!(
+            u64::from_le_bytes(tables[2][44..52].try_into().unwrap()),
+            0xE800_0000
+        );
         for t in &tables {
             assert_eq!(sum(t), 0, "{} checksum", String::from_utf8_lossy(&t[0..4]));
         }
@@ -294,6 +322,7 @@ mod tests {
             cpus: 1,
             pci_window: None,
             pci_irqs: vec![],
+            pci_ecam: None,
         };
         write_acpi_tables(&mem, &cfg).unwrap();
     }
@@ -312,6 +341,7 @@ fn dump_tables_for_iasl() {
         cpus: 2,
         pci_window: Some((0xC000_0000, 0xCFFF_FFFF)),
         pci_irqs: (1..=8).map(|s| (s, 15 + s)).collect(),
+        pci_ecam: Some(0xE800_0000),
     };
     for (sig, t) in [
         ("DSDT", dsdt(&cfg)),

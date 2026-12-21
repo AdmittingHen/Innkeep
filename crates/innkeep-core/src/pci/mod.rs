@@ -18,10 +18,14 @@ use crate::bus::{DeviceAction, MmioDevice, PioDevice};
 pub const PCI_CONFIG_PORT: u16 = 0xCF8;
 pub const PCI_CONFIG_PORT_LEN: u16 = 8;
 
-/// Guest-physical window for device BARs (below the virtio-mmio area,
-/// IOAPIC and local APIC).
+/// Guest-physical window for 32-bit device BARs, then PCIe configuration
+/// space (ECAM). Same layout as Cloud Hypervisor, which the OVMF build for
+/// VMMs expects.
 pub const PCI_MMIO_BASE: u64 = 0xC000_0000;
-pub const PCI_MMIO_SIZE: u64 = 0x1000_0000;
+pub const PCI_MMIO_SIZE: u64 = 0x2800_0000;
+pub const PCI_ECAM_BASE: u64 = 0xE800_0000;
+/// ECAM for bus 0: 32 devices x 8 functions x 4 KiB.
+pub const PCI_ECAM_SIZE: u64 = 0x10_0000;
 /// Space reserved per slot inside the window.
 pub const PCI_SLOT_WINDOW: u64 = 0x10_0000;
 pub const MAX_SLOTS: usize = 32;
@@ -50,9 +54,11 @@ pub struct HostBridge {
 
 impl Default for HostBridge {
     fn default() -> Self {
-        // Intel 440FX: the classic PC host bridge every OS knows.
+        // Intel vendor ID with the device ID Cloud Hypervisor's host bridge
+        // uses; OVMF picks its memory layout from it. Operating systems only
+        // care about the host-bridge class code.
         Self {
-            config: ConfigSpace::new(0x8086, 0x1237, 0x06_00_00, 0x02),
+            config: ConfigSpace::new(0x8086, 0x0D57, 0x06_00_00, 0x00),
         }
     }
 }
@@ -158,6 +164,45 @@ impl PciBus {
         }
     }
 
+    /// ECAM read: `offset` is relative to [`PCI_ECAM_BASE`].
+    pub fn ecam_read(&mut self, offset: u64, data: &mut [u8]) {
+        data.fill(0xFF);
+        let slot = ((offset >> 15) & 0x1F) as usize;
+        let function = (offset >> 12) & 0x7;
+        let reg = (offset & 0xFFF) as usize;
+        if offset >= PCI_ECAM_SIZE || function != 0 {
+            return;
+        }
+        let Some(dev) = self.slots[slot].as_ref() else {
+            return;
+        };
+        if reg >= 0x100 {
+            // No PCIe extended capabilities.
+            data.fill(0);
+            return;
+        }
+        let dword = dev.config().read_dword(reg & !3).to_le_bytes();
+        for (i, d) in data.iter_mut().enumerate() {
+            if let Some(b) = dword.get((reg & 3) + i) {
+                *d = *b;
+            }
+        }
+    }
+
+    /// ECAM write: `offset` is relative to [`PCI_ECAM_BASE`].
+    pub fn ecam_write(&mut self, offset: u64, data: &[u8]) {
+        let slot = ((offset >> 15) & 0x1F) as usize;
+        let function = (offset >> 12) & 0x7;
+        let reg = (offset & 0xFFF) as usize;
+        if offset >= PCI_ECAM_SIZE || function != 0 || reg >= 0x100 {
+            return;
+        }
+        if let Some(dev) = self.slots[slot].as_mut() {
+            dev.config_mut().write(reg, data);
+            dev.config_written(reg);
+        }
+    }
+
     /// Finds the device and BAR that cover `addr`.
     fn bar_at(&mut self, addr: u64) -> Option<(&mut Box<dyn PciDevice>, usize, u64)> {
         self.slots.iter_mut().flatten().find_map(|dev| {
@@ -185,6 +230,8 @@ impl PioDevice for PciBus {
     fn write(&mut self, offset: u16, size: u8, value: u32) -> DeviceAction {
         match offset {
             0 if size == 4 => self.address = value,
+            // 0xCF9, the PC reset control register: bit 2 resets the CPU.
+            1 if size == 1 && value & 0x04 != 0 => return DeviceAction::Reset,
             4..=7 => {
                 let bytes = value.to_le_bytes();
                 self.config_write(usize::from(offset - 4), &bytes[..usize::from(size).min(4)]);
@@ -212,9 +259,48 @@ impl MmioDevice for PciBus {
     }
 }
 
+/// PCIe memory-mapped configuration space. Map it at [`PCI_ECAM_BASE`].
+pub struct PciEcam(pub std::sync::Arc<std::sync::Mutex<PciBus>>);
+
+impl MmioDevice for PciEcam {
+    fn read(&mut self, offset: u64, data: &mut [u8]) {
+        self.0.lock().expect("pci lock").ecam_read(offset, data);
+    }
+
+    fn write(&mut self, offset: u64, data: &[u8]) -> DeviceAction {
+        self.0.lock().expect("pci lock").ecam_write(offset, data);
+        DeviceAction::Continue
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ecam_matches_mechanism_one() {
+        let mut bus = PciBus::new();
+        let mut v = [0u8; 4];
+        bus.ecam_read(0, &mut v);
+        assert_eq!(u32::from_le_bytes(v), 0x0D57_8086);
+        bus.ecam_read(5 << 15, &mut v);
+        assert_eq!(v, [0xFF; 4]);
+        let mut w = [0u8; 2];
+        bus.ecam_read(2, &mut w);
+        assert_eq!(u16::from_le_bytes(w), 0x0D57);
+        bus.ecam_read(0x100, &mut v);
+        assert_eq!(v, [0; 4]);
+    }
+
+    #[test]
+    fn cf9_resets() {
+        let mut bus = PciBus::new();
+        assert_eq!(PioDevice::write(&mut bus, 1, 1, 0x06), DeviceAction::Reset);
+        assert_eq!(
+            PioDevice::write(&mut bus, 1, 1, 0x02),
+            DeviceAction::Continue
+        );
+    }
 
     fn cfg_addr(slot: u32, reg: u32) -> u32 {
         0x8000_0000 | (slot << 11) | reg
@@ -225,8 +311,8 @@ mod tests {
         let mut bus = PciBus::new();
         PioDevice::write(&mut bus, 0, 4, cfg_addr(0, 0));
         assert_eq!(PioDevice::read(&mut bus, 0, 4), cfg_addr(0, 0));
-        assert_eq!(PioDevice::read(&mut bus, 4, 4), 0x1237_8086);
-        assert_eq!(PioDevice::read(&mut bus, 6, 2), 0x1237);
+        assert_eq!(PioDevice::read(&mut bus, 4, 4), 0x0D57_8086);
+        assert_eq!(PioDevice::read(&mut bus, 6, 2), 0x0D57);
         PioDevice::write(&mut bus, 0, 4, cfg_addr(0, 8));
         assert_eq!(PioDevice::read(&mut bus, 4, 4) >> 8, 0x06_00_00);
         PioDevice::write(&mut bus, 0, 4, cfg_addr(5, 0));

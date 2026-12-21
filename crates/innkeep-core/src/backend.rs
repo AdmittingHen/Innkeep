@@ -80,6 +80,9 @@ pub enum CpuEntry {
     /// expects. The loader has already written page tables and a GDT into
     /// guest memory.
     Long64(Long64Entry),
+    /// 32-bit protected mode with paging off, as the PVH boot protocol (used
+    /// by UEFI firmware built for VMMs) expects.
+    Protected32(Protected32Entry),
     /// A secondary CPU that waits until the boot CPU starts it with the
     /// INIT/SIPI sequence (needs an interrupt controller).
     WaitForStartup,
@@ -98,6 +101,18 @@ pub struct Long64Entry {
     pub gdt_base: u64,
     pub gdt_limit: u16,
     /// Selectors for the 64-bit code and the data segments in that GDT.
+    pub code_selector: u16,
+    pub data_selector: u16,
+}
+
+/// Entry state for a 32-bit PVH guest (see `innkeep-boot`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Protected32Entry {
+    pub eip: u32,
+    /// PVH passes the address of `hvm_start_info` in EBX.
+    pub ebx: u32,
+    pub gdt_base: u64,
+    pub gdt_limit: u16,
     pub code_selector: u16,
     pub data_selector: u16,
 }

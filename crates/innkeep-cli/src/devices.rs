@@ -11,7 +11,7 @@ use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioMmio, VirtioNet}
 use innkeep_core::{GuestMemory, IrqLine, MmioBus, PioBus, Shared};
 
 /// Guest-physical base of the first virtio-mmio device.
-const VIRTIO_MMIO_BASE: u64 = 0xD000_0000;
+const VIRTIO_MMIO_BASE: u64 = 0xF000_0000;
 /// ISA interrupt lines free for virtio-mmio devices on a PC.
 const VIRTIO_MMIO_IRQS: [u32; 9] = [5, 6, 7, 9, 10, 11, 12, 14, 15];
 
@@ -187,6 +187,11 @@ impl DeviceSetup {
                 pci::PCI_MMIO_BASE,
                 pci::PCI_MMIO_SIZE,
                 Box::new(Shared(Arc::clone(&self.pci))),
+            );
+            self.mmio.insert(
+                pci::PCI_ECAM_BASE,
+                pci::PCI_ECAM_SIZE,
+                Box::new(pci::PciEcam(Arc::clone(&self.pci))),
             );
         }
     }

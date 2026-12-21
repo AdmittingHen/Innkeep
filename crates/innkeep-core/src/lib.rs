@@ -16,8 +16,8 @@ pub mod virtio;
 pub mod vmm;
 
 pub use backend::{
-    Accelerator, CpuEntry, CpuRegisters, IrqLine, Long64Entry, RealModeEntry, Vcpu, VcpuExit, Vm,
-    VmConfig,
+    Accelerator, CpuEntry, CpuRegisters, IrqLine, Long64Entry, Protected32Entry, RealModeEntry,
+    Vcpu, VcpuExit, Vm, VmConfig,
 };
 pub use bus::{DeviceAction, MmioBus, MmioDevice, PioBus, PioDevice, Shared};
 pub use error::{Error, Result};

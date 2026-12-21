@@ -7,7 +7,9 @@ use crate::bus::{DeviceAction, PioDevice};
 
 const SLEEP_CONTROL: u16 = 0;
 const SLEEP_STATUS: u16 = 1;
-const RESET: u16 = 4;
+/// The reset value is written to the same register as sleep control (it
+/// never has SLP_EN set), as on Cloud Hypervisor's shutdown device.
+const RESET: u16 = 0;
 
 const SLP_EN: u8 = 0x20;
 const SLP_TYP_SHIFT: u8 = 2;
@@ -72,5 +74,6 @@ mod tests {
         );
         assert_eq!(pm.write(RESET, 1, 1), DeviceAction::Reset);
         assert_eq!(pm.write(RESET, 1, 2), DeviceAction::Continue);
+        assert_eq!(pm.read(SLEEP_STATUS, 1), 0);
     }
 }

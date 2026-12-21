@@ -4,8 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use innkeep_core::{
-    Accelerator, CpuEntry, CpuRegisters, Error, GuestMemory, IrqLine, Long64Entry, RealModeEntry,
-    Result, Vcpu, VcpuExit, Vm, VmConfig,
+    Accelerator, CpuEntry, CpuRegisters, Error, GuestMemory, IrqLine, Long64Entry,
+    Protected32Entry, RealModeEntry, Result, Vcpu, VcpuExit, Vm, VmConfig,
 };
 use kvm_bindings::{
     kvm_pit_config, kvm_run, kvm_segment, kvm_sregs, kvm_userspace_memory_region,
@@ -195,6 +195,38 @@ fn long_mode_sregs(mut sregs: kvm_sregs, entry: &Long64Entry) -> kvm_sregs {
     sregs
 }
 
+fn protected_mode_sregs(mut sregs: kvm_sregs, entry: &Protected32Entry) -> kvm_sregs {
+    sregs.gdt.base = entry.gdt_base;
+    sregs.gdt.limit = entry.gdt_limit;
+    sregs.idt.base = 0;
+    sregs.idt.limit = 0;
+    let mut code = flat_segment(entry.code_selector, true);
+    code.l = 0;
+    code.db = 1;
+    sregs.cs = code;
+    let data = flat_segment(entry.data_selector, false);
+    sregs.ds = data;
+    sregs.es = data;
+    sregs.fs = data;
+    sregs.gs = data;
+    sregs.ss = data;
+    // PVH: a 32-bit TSS in TR, base 0, limit 0x67.
+    sregs.tr = kvm_segment {
+        base: 0,
+        limit: 0x67,
+        selector: 0,
+        type_: 0xB,
+        present: 1,
+        s: 0,
+        ..Default::default()
+    };
+    sregs.cr0 = CR0_PE | CR0_ET | CR0_NE;
+    sregs.cr3 = 0;
+    sregs.cr4 = 0;
+    sregs.efer = 0;
+    sregs
+}
+
 impl KvmVm {
     /// Shows the guest the host CPU's features (as filtered by KVM), with
     /// this vCPU's APIC ID filled in so the guest can tell its CPUs apart.
@@ -266,6 +298,20 @@ impl Vm for KvmVm {
             CpuEntry::Long64(entry) => {
                 self.set_cpuid(&fd, id)?;
                 self.set_long_mode(&fd, entry)?;
+            }
+            CpuEntry::Protected32(entry) => {
+                self.set_cpuid(&fd, id)?;
+                let sregs = fd.get_sregs().map_err(|e| kvm_err("KVM_GET_SREGS", e))?;
+                fd.set_sregs(&protected_mode_sregs(sregs, entry))
+                    .map_err(|e| kvm_err("KVM_SET_SREGS", e))?;
+                let mut regs = fd.get_regs().map_err(|e| kvm_err("KVM_GET_REGS", e))?;
+                regs.rip = u64::from(entry.eip);
+                regs.rbx = u64::from(entry.ebx);
+                regs.rflags = 0x2;
+                fd.set_regs(&regs).map_err(|e| kvm_err("KVM_SET_REGS", e))?;
+                if self.config.interrupt_controller {
+                    set_virtual_wire_mode(&fd)?;
+                }
             }
             CpuEntry::WaitForStartup => {
                 if !self.config.interrupt_controller {

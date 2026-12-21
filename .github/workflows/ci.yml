@@ -117,3 +117,38 @@ jobs:
           grep -q "INNKEEP-TEST: net reply: HOST-REPLY" /tmp/boot3.log
           grep -q "INNKEEP-TEST: acpi: no" /tmp/boot3.log
           grep -q "guest powered off with exit code 0" /tmp/boot3.log
+
+  uefi-boot:
+    name: boot UEFI firmware on KVM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+      - run: cargo build --release
+      - name: Get OVMF for VMMs (CLOUDHV.fd)
+        run: curl -sSfL -o /tmp/CLOUDHV.fd https://github.com/cloud-hypervisor/edk2/releases/latest/download/CLOUDHV.fd
+      - name: Firmware reaches the UEFI shell and shuts down on command
+        run: |
+          (sleep 25; printf 'reset -s\r'; sleep 30) | timeout 90 ./target/release/innkeep boot \
+            --firmware /tmp/CLOUDHV.fd --memory-mib 512 > /tmp/uefi.log 2>&1 || true
+          tr -d '\000' < /tmp/uefi.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | tail -c 6000
+          grep -aq "Shell>" /tmp/uefi.log
+          grep -aq "guest powered off with exit code 0" /tmp/uefi.log
+      - name: Get an Ubuntu 24.04 cloud image
+        run: |
+          sudo apt-get install -y -q qemu-utils
+          curl -sSfL -o /tmp/noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+          qemu-img convert -O raw /tmp/noble.img /tmp/noble.raw
+          ls -lh /tmp/noble.raw
+      - name: Ubuntu boots from its own disk through UEFI to a login prompt
+        run: |
+          timeout 300 ./target/release/innkeep boot --firmware /tmp/CLOUDHV.fd \
+            --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw < /dev/null > /tmp/ubuntu.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -60
+          grep -aq "login:" /tmp/ubuntu.log

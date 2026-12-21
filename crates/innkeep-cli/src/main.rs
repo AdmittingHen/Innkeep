@@ -11,8 +11,9 @@ use std::sync::{mpsc, Arc};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use devices::{DeviceSetup, Transport};
 use innkeep_core::devices::{
-    AcpiPm, Cmos, ExitDevice, Serial16550, CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT,
-    EXIT_PORT, I8042, I8042_DATA_PORT, I8042_PORT_LEN,
+    AcpiPm, AcpiTimer, Cmos, ExitDevice, Serial16550, ACPI_TIMER_PORT, ACPI_TIMER_PORT_LEN,
+    CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT, EXIT_PORT, I8042, I8042_DATA_PORT,
+    I8042_PORT_LEN,
 };
 use innkeep_core::pci::PciBus;
 use innkeep_core::{
@@ -86,8 +87,18 @@ struct RunArgs {
 #[derive(Args)]
 struct BootArgs {
     /// Linux kernel image (bzImage), e.g. /boot/vmlinuz-*.
+    #[arg(
+        long,
+        required_unless_present = "firmware",
+        conflicts_with = "firmware"
+    )]
+    kernel: Option<PathBuf>,
+
+    /// UEFI firmware to boot instead of a kernel: OVMF built for VMMs
+    /// (`CLOUDHV.fd`, a PVH ELF image). The firmware then boots from the
+    /// disks like a PC would.
     #[arg(long)]
-    kernel: PathBuf,
+    firmware: Option<PathBuf>,
 
     /// Initramfs (cpio archive, optionally compressed).
     #[arg(long)]
@@ -273,8 +284,14 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
 const MAX_MEMORY_MIB: usize = 3072;
 
 fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
-    let kernel = read_file(&args.kernel)?;
+    let kernel = args.kernel.as_ref().map(read_file).transpose()?;
+    let firmware = args.firmware.as_ref().map(read_file).transpose()?;
     let initrd = args.initrd.as_ref().map(read_file).transpose()?;
+    if firmware.is_some() && (args.no_acpi || args.virtio != Transport::Pci) {
+        return Err(
+            "--firmware needs ACPI and PCI devices (drop --no-acpi and --virtio mmio)".into(),
+        );
+    }
     if args.memory_mib > MAX_MEMORY_MIB {
         return Err(format!(
             "at most {MAX_MEMORY_MIB} MiB of guest RAM is supported for now"
@@ -331,10 +348,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         cmdline.push_str(" acpi=off reboot=k");
     }
 
-    let loaded = innkeep_boot::load_linux(&memory, &kernel, initrd.as_deref(), &cmdline)
-        .map_err(|e| e.to_string())?;
     innkeep_boot::write_mp_table(&memory, args.cpus, devices.uses_pci())
         .map_err(|e| e.to_string())?;
+    let mut rsdp = None;
     if !args.no_acpi {
         let pci = devices.uses_pci();
         let acpi = innkeep_boot::AcpiConfig {
@@ -350,15 +366,62 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             } else {
                 Vec::new()
             },
+            pci_ecam: pci.then_some(innkeep_core::pci::PCI_ECAM_BASE),
         };
-        let rsdp = innkeep_boot::write_acpi_tables(&memory, &acpi).map_err(|e| e.to_string())?;
-        innkeep_boot::linux::set_rsdp(&memory, rsdp).map_err(|e| e.to_string())?;
+        rsdp = Some(innkeep_boot::write_acpi_tables(&memory, &acpi).map_err(|e| e.to_string())?);
     }
+
+    // What the boot CPU starts in, and a line describing it.
+    let (boot_entry, description) = match (&kernel, &firmware) {
+        (Some(kernel), _) => {
+            let loaded = innkeep_boot::load_linux(&memory, kernel, initrd.as_deref(), &cmdline)
+                .map_err(|e| e.to_string())?;
+            if let Some(rsdp) = rsdp {
+                innkeep_boot::linux::set_rsdp(&memory, rsdp).map_err(|e| e.to_string())?;
+            }
+            let mut d = format!(
+                "kernel: {}",
+                loaded.version.as_deref().unwrap_or("unknown version")
+            );
+            if let Some((addr, size)) = loaded.initrd {
+                d.push_str(&format!(
+                    "\n[innkeep] initramfs: {} KiB at {addr:#x}",
+                    size >> 10
+                ));
+            }
+            (CpuEntry::Long64(loaded.entry), d)
+        }
+        (None, Some(fw)) => {
+            let ram_end = memory.size() as u64;
+            let map = [
+                (0, 0xA_0000, innkeep_boot::pvh::E820_RAM),
+                (0x10_0000, ram_end - 0x10_0000, innkeep_boot::pvh::E820_RAM),
+                (
+                    innkeep_core::pci::PCI_ECAM_BASE,
+                    innkeep_core::pci::PCI_ECAM_SIZE,
+                    innkeep_boot::pvh::E820_RESERVED,
+                ),
+            ];
+            let loaded = innkeep_boot::load_pvh(&memory, fw, &map, rsdp.unwrap_or(0))
+                .map_err(|e| e.to_string())?;
+            let name = args
+                .firmware
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (
+                CpuEntry::Protected32(loaded.entry),
+                format!("firmware: {name}"),
+            )
+        }
+        (None, None) => unreachable!("clap requires --kernel or --firmware"),
+    };
 
     let mut vcpus = Vec::new();
     for id in 0..args.cpus {
         let entry = if id == 0 {
-            CpuEntry::Long64(loaded.entry)
+            boot_entry
         } else {
             CpuEntry::WaitForStartup
         };
@@ -373,6 +436,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     pio.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(I8042::new()));
     pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
     pio.insert(EXIT_PORT, 1, Box::new(ExitDevice));
+    pio.insert(
+        ACPI_TIMER_PORT,
+        ACPI_TIMER_PORT_LEN,
+        Box::new(AcpiTimer::new()),
+    );
     if !args.no_acpi {
         pio.insert(
             innkeep_boot::acpi::ACPI_PM_PORT,
@@ -386,15 +454,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     devices.attach(&mut pio);
 
     eprintln!(
-        "[innkeep] backend: {}, CPUs: {}, RAM: {} MiB, kernel: {}",
+        "[innkeep] backend: {}, CPUs: {}, RAM: {} MiB, {description}",
         backend.name(),
         args.cpus,
         memory.size() >> 20,
-        loaded.version.as_deref().unwrap_or("unknown version")
     );
-    if let Some((addr, size)) = loaded.initrd {
-        eprintln!("[innkeep] initramfs: {} KiB at {addr:#x}", size >> 10);
-    }
 
     let net_starters = std::mem::take(&mut devices.starters);
     let mut vmm = Vmm::with_buses(pio, devices.mmio);
