@@ -168,3 +168,72 @@ jobs:
           echo "--- display-related lines ---"
           grep -aE "innkeep\]|drm|bochs|1234:1111|0000:00:0[0-9].0: BAR|fb0|simplefb" /tmp/ubuntu.log | cut -c1-200 | head -40 || true
           grep -aq "login:" /tmp/ubuntu.log
+
+  firmware:
+    name: build UEFI firmware with video driver
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: /tmp/fw
+          key: ovmf-cloudhv-${{ hashFiles('tools/firmware/build-ovmf.sh') }}
+      - name: Build OVMF (CloudHv + QemuVideoDxe)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential uuid-dev nasm acpica-tools python3
+          tools/firmware/build-ovmf.sh /tmp/fw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: innkeep-uefi-firmware
+          path: /tmp/fw/CLOUDHV.fd
+
+  uefi-video:
+    name: UEFI boot on the virtual screen
+    needs: firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+      - run: cargo build --release
+      - uses: actions/download-artifact@v4
+        with:
+          name: innkeep-uefi-firmware
+          path: /tmp/fw
+      - name: Firmware draws on the screen (no disk)
+        run: |
+          timeout 30 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
+            --screenshot /tmp/fw.ppm < /dev/null > /tmp/fw.log 2>&1 || true
+          tr -d '\000' < /tmp/fw.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | head -c 3000
+          python3 tools/ppm2png.py /tmp/fw.ppm /tmp/firmware-screen.png
+          python3 -c "d=open('/tmp/fw.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
+      - name: Get an Ubuntu 24.04 cloud image
+        run: |
+          sudo apt-get install -y -q qemu-utils
+          curl -sSfL -o /tmp/noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+          qemu-img convert -O raw /tmp/noble.img /tmp/noble.raw
+      - name: Ubuntu boots on the virtual screen
+        run: |
+          timeout 240 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd \
+            --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw \
+            --screenshot /tmp/ubuntu.ppm < /dev/null > /tmp/ubuntu.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -30
+          grep -aE "simpledrm|efifb|fb0|drm" /tmp/ubuntu.log | head -10 || true
+          grep -aq "login:" /tmp/ubuntu.log
+          python3 tools/ppm2png.py /tmp/ubuntu.ppm /tmp/ubuntu-screen.png
+          python3 -c "d=open('/tmp/ubuntu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uefi-screenshots
+          path: /tmp/*-screen.png
+          if-no-files-found: ignore
