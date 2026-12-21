@@ -31,6 +31,7 @@ grep -q QemuVideoDxe OvmfPkg/CloudHv/CloudHvX64.fdf
 
 make -s -C BaseTools -j"$(nproc)"
 set +u
+set --  # edksetup.sh reads the caller's arguments as its own options
 # shellcheck disable=SC1091
 . ./edksetup.sh >/dev/null
 set -u
