@@ -2,7 +2,7 @@
 
 A free, open-source desktop virtualization app in the spirit of VirtualBox and VMware Workstation, written in Rust. It is meant to run Windows, Linux and macOS guests on Linux, Windows and macOS hosts, using each OS's built-in hypervisor and a software engine for guests built for a different CPU.
 
-> **Status: milestone 2.** On Linux hosts with KVM, Innkeep runs Linux VMs from the terminal: multiple CPUs, virtio disks, TAP networking and an interactive serial console. There's no graphics, firmware (so no Windows or ISO installs) or GUI yet. See the roadmap below.
+> **Status: milestone 3 in progress.** On Linux hosts with KVM, Innkeep runs Linux VMs from the terminal: multiple CPUs, a PCI bus with virtio disks and networking (MSI-X interrupts), TAP networking and an interactive serial console. There's no graphics, firmware (so no Windows or ISO installs) or GUI yet. See the roadmap below.
 
 ## Install
 
@@ -75,6 +75,7 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
   ```
   Inside the guest, give `eth0` an address on the same subnet (e.g. `10.0.2.15/24`).
 - `--cpus N` (1-64) gives the VM N virtual CPUs.
+- Virtio devices sit on a PCI bus by default, like on other hypervisors (`lspci` in the guest shows them). `--virtio mmio` uses the simpler memory-mapped transport instead.
 - The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
 
 ### Raw test images
@@ -95,7 +96,7 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), virtio-mmio with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
 | `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state) and the MP table that describes CPUs and interrupts. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
@@ -110,7 +111,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware:** UEFI (OVMF) and TPM 2.0, so Windows 11 and standard Linux ISOs install.
+5. **Firmware (in progress):** PCI bus with virtio-pci and MSI-X (done); next ACPI tables, then UEFI (OVMF) and TPM 2.0, so Windows 11 and standard Linux ISOs install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
