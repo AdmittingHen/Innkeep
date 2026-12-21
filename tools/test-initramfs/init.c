@@ -93,6 +93,8 @@ static void test_pci(void) {
 static void test_display(void) {
     int fd = open("/bochs.ko", O_RDONLY);
     if (fd < 0) return;
+    // Keep driver messages from interleaving with our report lines.
+    syscall(SYS_syslog, 8 /* SYSLOG_ACTION_CONSOLE_LEVEL */, NULL, 1);
     long rc = syscall(SYS_finit_module, fd, "", 0);
     close(fd);
     say("INNKEEP-TEST: bochs driver load: %s\n", rc == 0 ? "ok" : "failed", 0);
