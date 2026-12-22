@@ -115,7 +115,7 @@ innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
 
 - `--cdrom ISO` puts the image in a SATA CD/DVD drive. UEFI firmware boots installer ISOs from it (tested in CI with Alpine Linux's installer).
 - `--sata-disk FILE` attaches a raw disk on the same SATA controller. Every OS sees SATA disks without extra drivers, the Windows installer included, unlike `--disk` (virtio, which is faster under Linux). Up to six SATA drives in all.
-- After installing, drop `--cdrom` and boot from the disk.
+- After installing, drop `--cdrom` and boot from the disk. Firmware settings (including boot entries) aren't saved between runs yet, so the disk needs the standard fallback boot loader `\EFI\BOOT\BOOTX64.EFI`. Windows always installs it; for Linux, pick the installer's "removable media" / fallback option if it asks (e.g. GRUB's `--removable`).
 - Use the firmware built by `tools/firmware/build-ovmf.sh` (below) to see the installer on screen. The firmware has no keyboard driver yet, so pick boot menu entries on the serial console (or let the default boot).
 
 ### Graphics: the virtual screen
