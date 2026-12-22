@@ -31,9 +31,9 @@ Only the emulator backend runs on Windows and macOS so far; KVM is Linux-only.
 You need Rust 1.80 or newer.
 
 ```sh
-cargo run -- backends          # which CPU backends work on this machine
-cargo run -- run --demo        # boot the built-in test guest
-cargo run -- run --demo --backend kvm --regs
+cargo run --bin innkeep -- backends          # which CPU backends work on this machine
+cargo run --bin innkeep -- run --demo        # boot the built-in test guest
+cargo run --bin innkeep -- run --demo --backend kvm --regs
 cargo test                     # unit and end-to-end tests
 ```
 

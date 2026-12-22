@@ -26,8 +26,8 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - run: cargo run -q -- backends
-      - run: cargo run -q -- run --demo
+      - run: cargo run -q --bin innkeep -- backends
+      - run: cargo run -q --bin innkeep -- run --demo
 
   guest:
     name: rebuild test guest
