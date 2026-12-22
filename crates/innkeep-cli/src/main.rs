@@ -146,15 +146,16 @@ struct BootArgs {
     tpm: Option<PathBuf>,
 
     /// Keep the firmware's UEFI variables (boot entries, settings, Secure
-    /// Boot keys) in this file, created if missing. Works with the firmware
-    /// from tools/firmware/build-ovmf.sh.
+    /// Boot keys) in this JSON file, created if missing. Without it they
+    /// last until the VM stops (reboots keep them). Works with the
+    /// firmware from tools/firmware/build-ovmf.sh.
     #[arg(long, value_name = "FILE")]
     efi_vars: Option<PathBuf>,
 
     /// When the --efi-vars file doesn't exist yet, start it as a copy of
-    /// this template (e.g. VARS-secureboot.fd from
+    /// this template (e.g. VARS-secureboot.json from
     /// tools/firmware/build-ovmf.sh, for Secure Boot with Microsoft's keys).
-    #[arg(long, value_name = "FILE", requires = "efi_vars")]
+    #[arg(long, value_name = "FILE")]
     efi_vars_template: Option<PathBuf>,
 
     /// Write the firmware's debug log (I/O port 0x402) to this file.
@@ -424,34 +425,15 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     if let Some(spec) = &args.net {
         attach_net(spec, &mut devices)?;
     }
-    if let Some(path) = &args.efi_vars {
-        if args.firmware.is_none() {
+    // UEFI variables live in the variable service (firmware boots only).
+    let uefi_vars = if args.firmware.is_some() {
+        Some(attach_uefi_vars(&args, &mut devices)?)
+    } else {
+        if args.efi_vars.is_some() || args.efi_vars_template.is_some() {
             return Err("--efi-vars only applies with --firmware".into());
         }
-        if let Some(template) = &args.efi_vars_template {
-            if !path.exists() {
-                std::fs::copy(template, path).map_err(|e| {
-                    format!(
-                        "cannot copy {} to {}: {e}",
-                        template.display(),
-                        path.display()
-                    )
-                })?;
-                eprintln!(
-                    "[innkeep] UEFI variables: new {} from {}",
-                    path.display(),
-                    template.display()
-                );
-            }
-        }
-        let flash = innkeep_core::devices::CfiFlash::open(path)
-            .map_err(|e| format!("cannot open UEFI variables {}: {e}", path.display()))?;
-        devices.mmio.insert(
-            innkeep_core::devices::VARS_FLASH_BASE,
-            innkeep_core::devices::VARS_FLASH_SIZE,
-            Box::new(flash),
-        );
-    }
+        None
+    };
     if let Some(dir) = &args.tpm {
         if args.no_acpi {
             return Err("--tpm needs ACPI (drop --no-acpi)".into());
@@ -662,6 +644,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     let screenshot = args.screenshot.clone();
     let finish_display = display.clone();
     let reboot = !args.no_reboot;
+    let vars_need_handoff = uefi_vars.filter(|_| args.efi_vars.is_none());
     let finish = move || -> ! {
         let outcome = done_rx
             .recv()
@@ -672,6 +655,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         }
         if reboot && matches!(outcome, Ok(RunOutcome::Reset)) {
             eprintln!("[innkeep] guest rebooted; restarting the VM");
+            if let Some(vars) = &vars_need_handoff {
+                hand_off_vars(vars);
+            }
             restart_self();
         }
         let code = report_outcome(outcome.map_err(|e| format!("VM stopped with an error: {e}")));
@@ -738,6 +724,66 @@ fn run_window(
     _on_close: impl FnMut() + 'static,
 ) -> Result<(), String> {
     Err("this innkeep was built without window support (use --vnc)".into())
+}
+
+/// Environment variable carrying the variables across a reboot when they
+/// aren't kept in a file.
+const VARS_HANDOFF: &str = "INNKEEP_EFI_VARS_HANDOFF";
+
+type SharedVars = Arc<std::sync::Mutex<innkeep_core::uefivars::UefiVars>>;
+
+fn attach_uefi_vars(args: &BootArgs, devices: &mut DeviceSetup) -> Result<SharedVars, String> {
+    use innkeep_core::uefivars::{UefiVars, VariableStore, UEFI_VARS_BASE, UEFI_VARS_SIZE};
+    let load = |path: &std::path::Path| {
+        VariableStore::load_json(path)
+            .map_err(|e| format!("cannot read UEFI variables {}: {e}", path.display()))
+    };
+    let handoff = std::env::var_os(VARS_HANDOFF).map(PathBuf::from);
+    std::env::remove_var(VARS_HANDOFF);
+    let store = if let Some(path) = &args.efi_vars {
+        if !path.exists() {
+            if let Some(template) = &args.efi_vars_template {
+                std::fs::copy(template, path).map_err(|e| {
+                    format!(
+                        "cannot copy {} to {}: {e}",
+                        template.display(),
+                        path.display()
+                    )
+                })?;
+                eprintln!(
+                    "[innkeep] UEFI variables: new {} from {}",
+                    path.display(),
+                    template.display()
+                );
+            }
+        }
+        load(path)?
+    } else if let Some(path) = &handoff {
+        // Restarted after a reboot: the variables from before it.
+        let store = load(path)?;
+        let _ = std::fs::remove_file(path);
+        store
+    } else if let Some(template) = &args.efi_vars_template {
+        load(template)?
+    } else {
+        VariableStore::new()
+    };
+    let service = UefiVars::new(Arc::clone(&devices.memory), store, args.efi_vars.clone());
+    let (dev, handle) = Shared::new(service);
+    devices
+        .mmio
+        .insert(UEFI_VARS_BASE, UEFI_VARS_SIZE, Box::new(dev));
+    Ok(handle)
+}
+
+/// Before a restart without a variables file: write them out for the next
+/// process.
+fn hand_off_vars(vars: &SharedVars) {
+    let Ok(v) = vars.lock() else { return };
+    let path = std::env::temp_dir().join(format!("innkeep-vars-{}.json", std::process::id()));
+    if v.store().save_json(&path).is_ok() {
+        std::env::set_var(VARS_HANDOFF, &path);
+    }
 }
 
 #[cfg(unix)]

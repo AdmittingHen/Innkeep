@@ -96,7 +96,7 @@ impl InputSink for KeyboardRouter {
 
 pub struct DeviceSetup {
     transport: Transport,
-    memory: Arc<GuestMemory>,
+    pub memory: Arc<GuestMemory>,
     irq: Arc<dyn IrqLine>,
     pub mmio: MmioBus,
     pci: Arc<Mutex<PciBus>>,

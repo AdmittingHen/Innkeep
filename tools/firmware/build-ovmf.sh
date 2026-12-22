@@ -3,10 +3,9 @@
 # drivers added for Innkeep's devices:
 #   - QemuVideoDxe: firmware screens on the Bochs display;
 #   - VirtioInputDxe: keyboard (and tablet) in firmware menus;
-# TPM 2.0 support (measured boot) and Secure Boot switched on; and UEFI variables kept in a
-# CFI flash chip at 0xFFC00000 (Innkeep's --efi-vars file), so boot entries
-# and settings survive restarts. Without --efi-vars the firmware falls back
-# to variables in RAM, as before.
+# TPM 2.0 support (measured boot) and Secure Boot switched on; and UEFI
+# variables kept by Innkeep's variable service (--efi-vars), which checks
+# the signatures on Secure Boot key changes on the host side.
 # Output: CLOUDHV.fd in the given directory (default: current dir).
 #
 #   tools/firmware/build-ovmf.sh [output-dir]
@@ -27,6 +26,8 @@ if [ ! -d "$WORK/edk2" ]; then
     git -C "$WORK/edk2" submodule update -q --init --depth 1
 fi
 cd "$WORK/edk2"
+# Start from clean sources (patches below assume them).
+git checkout -q -- OvmfPkg
 
 # Add each driver next to the graphics console in both the platform
 # description and the flash layout (idempotent).
@@ -41,35 +42,11 @@ add_driver() {
     grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.dsc
     grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.fdf
 }
-# Variable flash: the Cloud Hypervisor image has no variable region and
-# keeps variables in RAM. Point the variable store at its own flash chip
-# (where QEMU puts flash) and make the flash driver address that chip
-# rather than the boot image.
-VARS_FLASH_BASE=0xFFC00000
-sed -i "s#^SET gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFlashNvStorageVariableBase = .*#SET gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFlashNvStorageVariableBase = $VARS_FLASH_BASE#" \
-    OvmfPkg/CloudHv/CloudHvDefines.fdf.inc
-sed -i 's#mFlashBase   = (UINT8 \*)(UINTN)PcdGet32 (PcdOvmfFdBaseAddress);#mFlashBase   = (UINT8 *)(UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariableBase);#' \
-    OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
-sed -i 's#(UINT8 \*)FwVolHeader - PcdGet32 (PcdOvmfFdBaseAddress);#(UINT8 *)FwVolHeader - PcdGet32 (PcdOvmfFlashNvStorageVariableBase);#; s#BaseAddress = (UINTN)PcdGet32 (PcdOvmfFdBaseAddress);#BaseAddress = (UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariableBase);#' \
-    OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FwBlockService.c
-grep -q "PcdOvmfFlashNvStorageVariableBase = $VARS_FLASH_BASE" OvmfPkg/CloudHv/CloudHvDefines.fdf.inc
-grep -q "mFlashBase   = (UINT8 \*)(UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariableBase)" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
-! grep -q "PcdGet32 (PcdOvmfFdBaseAddress)" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FwBlockService.c
-grep -q "PcdOvmfFlashNvStorageVariableBase" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
-
-# Secure Boot with variables in flash but without SMM: edk2 refuses this
-# (halts), because the guest OS can then write the flash directly and
-# could replace the Secure Boot keys. Innkeep has no SMM yet, so allow it
-# with a warning: signature checks at boot work, but the key store isn't
-# protected from a guest kernel that is already compromised. (Fix: SMM, or
-# a host-side variable service.)
-# (edk2 sources use CRLF line endings.)
-perl -0pi -e 's/\r?\n\s*ASSERT \(FeaturePcdGet \(PcdSmmSmramRequire\) \|\| !FeaturePcdGet \(PcdSecureBootSupported\)\);\r?\n\s*CpuDeadLoop \(\);//' \
-    OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
-if grep -q "CpuDeadLoop ();" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c; then
-    echo "build-ovmf.sh: the Secure Boot patch no longer applies" >&2
-    exit 1
-fi
+# UEFI variables: kept by Innkeep's host-side variable service (the guest
+# can't write the store directly, so Secure Boot keys are protected without
+# SMM). The firmware finds the service at a fixed address.
+python3 "$SCRIPT_DIR/patch-cloudhv-vars.py" .
+cp "$SCRIPT_DIR/InnkeepHwInfo.c" OvmfPkg/VirtMmCommunicationDxe/QemuHwInfo.c
 
 add_driver OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
 add_driver OvmfPkg/VirtioInputDxe/VirtioInput.inf

@@ -15,6 +15,7 @@ pub mod input;
 pub mod memory;
 pub mod pci;
 pub mod storage;
+pub mod uefivars;
 pub mod virtio;
 pub mod vmm;
 
