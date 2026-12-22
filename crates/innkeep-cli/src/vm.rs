@@ -42,6 +42,13 @@ pub struct VmConfig {
     /// Sound: `host`, `none`, or `file:PATH`.
     #[serde(default = "default_audio")]
     pub audio: String,
+    /// The guest agent channel (shared clipboard, screen resizing).
+    #[serde(default = "default_true")]
+    pub agent: bool,
+    /// Clipboard sharing with the agent: both, host-to-guest,
+    /// guest-to-host or off.
+    #[serde(default = "default_clipboard")]
+    pub clipboard: String,
     /// Host folders shared with the guest.
     #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<Share>,
@@ -73,6 +80,14 @@ fn default_network() -> String {
 
 fn default_display() -> String {
     "window".into()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_clipboard() -> String {
+    "both".into()
 }
 
 fn default_audio() -> String {
@@ -255,6 +270,13 @@ impl VmConfig {
         if self.tpm {
             a.extend(["--tpm".into(), dir.join("tpm").display().to_string()]);
         }
+        if self.agent {
+            a.extend([
+                "--agent".into(),
+                "--clipboard".into(),
+                self.clipboard.clone(),
+            ]);
+        }
         if self.audio != "none" {
             let audio = match self.audio.strip_prefix("file:") {
                 Some(p) => format!("file:{}", file(p)),
@@ -309,6 +331,8 @@ impl VmConfig {
             display: default_display(),
             shares: Vec::new(),
             audio: default_audio(),
+            agent: true,
+            clipboard: default_clipboard(),
         };
         match os {
             // Windows 11 needs TPM 2.0 and Secure Boot, and its installer

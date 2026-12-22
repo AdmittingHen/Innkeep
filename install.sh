@@ -18,6 +18,8 @@
 # Options and environment:
 #   --yes, -y         answer yes to every question (for scripts and CI)
 #   --uninstall       remove the `innkeep` command
+#   --agent           inside a VM: install only the guest agent (clipboard
+#                     sharing, screen resizing) and start it with each login
 #   INNKEEP_SRC       where to clone the source (default ~/.local/src/Innkeep)
 #   INNKEEP_REF       branch or tag to build (default main)
 
@@ -28,11 +30,13 @@ SRC_DIR="${INNKEEP_SRC:-$HOME/.local/src/Innkeep}"
 REF="${INNKEEP_REF:-main}"
 ASSUME_YES=0
 UNINSTALL=0
+AGENT=0
 
 for arg in "$@"; do
     case "$arg" in
         -y|--yes) ASSUME_YES=1 ;;
         --uninstall) UNINSTALL=1 ;;
+        --agent) AGENT=1 ;;
         -h|--help) sed -n '2,22p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
@@ -159,6 +163,14 @@ else
 fi
 
 # ---- 4. Build and install -----------------------------------------------------
+
+if [ "$AGENT" = 1 ]; then
+    say "Building the Innkeep guest agent"
+    cargo install --locked --path "$SRC/crates/innkeep-agent" --force
+    as_root "$HOME/.cargo/bin/innkeep-agent" install
+    say "Done. Log out and back in (or run innkeep-agent) to share the clipboard with the host."
+    exit 0
+fi
 
 say "Building Innkeep (the first build takes a minute or two)"
 cargo install --locked --path "$SRC/crates/innkeep-cli" --force

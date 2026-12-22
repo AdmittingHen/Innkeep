@@ -13,6 +13,7 @@
 //   - SATA (if /ahci.ko is present): reads /dev/sda sector 0 and the ISO
 //     volume descriptor from the CD drive (/dev/sr0)
 //   - TPM (if /dev/tpm0 exists): version, and TPM2_GetRandom answers
+//   - guest agent (with innkeep_agent_test): runs /innkeep-agent and waits
 //   - sound (if /snd.order is present): plays a tone through HD Audio
 //   - shared folder (if /virtiofs.ko is present): mounts tag hostshare
 //   - user networking (with innkeep_usernet_test): UDP and TCP to the host
@@ -634,6 +635,20 @@ int main(void) {
     char mem[128];
     first_line("/proc/meminfo", mem, sizeof mem);
     say("INNKEEP-TEST: %s\n", mem, 0);
+
+    // Guest agent test (innkeep_agent_test): run /innkeep-agent and wait
+    // for the host to finish and stop the VM.
+    if (cmdline_has("innkeep_agent_test") && access("/innkeep-agent", X_OK) == 0) {
+        pid_t pid = fork();
+        if (pid == 0) {
+            char *argv[] = {"/innkeep-agent", NULL};
+            char *envp[] = {"PATH=/", NULL};
+            execve("/innkeep-agent", argv, envp);
+            _exit(127);
+        }
+        say("INNKEEP-TEST: agent started\n", 0, 0);
+        for (;;) pause();
+    }
 
     test_cpus();
     test_pci();

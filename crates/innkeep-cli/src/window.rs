@@ -231,7 +231,18 @@ struct App {
     last_pos: Option<(u32, u32)>,
     held: HashSet<u16>,
     next_frame: Instant,
+    /// Asks the guest to change its screen size (through the guest agent).
+    on_resize: Option<Box<dyn Fn(u32, u32)>>,
+    /// The size the window last set itself to (to tell its own resizes
+    /// from the user's).
+    own_size: Option<(u32, u32)>,
+    /// A user resize waiting to settle before the guest is asked.
+    pending_resize: Option<((u32, u32), Instant)>,
 }
+
+/// How long the window size must stay put before the guest is asked to
+/// match it (dragging a window edge resizes many times a second).
+const RESIZE_SETTLE: Duration = Duration::from_millis(400);
 
 impl App {
     fn current_frame(&self) -> Frame {
@@ -308,6 +319,15 @@ impl ApplicationHandler for App {
                 event_loop.exit();
             }
             WindowEvent::RedrawRequested => self.redraw(),
+            WindowEvent::Resized(size) => {
+                if let (Some(window), Some(_)) = (&self.window, &self.on_resize) {
+                    let l = size.to_logical::<f64>(window.scale_factor());
+                    let logical = (l.width.round() as u32, l.height.round() as u32);
+                    if Some(logical) != self.own_size && logical != self.frame_size {
+                        self.pending_resize = Some((logical, Instant::now() + RESIZE_SETTLE));
+                    }
+                }
+            }
             WindowEvent::Focused(false) => self.release_all_keys(),
             WindowEvent::KeyboardInput { event, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
@@ -366,11 +386,20 @@ impl ApplicationHandler for App {
                 // Follow the guest's resolution changes.
                 let frame = self.current_frame();
                 if (frame.width, frame.height) != self.frame_size {
+                    self.own_size = Some((frame.width, frame.height));
                     let _ = window.request_inner_size(LogicalSize::new(frame.width, frame.height));
                 }
                 window.request_redraw();
             }
             self.next_frame = now + FRAME_INTERVAL;
+        }
+        if let Some(((w, h), at)) = self.pending_resize {
+            if now >= at {
+                self.pending_resize = None;
+                if let Some(f) = &self.on_resize {
+                    f(w, h);
+                }
+            }
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(self.next_frame));
     }
@@ -378,7 +407,12 @@ impl ApplicationHandler for App {
 
 /// Opens the window and runs it until it is closed (then calls `on_close`).
 /// Must be called on the main thread.
-pub fn run(display: Display, input: Input, on_close: impl FnMut() + 'static) -> Result<(), String> {
+pub fn run(
+    display: Display,
+    input: Input,
+    on_close: impl FnMut() + 'static,
+    on_resize: Option<Box<dyn Fn(u32, u32)>>,
+) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| format!("cannot open a window: {e}"))?;
     let mut app = App {
         display,
@@ -392,6 +426,9 @@ pub fn run(display: Display, input: Input, on_close: impl FnMut() + 'static) -> 
         last_pos: None,
         held: HashSet::new(),
         next_frame: Instant::now(),
+        on_resize,
+        own_size: None,
+        pending_resize: None,
     };
     event_loop
         .run_app(&mut app)

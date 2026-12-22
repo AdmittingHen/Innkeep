@@ -105,7 +105,7 @@ impl<D: VirtioDevice> VirtioMmio<D> {
         f: impl FnOnce(&mut D, &mut [Queue], &GuestMemory) -> bool,
     ) -> bool {
         let used = f(&mut self.device, &mut self.queues, &self.mem);
-        if used {
+        if used || self.device.take_other_used() != 0 {
             self.signal_used();
         }
         used
@@ -204,7 +204,7 @@ impl<D: VirtioDevice> VirtioMmio<D> {
                     let used = self
                         .device
                         .process_queue(index, &mut self.queues, &self.mem);
-                    if used {
+                    if used || self.device.take_other_used() != 0 {
                         self.signal_used();
                     }
                 }

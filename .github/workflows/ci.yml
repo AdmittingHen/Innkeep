@@ -163,6 +163,31 @@ jobs:
           grep -q "INNKEEP-TEST: vnc tablet: x=12812 y=12816 left=1" /tmp/boot2.log
           python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
           python3 tools/ppm2png.py /tmp/direct.ppm /tmp/direct-display.png
+      - name: Guest agent (clipboard both ways) with the real agent in the guest
+        run: |
+          rustup target add x86_64-unknown-linux-musl
+          cargo build --release -p innkeep-agent --target x86_64-unknown-linux-musl
+          a=target/x86_64-unknown-linux-musl/release/innkeep-agent
+          file $a
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/agent.cpio $a
+          k=./target/release/innkeep
+          $k boot --kernel /tmp/vmlinuz --initrd /tmp/agent.cpio --cmdline "console=ttyS0 panic=-1 innkeep_agent_test" \
+            --agent --control /tmp/agent.ctl < /dev/null > /tmp/agent-vm.log 2>&1 &
+          vm=$!
+          for i in $(seq 1 60); do
+            $k agent --control /tmp/agent.ctl status 2>/dev/null | grep -q "^connected" && break
+            sleep 1
+          done
+          $k agent --control /tmp/agent.ctl status
+          $k agent --control /tmp/agent.ctl clipboard-set "hello from the host"
+          sleep 1
+          test "$($k agent --control /tmp/agent.ctl clipboard-get)" = "hello from the host"
+          $k agent --control /tmp/agent.ctl clipboard-set "$(printf 'two\nlines')"
+          test "$($k agent --control /tmp/agent.ctl clipboard-get)" = "$(printf 'two\nlines')"
+          # No X in this guest: resizing is refused, cleanly.
+          ! $k agent --control /tmp/agent.ctl resize 1024 768
+          kill $vm; wait $vm || true
+          grep -a "agent" /tmp/agent-vm.log
       - name: User-mode networking (NAT, DNS, internet, port forward)
         run: |
           python3 tools/usernet-host-test.py /tmp/usernet.log 18080 > /tmp/usernet-host.log 2>&1 &

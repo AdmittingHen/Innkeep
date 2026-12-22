@@ -5,7 +5,10 @@
 //! `TOKEN COMMAND`, and gets one line back: `ok` or `error: ...`.
 //!
 //! Commands: `powerbutton` (press the ACPI power button: the guest shuts
-//! down cleanly), `poweroff` (stop at once), `reset`, `ping`.
+//! down cleanly), `poweroff` (stop at once), `reset`, `ping`, and for the
+//! guest agent: `agent` (its status), `clipboard-get`, `clipboard-set
+//! TEXT`, `resize WIDTH HEIGHT`. Replies are `ok`, `ok RESULT` or
+//! `error: MESSAGE`; clipboard text travels with `\n` and `\\` escaped.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -44,12 +47,39 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
     o.open(path)?.write_all(text.as_bytes())
 }
 
+/// What the control channel can act on.
+pub struct Controls {
+    pub button: Option<PowerButton>,
+    pub done: mpsc::Sender<Result<RunOutcome, String>>,
+    pub agent: Option<crate::agent::Agent>,
+}
+
+pub fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('\n', "\\n")
+        .replace('\r', "\\r")
+}
+
+pub fn unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c == '\\' {
+            match it.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some(o) => out.push(o),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Starts the control listener and writes `path`.
-pub fn start(
-    path: &Path,
-    button: Option<PowerButton>,
-    done: mpsc::Sender<Result<RunOutcome, String>>,
-) -> Result<(), String> {
+pub fn start(path: &Path, controls: Controls) -> Result<(), String> {
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("control channel: {e}"))?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let token = token()?;
@@ -59,46 +89,75 @@ pub fn start(
     std::thread::Builder::new()
         .name("control".into())
         .spawn(move || {
+            let controls = std::sync::Arc::new(controls);
             for conn in listener.incoming().flatten() {
-                let _ = handle(conn, &token, button.as_ref(), &done);
+                // Agent requests can wait for the guest: don't hold up others.
+                let (c, t) = (std::sync::Arc::clone(&controls), token.clone());
+                std::thread::spawn(move || {
+                    let _ = handle(conn, &t, &c);
+                });
             }
         })
         .map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn handle(
-    conn: TcpStream,
-    token: &str,
-    button: Option<&PowerButton>,
-    done: &mpsc::Sender<Result<RunOutcome, String>>,
-) -> std::io::Result<()> {
+fn handle(conn: TcpStream, token: &str, c: &Controls) -> std::io::Result<()> {
     conn.set_read_timeout(Some(Duration::from_secs(5)))?;
     let mut line = String::new();
     BufReader::new(&conn).take_line(&mut line)?;
-    let mut parts = line.split_whitespace();
+    let line = line.trim_end_matches(['\n', '\r']);
+    let mut parts = line.splitn(3, ' ');
     let reply = if parts.next() != Some(token) {
-        "error: bad token".to_string()
+        Err("bad token".to_string())
     } else {
-        match (parts.next(), button) {
-            (Some("ping"), _) => "ok".into(),
-            (Some("powerbutton"), Some(b)) => {
-                b.press();
-                "ok".into()
-            }
-            (Some("powerbutton"), None) => "error: this VM has no ACPI power button".into(),
-            (Some("poweroff"), _) => {
-                let _ = done.send(Ok(RunOutcome::Shutdown("powered off from the host".into())));
-                "ok".into()
-            }
-            (Some("reset"), _) => {
-                let _ = done.send(Ok(RunOutcome::Reset));
-                "ok".into()
-            }
-            (cmd, _) => format!("error: unknown command {}", cmd.unwrap_or("")),
-        }
+        let cmd = parts.next().unwrap_or("");
+        let rest = parts.next().unwrap_or("");
+        run(cmd, rest, c)
+    };
+    let reply = match reply {
+        Ok(r) if r.is_empty() => "ok".to_string(),
+        Ok(r) => format!("ok {r}"),
+        Err(e) => format!("error: {e}"),
     };
     (&conn).write_all(format!("{reply}\n").as_bytes())
+}
+
+fn run(cmd: &str, rest: &str, c: &Controls) -> Result<String, String> {
+    let agent = || c.agent.as_ref().ok_or("this VM has no guest agent channel");
+    match cmd {
+        "ping" => Ok(String::new()),
+        "powerbutton" => {
+            c.button
+                .as_ref()
+                .ok_or("this VM has no ACPI power button")?
+                .press();
+            Ok(String::new())
+        }
+        "poweroff" => {
+            let _ = c
+                .done
+                .send(Ok(RunOutcome::Shutdown("powered off from the host".into())));
+            Ok(String::new())
+        }
+        "reset" => {
+            let _ = c.done.send(Ok(RunOutcome::Reset));
+            Ok(String::new())
+        }
+        "agent" => Ok(agent()?.status()),
+        "clipboard-get" => agent()?.guest_clipboard().map(|t| escape(&t)),
+        "clipboard-set" => agent()?
+            .set_guest_clipboard(&unescape(rest))
+            .map(|_| String::new()),
+        "resize" => {
+            let mut it = rest.split_whitespace().map(str::parse::<u32>);
+            let (Some(Ok(w)), Some(Ok(h))) = (it.next(), it.next()) else {
+                return Err("resize WIDTH HEIGHT".into());
+            };
+            agent()?.resize(w, h, true).map(|_| String::new())
+        }
+        _ => Err(format!("unknown command {cmd}")),
+    }
 }
 
 trait TakeLine {
@@ -112,8 +171,9 @@ impl<R: BufRead> TakeLine for R {
     }
 }
 
-/// Sends `command` to the VM whose control file is `path`.
-pub fn send(path: &Path, command: &str) -> Result<(), String> {
+/// Sends `command` to the VM whose control file is `path`; returns the
+/// reply's result.
+pub fn send(path: &Path, command: &str) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut it = text.split_whitespace();
     let (Some(port), Some(token)) = (it.next(), it.next()) else {
@@ -127,7 +187,7 @@ pub fn send(path: &Path, command: &str) -> Result<(), String> {
         Duration::from_secs(3),
     )
     .map_err(|e| format!("cannot reach the VM: {e}"))?;
-    conn.set_read_timeout(Some(Duration::from_secs(5)))
+    conn.set_read_timeout(Some(Duration::from_secs(15)))
         .map_err(|e| e.to_string())?;
     conn.write_all(format!("{token} {command}\n").as_bytes())
         .map_err(|e| format!("cannot reach the VM: {e}"))?;
@@ -135,9 +195,13 @@ pub fn send(path: &Path, command: &str) -> Result<(), String> {
     BufReader::new(conn)
         .take_line(&mut reply)
         .map_err(|e| format!("no reply from the VM: {e}"))?;
-    match reply.trim() {
-        "ok" => Ok(()),
-        r => Err(r.strip_prefix("error: ").unwrap_or(r).to_string()),
+    let reply = reply.trim_end_matches(['\n', '\r']);
+    if reply == "ok" {
+        Ok(String::new())
+    } else if let Some(r) = reply.strip_prefix("ok ") {
+        Ok(r.to_string())
+    } else {
+        Err(reply.strip_prefix("error: ").unwrap_or(reply).to_string())
     }
 }
 
@@ -149,7 +213,17 @@ mod tests {
     fn commands_need_the_token() {
         let path = std::env::temp_dir().join(format!("innkeep-ctl-{}", std::process::id()));
         let (tx, rx) = mpsc::channel();
-        start(&path, None, tx).unwrap();
+        start(
+            &path,
+            Controls {
+                button: None,
+                done: tx,
+                agent: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(unescape(&escape("a\\b\nc")), "a\\b\nc");
+        assert!(send(&path, "agent").unwrap_err().contains("no guest agent"));
         send(&path, "ping").unwrap();
         assert!(send(&path, "powerbutton")
             .unwrap_err()

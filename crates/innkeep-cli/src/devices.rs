@@ -94,6 +94,9 @@ impl InputSink for KeyboardRouter {
     }
 }
 
+/// Sends bytes to a guest's console port.
+pub type PortSender = Arc<dyn Fn(&[u8]) -> bool + Send + Sync>;
+
 pub struct DeviceSetup {
     transport: Transport,
     pub memory: Arc<GuestMemory>,
@@ -245,6 +248,69 @@ impl DeviceSetup {
     }
 
     /// Adds a SATA (AHCI) controller holding `drives`.
+    /// Adds a virtio-console port called `name`. Returns a function that
+    /// sends bytes to the guest (false while the driver isn't ready) and
+    /// the receiver of what the guest does with the port.
+    pub fn add_console_port(
+        &mut self,
+        name: &str,
+    ) -> Result<(PortSender, std::sync::mpsc::Receiver<virtio::PortEvent>), String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let dev = virtio::VirtioConsole::new(name, tx);
+        let send: PortSender = match self.transport {
+            Transport::Mmio => {
+                let (base, irq) = self.next_mmio_slot()?;
+                let (dev, shared) = Shared::new(
+                    VirtioMmio::new(dev, Arc::clone(&self.memory))
+                        .with_irq(Arc::clone(&self.irq), irq),
+                );
+                self.mmio
+                    .insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
+                Arc::new(move |data: &[u8]| {
+                    let mut d = shared.lock().expect("console lock poisoned");
+                    if !d.driver_ready() {
+                        return false;
+                    }
+                    d.with_queues(|c, q, m| {
+                        c.push(data);
+                        c.flush(q, m)
+                    });
+                    true
+                })
+            }
+            Transport::Pci => {
+                let slot = self.next_pci_slot()?;
+                let dev = VirtioPci::new(
+                    dev,
+                    Arc::clone(&self.memory),
+                    Arc::clone(&self.irq),
+                    PciBus::slot_window(slot),
+                    PciBus::intx_irq(slot),
+                );
+                self.pci
+                    .lock()
+                    .expect("pci lock")
+                    .insert(slot, Box::new(dev));
+                let bus = Arc::clone(&self.pci);
+                Arc::new(move |data: &[u8]| {
+                    let mut bus = bus.lock().expect("pci lock poisoned");
+                    let Some(d) = bus.device_mut::<VirtioPci<virtio::VirtioConsole>>(slot) else {
+                        return false;
+                    };
+                    if !d.driver_ready() {
+                        return false;
+                    }
+                    d.with_queues(0, |c, q, m| {
+                        c.push(data);
+                        c.flush(q, m)
+                    });
+                    true
+                })
+            }
+        };
+        Ok((send, rx))
+    }
+
     /// Adds an HD Audio controller playing into `sink`.
     pub fn add_sound(
         &mut self,

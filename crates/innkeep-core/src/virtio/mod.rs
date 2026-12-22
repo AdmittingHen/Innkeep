@@ -7,6 +7,7 @@
 //! arrives with the PCI bus.
 
 pub mod block;
+pub mod console;
 pub mod fs;
 pub mod input;
 pub mod mmio;
@@ -16,6 +17,7 @@ pub mod queue;
 pub mod tap;
 
 pub use block::VirtioBlock;
+pub use console::{PortEvent, VirtioConsole};
 pub use fs::VirtioFs;
 pub use input::{VirtioInput, VirtioTablet};
 pub use mmio::{cmdline_entry, VirtioMmio, MMIO_REGION_SIZE};
@@ -46,6 +48,12 @@ pub trait VirtioDevice: Send {
     fn process_queue(&mut self, index: usize, queues: &mut [Queue], mem: &GuestMemory) -> bool;
     /// The driver reset the device.
     fn reset(&mut self) {}
+    /// Queues (a bit mask) that got used buffers since the last call other
+    /// than the one being processed (e.g. a reply on another queue), so the
+    /// transport interrupts them too.
+    fn take_other_used(&mut self) -> u64 {
+        0
+    }
 }
 
 /// Copies `src` (a config structure) into `data` from `offset`, padding

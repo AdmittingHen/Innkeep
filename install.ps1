@@ -16,13 +16,16 @@
 # Options and environment:
 #   -Yes              answer yes to every question   (or $env:INNKEEP_YES = 1)
 #   -Uninstall        remove the `innkeep` command   (or $env:INNKEEP_UNINSTALL = 1)
+#   -Agent            inside a VM: install only the guest agent and start it
+#                     at login (needs the virtio-win vioserial driver)
 #   $env:INNKEEP_SRC  where to clone the source
 #   $env:INNKEEP_REF  branch or tag to build (default main)
 
 [CmdletBinding()]
 param(
     [switch]$Yes,
-    [switch]$Uninstall
+    [switch]$Uninstall,
+    [switch]$Agent
 )
 
 $ErrorActionPreference = 'Stop'
@@ -134,6 +137,21 @@ if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'crates\innkeep-cli\Cargo.t
 }
 
 # ---- 3. Build and install ---------------------------------------------------------
+
+if ($Agent) {
+    Say 'Building the Innkeep guest agent'
+    cargo install --locked --path (Join-Path $Src 'crates\innkeep-agent') --force
+    if ($LASTEXITCODE -ne 0) { Die 'the agent failed to build' }
+    $agentExe = Join-Path $env:USERPROFILE '.cargo\bin\innkeep-agent.exe'
+    $startup = [Environment]::GetFolderPath('Startup')
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $startup 'Innkeep agent.lnk'))
+    $lnk.TargetPath = $agentExe
+    $lnk.WindowStyle = 7
+    $lnk.Save()
+    Start-Process $agentExe -WindowStyle Hidden
+    Say 'Done: the agent runs now and at every login. It needs the vioserial driver from virtio-win.'
+    exit 0
+}
 
 Say 'Building Innkeep (the first build takes a few minutes)'
 cargo install --locked --path (Join-Path $Src 'crates\innkeep-cli') --force

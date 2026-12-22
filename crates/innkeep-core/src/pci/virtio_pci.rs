@@ -185,7 +185,19 @@ impl<D: VirtioDevice> VirtioPci<D> {
         if used {
             self.interrupt_queue(queue);
         }
+        self.interrupt_others();
         used
+    }
+
+    fn interrupt_others(&mut self) {
+        let mut mask = self.device.take_other_used();
+        while mask != 0 {
+            let q = mask.trailing_zeros() as usize;
+            mask &= mask - 1;
+            if q < self.queues.len() {
+                self.interrupt_queue(q);
+            }
+        }
     }
 
     pub fn driver_ready(&self) -> bool {
@@ -487,6 +499,7 @@ impl<D: VirtioDevice + 'static> PciDevice for VirtioPci<D> {
                     if used {
                         self.interrupt_queue(queue);
                     }
+                    self.interrupt_others();
                 }
             }
             o if (MSIX_TABLE..MSIX_PBA).contains(&o) => self.msix_write(o - MSIX_TABLE, data),

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! `innkeep`: run and inspect virtual machines from the command line.
 
+mod agent;
 mod audio;
 mod console;
 mod control;
@@ -67,6 +68,9 @@ enum Command {
     /// Shut a running VM down by pressing its power button (the guest
     /// shuts down cleanly), or power it off at once with --force.
     Stop(StopArgs),
+    /// Talk to a running VM's guest agent: `status`, `clipboard-get`,
+    /// `clipboard-set TEXT` or `resize WIDTH HEIGHT`.
+    Agent(AgentArgs),
     /// List VMs.
     List {
         /// Print JSON (for scripts and the manager app).
@@ -87,6 +91,19 @@ enum Command {
         #[command(subcommand)]
         command: snapshot::SnapshotCommand,
     },
+}
+
+#[derive(Args)]
+struct AgentArgs {
+    /// The VM (or use --control for a VM started with `innkeep boot`).
+    #[arg(required_unless_present = "control")]
+    name: Option<String>,
+    /// The control file of a VM started with `innkeep boot --control FILE`.
+    #[arg(long, value_name = "FILE")]
+    control: Option<PathBuf>,
+    /// status, clipboard-get, clipboard-set TEXT, or resize WIDTH HEIGHT.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    action: Vec<String>,
 }
 
 #[derive(Args)]
@@ -121,6 +138,12 @@ struct ModifyArgs {
     /// Sound: `host`, `none`, or `file:PATH` (a WAV file).
     #[arg(long, value_name = "host|none|file:PATH")]
     audio: Option<String>,
+    /// The guest agent channel: `on` or `off`.
+    #[arg(long, value_name = "on|off")]
+    agent: Option<String>,
+    /// Clipboard sharing: both, host-to-guest, guest-to-host or off.
+    #[arg(long, value_name = "MODE")]
+    clipboard: Option<String>,
 }
 
 #[derive(Args)]
@@ -305,6 +328,58 @@ fn cmd_start(a: StartArgs) -> Result<ExitCode, String> {
     cmd_boot(boot.args)
 }
 
+fn cmd_agent(mut a: AgentArgs) -> Result<ExitCode, String> {
+    // With --control there's no VM name: the first word is the action.
+    if a.control.is_some() {
+        if let Some(n) = a.name.take() {
+            a.action.insert(0, n);
+        }
+    }
+    if a.action.is_empty() {
+        return Err(
+            "actions: status, clipboard-get, clipboard-set TEXT, resize WIDTH HEIGHT".into(),
+        );
+    }
+    let control = match (&a.control, &a.name) {
+        (Some(c), _) => c.clone(),
+        (None, Some(name)) => {
+            vm::check_name(name)?;
+            let dir = vm::vm_dir(name);
+            if vm::running_pid(&dir).is_none() {
+                return Err(format!("VM `{name}` isn't running"));
+            }
+            dir.join(vm::CONTROL_FILE)
+        }
+        (None, None) => unreachable!("clap requires one"),
+    };
+    let cmd = match a
+        .action
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        ["status"] => "agent".to_string(),
+        ["clipboard-get"] => "clipboard-get".into(),
+        ["clipboard-set", text @ ..] => {
+            format!("clipboard-set {}", control::escape(&text.join(" ")))
+        }
+        ["resize", w, h] => format!("resize {w} {h}"),
+        _ => {
+            return Err(
+                "actions: status, clipboard-get, clipboard-set TEXT, resize WIDTH HEIGHT".into(),
+            )
+        }
+    };
+    let reply = control::send(&control, &cmd)?;
+    if a.action[0] == "clipboard-get" {
+        println!("{}", control::unescape(&reply));
+    } else if !reply.is_empty() {
+        println!("{reply}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_stop(a: StopArgs) -> Result<ExitCode, String> {
     vm::check_name(&a.name)?;
     let dir = vm::vm_dir(&a.name);
@@ -396,6 +471,13 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
     }
     if let Some(t) = &a.tpm {
         cfg.tpm = on_off(t)?;
+    }
+    if let Some(v) = &a.agent {
+        cfg.agent = on_off(v)?;
+    }
+    if let Some(c) = a.clipboard {
+        agent::ClipboardMode::parse(&c)?;
+        cfg.clipboard = c;
     }
     if let Some(au) = a.audio {
         if !(au == "host" || au == "none" || au.starts_with("file:")) {
@@ -640,6 +722,17 @@ struct BootArgs {
     #[arg(long, value_name = "host|none|file:PATH")]
     audio: Option<String>,
 
+    /// Add the guest agent channel (a virtio-console port named
+    /// org.innkeep.agent) for innkeep-agent in the guest: shared clipboard
+    /// and screen resizing.
+    #[arg(long)]
+    agent: bool,
+
+    /// Which way the clipboard may flow with the guest agent: both,
+    /// host-to-guest, guest-to-host or off.
+    #[arg(long, default_value = "both", value_name = "MODE")]
+    clipboard: String,
+
     /// Attach the disks read-only.
     #[arg(long)]
     read_only: bool,
@@ -877,6 +970,18 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         );
         devices.add_disk(disk)?;
     }
+    let clipboard_mode = agent::ClipboardMode::parse(&args.clipboard)?;
+    let guest_agent = if args.agent {
+        let (send, events) = devices.add_console_port(innkeep_agent::PORT_NAME)?;
+        eprintln!(
+            "[innkeep] guest agent channel: {} (clipboard: {})",
+            innkeep_agent::PORT_NAME,
+            args.clipboard
+        );
+        Some(agent::Agent::start(send, events, clipboard_mode))
+    } else {
+        None
+    };
     if let Some(spec) = &args.audio {
         let (sink, description) = audio::open(spec)?;
         devices.add_sound(sink)?;
@@ -1124,7 +1229,14 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         start();
     }
     if let Some(path) = &args.control {
-        control::start(path, power_button, done_tx.clone())?;
+        control::start(
+            path,
+            control::Controls {
+                button: power_button,
+                done: done_tx.clone(),
+                agent: guest_agent.clone(),
+            },
+        )?;
     }
     let quit_tx = done_tx.clone();
     console::start(serial, move |event| match event {
@@ -1187,9 +1299,22 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             .map_err(|e| e.to_string())?;
         let display = display.expect("--window turns the display on");
         let on_fail = window_quit.clone();
-        if let Err(e) = run_window(display, input, move || {
-            let _ = window_quit.send(Ok(RunOutcome::Shutdown("window closed".into())));
-        }) {
+        let on_resize = guest_agent.clone().map(|a| {
+            Box::new(move |w: u32, h: u32| {
+                // Only once the agent is there (and the guest can resize).
+                if a.connected() {
+                    let _ = a.resize(w, h, false);
+                }
+            }) as Box<dyn Fn(u32, u32)>
+        });
+        if let Err(e) = run_window(
+            display,
+            input,
+            move || {
+                let _ = window_quit.send(Ok(RunOutcome::Shutdown("window closed".into())));
+            },
+            on_resize,
+        ) {
             let _ = on_fail.send(Err(e));
         }
         // The window failed to open or was closed: wait for the VM thread to
@@ -1207,12 +1332,13 @@ fn run_window(
     display: innkeep_core::display::Display,
     input: Input,
     on_close: impl FnMut() + 'static,
+    on_resize: Option<Box<dyn Fn(u32, u32)>>,
 ) -> Result<(), String> {
     // Window libraries panic when a system library is missing (e.g.
     // libxkbcommon-x11 on Linux); report that instead of aborting the VM
     // thread-by-thread.
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        window::run(display, input, on_close)
+        window::run(display, input, on_close, on_resize)
     }))
     .unwrap_or_else(|panic| {
         let msg = panic
@@ -1229,6 +1355,7 @@ fn run_window(
     _display: innkeep_core::display::Display,
     _input: Input,
     _on_close: impl FnMut() + 'static,
+    _on_resize: Option<Box<dyn Fn(u32, u32)>>,
 ) -> Result<(), String> {
     Err("this innkeep was built without window support (use --vnc)".into())
 }
@@ -1459,6 +1586,7 @@ fn main() -> ExitCode {
         Command::Create(args) => cmd_create(args),
         Command::Start(args) => cmd_start(args),
         Command::Stop(args) => cmd_stop(args),
+        Command::Agent(args) => cmd_agent(args),
         Command::List { json } => cmd_list(json),
         Command::Modify(args) => cmd_modify(args),
         Command::Delete(args) => cmd_delete(args),

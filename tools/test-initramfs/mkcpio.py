@@ -36,7 +36,8 @@ def main():
     ]
     for path in extras:
         with open(path, "rb") as f:
-            parts.append(entry(os.path.basename(path), 0o100644, f.read()))
+            mode = 0o100755 if os.access(path, os.X_OK) else 0o100644
+            parts.append(entry(os.path.basename(path), mode, f.read()))
     parts.append(entry("TRAILER!!!", 0))
     archive = b"".join(parts)
     archive += b"\0" * (-len(archive) % 512)

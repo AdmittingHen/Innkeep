@@ -57,6 +57,10 @@ struct Vm {
     shares: Vec<Share>,
     #[serde(default)]
     audio: String,
+    #[serde(default = "yes")]
+    agent: bool,
+    #[serde(default)]
+    clipboard: String,
     #[serde(default)]
     error: Option<String>,
 }
@@ -67,6 +71,10 @@ struct Share {
     path: String,
     #[serde(default)]
     read_only: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// The "add a shared folder" fields.
@@ -109,6 +117,8 @@ struct Edit {
     vnc: String,
     tpm: bool,
     audio: String,
+    agent: bool,
+    clipboard: String,
 }
 
 impl Edit {
@@ -129,6 +139,12 @@ impl Edit {
                 "host".into()
             } else {
                 vm.audio.clone()
+            },
+            agent: vm.agent,
+            clipboard: if vm.clipboard.is_empty() {
+                "both".into()
+            } else {
+                vm.clipboard.clone()
             },
         }
     }
@@ -799,6 +815,41 @@ impl App {
                             ui.selectable_value(&mut edit.audio, "none".into(), "Off");
                         });
                     ui.end_row();
+                    ui.label("Guest agent");
+                    ui.checkbox(
+                        &mut edit.agent,
+                        "Shared clipboard and screen resizing (run innkeep-agent in the guest)",
+                    );
+                    ui.end_row();
+                    ui.label("Clipboard");
+                    ui.add_enabled_ui(edit.agent, |ui| {
+                        egui::ComboBox::from_id_salt("clipboard")
+                            .selected_text(match edit.clipboard.as_str() {
+                                "both" => "Both ways",
+                                "host-to-guest" => "Host to guest",
+                                "guest-to-host" => "Guest to host",
+                                _ => "Off",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut edit.clipboard,
+                                    "both".into(),
+                                    "Both ways",
+                                );
+                                ui.selectable_value(
+                                    &mut edit.clipboard,
+                                    "host-to-guest".into(),
+                                    "Host to guest",
+                                );
+                                ui.selectable_value(
+                                    &mut edit.clipboard,
+                                    "guest-to-host".into(),
+                                    "Guest to host",
+                                );
+                                ui.selectable_value(&mut edit.clipboard, "off".into(), "Off");
+                            });
+                    });
+                    ui.end_row();
                     ui.label("TPM 2.0");
                     ui.checkbox(&mut edit.tpm, "Enabled (needs swtpm)");
                     ui.end_row();
@@ -848,6 +899,15 @@ impl App {
                 }
                 if edit.display_setting() != original.display_setting() {
                     args.extend(["--display".into(), edit.display_setting()]);
+                }
+                if edit.agent != original.agent {
+                    args.extend([
+                        "--agent".into(),
+                        if edit.agent { "on" } else { "off" }.into(),
+                    ]);
+                }
+                if edit.clipboard != original.clipboard {
+                    args.extend(["--clipboard".into(), edit.clipboard.clone()]);
                 }
                 if edit.audio != original.audio {
                     args.extend(["--audio".into(), edit.audio.clone()]);
