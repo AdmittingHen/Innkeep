@@ -143,7 +143,7 @@ innkeep boot ... --share docs=$HOME/Documents                # the same for one 
 
 Inside a Linux guest (kernel 5.4 or newer): `sudo mount -t virtiofs docs /mnt`, or add `docs /mnt/docs virtiofs defaults 0 0` to `/etc/fstab`. Windows guests need the virtio-win virtiofs driver and WinFsp (not tested yet).
 
-The share is virtio-fs: Innkeep answers the guest's file requests from the folder itself, so nothing else needs installing on the host. The guest can't reach outside the folder: it can make symlinks, but they're resolved inside the guest, and Innkeep never follows one on the host. Files the guest creates belong to the user running Innkeep. On Windows and macOS hosts, symlinks, owners and Unix permissions are limited to what the host file system offers.
+The share is virtio-fs: Innkeep answers the guest's file requests from the folder itself, so nothing else needs installing on the host. The guest can't reach outside the folder: it can make symlinks, but they're resolved inside the guest, and Innkeep never follows one on the host. Files the guest creates belong to the user running Innkeep. On Windows and macOS hosts, symlinks, owners and Unix permissions are limited to what the host file system offers, and on Windows a folder can't be renamed while the guest has a file in it open.
 
 ### Snapshots
 
