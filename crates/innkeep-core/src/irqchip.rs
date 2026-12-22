@@ -234,11 +234,10 @@ impl crate::bus::PioDevice for NoPic {
 mod tests {
     use super::*;
 
+    type Routes = Mutex<Vec<(usize, Option<(u64, u32)>)>>;
+
     #[derive(Default)]
-    struct Out(
-        Mutex<Vec<(u64, u32)>>,
-        Mutex<Vec<(usize, Option<(u64, u32)>)>>,
-    );
+    struct Out(Mutex<Vec<(u64, u32)>>, Routes);
 
     impl IoapicOutput for Out {
         fn deliver(&self, a: u64, d: u32) {
