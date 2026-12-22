@@ -323,6 +323,63 @@ impl Qcow2 {
         Ok(self.inner.lock().expect("qcow2 lock").l2_entry(off)? & !COPIED != 0)
     }
 
+    /// Grows the disk to `new_size` bytes (the new space reads as zeros, or
+    /// as the backing file where it's larger). Shrinking isn't supported.
+    pub fn grow(&mut self, new_size: u64) -> io::Result<()> {
+        if self.read_only {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        if new_size < self.size {
+            return Err(invalid("qcow2 images can only grow".into()));
+        }
+        let mut inner = self.inner.lock().expect("qcow2 lock");
+        let cs = inner.cluster_size();
+        let needed = new_size.div_ceil(cs * inner.l2_entries()) as usize;
+        if needed > inner.l1.len() {
+            // Move the L1 table to new, contiguous clusters at the end.
+            let clusters = (needed as u64 * 8).div_ceil(cs);
+            let start = loop {
+                let first = inner.alloc_cluster()?;
+                let mut ok = true;
+                for i in 1..clusters {
+                    if inner.alloc_cluster()? != first + i * cs {
+                        ok = false; // a refcount block landed in between
+                        break;
+                    }
+                }
+                if ok {
+                    break first;
+                }
+            };
+            let mut l1 = inner.l1.clone();
+            l1.resize(needed, 0);
+            let mut bytes = vec![0u8; (clusters * cs) as usize];
+            for (i, e) in l1.iter().enumerate() {
+                bytes[i * 8..i * 8 + 8].copy_from_slice(&e.to_be_bytes());
+            }
+            write_at(&inner.file, &bytes, start)?;
+            inner.file.sync_data()?;
+            let mut h = [0u8; 12];
+            h[..4].copy_from_slice(&(needed as u32).to_be_bytes());
+            h[4..].copy_from_slice(&start.to_be_bytes());
+            write_at(&inner.file, &h, 36)?;
+            inner.file.sync_data()?;
+            let old = inner.l1_offset;
+            let old_clusters = (inner.l1.len() as u64 * 8).div_ceil(cs);
+            for i in 0..old_clusters {
+                inner.set_refcount(old + i * cs, 0)?;
+            }
+            inner.l1 = l1;
+            inner.l1_offset = start;
+        }
+        write_at(&inner.file, &new_size.to_be_bytes(), 24)?;
+        inner.file.sync_data()?;
+        drop(inner);
+        self.size = new_size;
+        self.info.size = new_size;
+        Ok(())
+    }
+
     /// Bytes of guest data stored in this file (not counting backing files).
     pub fn allocated_bytes(&self) -> io::Result<u64> {
         let mut inner = self.inner.lock().expect("qcow2 lock");
@@ -774,6 +831,29 @@ mod tests {
         assert!(b.iter().all(|&x| x == 0x11));
         std::fs::remove_file(top).unwrap();
         std::fs::remove_file(base).unwrap();
+    }
+
+    #[test]
+    fn grow_moves_the_l1_table_when_needed() {
+        let p = tmp("grow.qcow2");
+        create(&p, 1 << 30, None).unwrap();
+        {
+            let d = open(&p, false).unwrap();
+            d.write_at(&[7; 10], 5).unwrap();
+        }
+        let mut q = Qcow2::open(&p, false, 0).unwrap();
+        q.grow(2 << 30).unwrap(); // fits the existing L1 cluster
+        q.grow(8 << 40).unwrap(); // 8 TiB: 16384 L1 entries, 2 clusters
+        drop(q);
+        let d = open(&p, false).unwrap();
+        assert_eq!(d.size(), 8 << 40);
+        let mut b = [0u8; 10];
+        d.read_at(&mut b, 5).unwrap();
+        assert_eq!(b, [7; 10]);
+        d.write_at(&[9; 4], (8 << 40) - 4).unwrap();
+        d.read_at(&mut b[..4], (8 << 40) - 4).unwrap();
+        assert_eq!(&b[..4], &[9; 4]);
+        std::fs::remove_file(p).unwrap();
     }
 
     #[test]

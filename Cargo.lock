@@ -764,6 +764,7 @@ name = "innkeep-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "getrandom 0.2.17",
  "innkeep-boot",
  "innkeep-core",
  "innkeep-emu",

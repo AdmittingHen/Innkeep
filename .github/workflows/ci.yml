@@ -363,6 +363,25 @@ jobs:
           done
           timeout 180 $k start alpine --headless -- --no-reboot < /dev/null > /tmp/snap-vm2.log 2>&1 || true
           grep -aq "login:" /tmp/snap-vm2.log
+      - name: A saved Ubuntu VM imported from the cloud image shuts down from its power button
+        run: |
+          export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw
+          k=./target/release/innkeep
+          $k create noble --os linux --import /tmp/noble.img --disk-size 8G
+          $k disk info /tmp/ikhome/vms/noble/disk.qcow2
+          $k start noble --headless -- --no-reboot < /dev/null > /tmp/noble-vm.log 2>&1 &
+          for i in $(seq 1 120); do grep -aq "login:" /tmp/noble-vm.log && break; sleep 2; done
+          grep -aq "login:" /tmp/noble-vm.log
+          $k list | tee /tmp/list.txt
+          grep -q "noble .*running" /tmp/list.txt
+          sleep 10
+          $k stop noble --wait 120
+          sleep 1
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/noble-vm.log | tr -d '\000' | grep -av "^\s*$" | tail -12
+          grep -aE "Power-Off|power down|reboot: Power down" /tmp/noble-vm.log
+          ! test -e /tmp/ikhome/vms/noble/control
+          ! test -e /tmp/ikhome/vms/noble/innkeep.pid
+          qemu-img check /tmp/ikhome/vms/noble/disk.qcow2
       - uses: actions/upload-artifact@v4
         if: always()
         with:

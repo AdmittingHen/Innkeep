@@ -27,6 +27,12 @@ pub enum DiskCommand {
     },
     /// Show an image's format, size, space used and backing files.
     Info { file: PathBuf },
+    /// Make a disk bigger (the guest then needs to grow its partition).
+    Resize {
+        file: PathBuf,
+        /// New size, e.g. 100G. Disks can only grow.
+        size: String,
+    },
     /// Copy an image into a new file, e.g. qcow2 to raw or the reverse.
     /// Reads any format Innkeep opens (with its backing files); unused
     /// areas stay unallocated.
@@ -164,6 +170,12 @@ pub fn run(cmd: DiskCommand) -> Result<ExitCode, String> {
                 path = qcow2::backing_path(&path, &name);
                 first = false;
             }
+            Ok(ExitCode::SUCCESS)
+        }
+        DiskCommand::Resize { file, size } => {
+            let size = crate::vm::parse_size(&size)?;
+            disk::grow(&file, size).map_err(|e| format!("{}: {e}", file.display()))?;
+            println!("{} is now {}", file.display(), human(size));
             Ok(ExitCode::SUCCESS)
         }
         DiskCommand::Convert {

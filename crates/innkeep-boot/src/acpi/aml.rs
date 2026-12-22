@@ -163,6 +163,80 @@ pub fn buffer(bytes: &[u8]) -> Vec<u8> {
     with_pkg(&[BUFFER_OP], &b)
 }
 
+const METHOD_OP: u8 = 0x14;
+const STORE_OP: u8 = 0x70;
+const AND_OP: u8 = 0x7B;
+const NOTIFY_OP: u8 = 0x86;
+const IF_OP: u8 = 0xA0;
+const OP_REGION_OP: u8 = 0x80;
+const FIELD_OP: u8 = 0x81;
+/// `Local0`.
+pub const LOCAL0: u8 = 0x60;
+
+/// `OperationRegion(name, SystemIO, port, len)`.
+pub fn op_region_io(region: &str, port: u16, len: u8) -> Vec<u8> {
+    let mut b = vec![EXT_OP, OP_REGION_OP];
+    b.extend(name(region));
+    b.push(0x01); // SystemIO
+    b.extend(integer(u64::from(port)));
+    b.extend(integer(u64::from(len)));
+    b
+}
+
+/// `Field(region, ByteAcc, NoLock, Preserve) { name, bits, ... }`.
+pub fn field_byte_acc(region: &str, fields: &[(&str, u8)]) -> Vec<u8> {
+    let mut b = name(region);
+    b.push(0x01); // ByteAcc, NoLock, Preserve
+    for (n, bits) in fields {
+        let seg = name(n);
+        assert_eq!(seg.len(), 4, "field names are single segments");
+        b.extend(seg);
+        assert!(*bits < 0x40);
+        b.push(*bits);
+    }
+    with_pkg(&[EXT_OP, FIELD_OP], &b)
+}
+
+/// `Method(name, args, NotSerialized) { body }`.
+pub fn method(method_name: &str, args: u8, body: &[u8]) -> Vec<u8> {
+    let mut b = name(method_name);
+    b.push(args & 7);
+    b.extend_from_slice(body);
+    with_pkg(&[METHOD_OP], &b)
+}
+
+/// `Store(source, target)`; `target` is a name or a local (as bytes).
+pub fn store(source: &[u8], target: &[u8]) -> Vec<u8> {
+    let mut b = vec![STORE_OP];
+    b.extend_from_slice(source);
+    b.extend_from_slice(target);
+    b
+}
+
+/// `And(a, b)` with no target (an expression).
+pub fn and(a: &[u8], b2: &[u8]) -> Vec<u8> {
+    let mut b = vec![AND_OP];
+    b.extend_from_slice(a);
+    b.extend_from_slice(b2);
+    b.push(ZERO_OP); // NullName: no target
+    b
+}
+
+/// `If (predicate) { body }`.
+pub fn if_(predicate: &[u8], body: &[u8]) -> Vec<u8> {
+    let mut b = predicate.to_vec();
+    b.extend_from_slice(body);
+    with_pkg(&[IF_OP], &b)
+}
+
+/// `Notify(object, value)`.
+pub fn notify(object: &str, value: u64) -> Vec<u8> {
+    let mut b = vec![NOTIFY_OP];
+    b.extend(name(object));
+    b.extend(integer(value));
+    b
+}
+
 /// Resource descriptors for `ResourceTemplate()`; finish with [`end_tag`].
 pub mod resource {
     /// WordBusNumber: buses `min..=max`.
@@ -214,6 +288,13 @@ pub mod resource {
         let mut o = vec![0x86, 9, 0, 1];
         o.extend_from_slice(&base.to_le_bytes());
         o.extend_from_slice(&len.to_le_bytes());
+        o
+    }
+
+    /// Extended Interrupt: one edge-triggered, active-high, exclusive GSI.
+    pub fn interrupt_edge(gsi: u32) -> Vec<u8> {
+        let mut o = vec![0x89, 6, 0, 0x03, 1];
+        o.extend_from_slice(&gsi.to_le_bytes());
         o
     }
 

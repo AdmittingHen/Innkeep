@@ -199,6 +199,20 @@ fn pwrite(f: &File, buf: &[u8], off: u64) -> io::Result<usize> {
     std::os::windows::fs::FileExt::seek_write(f, buf, off)
 }
 
+/// Grows an image (raw or qcow2) to `new_size` bytes.
+pub fn grow(path: &Path, new_size: u64) -> io::Result<()> {
+    match detect(path)? {
+        Format::Raw => {
+            let f = OpenOptions::new().write(true).open(path)?;
+            if new_size < f.metadata()?.len() {
+                return Err(invalid("disks can only grow".into()));
+            }
+            f.set_len(new_size)
+        }
+        Format::Qcow2 => qcow2::Qcow2::open(path, false, 0)?.grow(new_size),
+    }
+}
+
 /// Copies `src` into a new image at `dst`, skipping all-zero stretches so
 /// the result stays sparse. Calls `progress(done, total)` as it goes.
 pub fn convert(

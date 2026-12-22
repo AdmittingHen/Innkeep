@@ -202,6 +202,8 @@ impl VmConfig {
             self.cpus.to_string(),
             "--efi-vars".into(),
             dir.join("efi-vars.json").display().to_string(),
+            "--control".into(),
+            dir.join(CONTROL_FILE).display().to_string(),
         ];
         if self.secure_boot {
             let template = firmware.with_file_name("VARS-secureboot.json");
@@ -311,6 +313,8 @@ pub fn create_disk(path: &Path, size: u64) -> Result<(), String> {
 }
 
 const PID_FILE: &str = "innkeep.pid";
+/// A running VM's control channel (see `control.rs`).
+pub const CONTROL_FILE: &str = "control";
 
 /// Marks a VM as running until dropped.
 pub struct RunMark(PathBuf);
@@ -328,6 +332,8 @@ impl RunMark {
         let p = dir.join(PID_FILE);
         std::fs::write(&p, std::process::id().to_string())
             .map_err(|e| format!("{}: {e}", p.display()))?;
+        // The VM process ends with process::exit, so Drop may not run.
+        crate::control::remove_at_exit(p.clone());
         Ok(Self(p))
     }
 }

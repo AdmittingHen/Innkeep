@@ -10,7 +10,7 @@ pub mod i8042;
 pub mod serial;
 pub mod tpm_crb;
 
-pub use acpi_pm::AcpiPm;
+pub use acpi_pm::{AcpiPm, PowerButton};
 pub use acpi_timer::{AcpiTimer, ACPI_TIMER_PORT, ACPI_TIMER_PORT_LEN};
 pub use cmos::{Cmos, CMOS_PORT, CMOS_PORT_LEN};
 pub use debugcon::{DebugCon, DEBUGCON_PORT};

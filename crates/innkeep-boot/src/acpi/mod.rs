@@ -48,7 +48,13 @@ pub struct AcpiConfig {
     /// A TPM 2.0 with the CRB interface: (register base, size, control
     /// area address).
     pub tpm_crb: Option<(u64, u64, u64)>,
+    /// A power button the host can press: a Generic Event Device raising
+    /// this GSI, with its event register at `ACPI_PM_PORT + 4`.
+    pub power_button_gsi: Option<u32>,
 }
+
+/// Offset of the Generic Event Device's event register in the PM ports.
+pub const GED_EVENT_OFFSET: u16 = 4;
 
 /// The TPM2 table: a PC client TPM using the CRB start method.
 fn tpm2(control_area: u64) -> Vec<u8> {
@@ -213,6 +219,35 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
         sb.extend(aml::device("TPM0", &tpm));
     }
 
+    if let Some(gsi) = config.power_button_gsi {
+        // Hardware-reduced ACPI has no fixed power button: a GED interrupt
+        // runs _EVT, which reads the event register and notifies PWRB.
+        let mut crs = resource::interrupt_edge(gsi);
+        crs.extend(resource::end_tag());
+        let mut ged = Vec::new();
+        ged.extend(aml::name_decl("_HID", &aml::string("ACPI0013")));
+        ged.extend(aml::name_decl("_UID", &aml::integer(0)));
+        ged.extend(aml::name_decl("_CRS", &aml::buffer(&crs)));
+        ged.extend(aml::op_region_io(
+            "GDST",
+            ACPI_PM_PORT + GED_EVENT_OFFSET,
+            1,
+        ));
+        ged.extend(aml::field_byte_acc("GDST", &[("GDAT", 8)]));
+        let mut evt = aml::store(&aml::name("GDAT"), &[aml::LOCAL0]);
+        evt.extend(aml::if_(
+            &aml::and(&[aml::LOCAL0], &aml::integer(1)),
+            &aml::notify("\\_SB.PWRB", 0x80),
+        ));
+        ged.extend(aml::method("_EVT", 1, &evt));
+        sb.extend(aml::device("GED0", &ged));
+
+        let mut pwrb = Vec::new();
+        pwrb.extend(aml::name_decl("_HID", &aml::eisa_id("PNP0C0C")));
+        pwrb.extend(aml::name_decl("_UID", &aml::integer(0)));
+        sb.extend(aml::device("PWRB", &pwrb));
+    }
+
     let mut body = aml::scope("\\_SB", &sb);
     body.extend(aml::name_decl(
         "\\_S5",
@@ -304,6 +339,7 @@ mod tests {
             pci_irqs: (1..=8).map(|s| (s, 15 + s)).collect(),
             pci_ecam: Some(0xE800_0000),
             tpm_crb: Some((0xFED4_0000, 0x5000, 0xFED4_0040)),
+            power_button_gsi: Some(9),
         };
         let rsdp_addr = write_acpi_tables(&mem, &cfg).unwrap();
         let rsdp = read(&mem, rsdp_addr, 36);
@@ -364,6 +400,7 @@ mod tests {
             pci_irqs: vec![],
             pci_ecam: None,
             tpm_crb: None,
+            power_button_gsi: None,
         };
         write_acpi_tables(&mem, &cfg).unwrap();
     }
@@ -384,6 +421,7 @@ fn dump_tables_for_iasl() {
         pci_irqs: (1..=8).map(|s| (s, 15 + s)).collect(),
         pci_ecam: Some(0xE800_0000),
         tpm_crb: None,
+        power_button_gsi: Some(9),
     };
     for (sig, t) in [
         ("DSDT", dsdt(&cfg)),

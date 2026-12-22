@@ -2,6 +2,7 @@
 //! `innkeep`: run and inspect virtual machines from the command line.
 
 mod console;
+mod control;
 mod devices;
 mod diskcmd;
 mod snapshot;
@@ -62,6 +63,9 @@ enum Command {
     Create(CreateArgs),
     /// Start a VM made with `innkeep create`.
     Start(StartArgs),
+    /// Shut a running VM down by pressing its power button (the guest
+    /// shuts down cleanly), or power it off at once with --force.
+    Stop(StopArgs),
     /// List VMs.
     List,
     /// Delete a VM and all its files.
@@ -79,6 +83,17 @@ enum Command {
 }
 
 #[derive(Args)]
+struct StopArgs {
+    name: String,
+    /// Power off at once, like pulling the plug (unsaved guest data is lost).
+    #[arg(long)]
+    force: bool,
+    /// Seconds to wait for the guest to shut down (0: don't wait).
+    #[arg(long, default_value_t = 120)]
+    wait: u64,
+}
+
+#[derive(Args)]
 struct CreateArgs {
     /// Name of the VM (letters, digits, `-`, `_`, `.`).
     name: String,
@@ -90,9 +105,14 @@ struct CreateArgs {
     /// Installer ISO to put in the CD/DVD drive.
     #[arg(long, value_name = "ISO")]
     iso: Option<PathBuf>,
-    /// Disk size, e.g. 64G. The file grows as it's used (sparse).
-    #[arg(long, default_value = "32G")]
-    disk_size: String,
+    /// Disk size, e.g. 64G. The file grows as it's used. With --import,
+    /// the imported disk is enlarged to this size if it's smaller.
+    #[arg(long)]
+    disk_size: Option<String>,
+    /// Start from a copy of this disk image (raw or qcow2, e.g. a cloud
+    /// image) instead of an empty disk.
+    #[arg(long, value_name = "IMAGE", conflicts_with = "iso")]
+    import: Option<PathBuf>,
     /// Memory in MiB (default depends on --os).
     #[arg(long)]
     memory_mib: Option<u64>,
@@ -174,10 +194,31 @@ fn cmd_create(a: CreateArgs) -> Result<ExitCode, String> {
             .map_err(|e| format!("{}: {e}", iso.display()))?;
         cfg.cdrom = iso.display().to_string();
     }
-    let size = vm::parse_size(&a.disk_size)?;
+    let wanted = a.disk_size.as_deref().map(vm::parse_size).transpose()?;
+    let mut size = wanted.unwrap_or(32 << 30);
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let made = (|| {
-        vm::create_disk(&dir.join(&cfg.disks[0].path), size)?;
+        let disk_path = dir.join(&cfg.disks[0].path);
+        match &a.import {
+            None => vm::create_disk(&disk_path, size)?,
+            Some(image) => {
+                let src = innkeep_core::disk::open(image, true)
+                    .map_err(|e| format!("{}: {e}", image.display()))?;
+                eprintln!("Copying {}...", image.display());
+                innkeep_core::disk::convert(
+                    src.as_ref(),
+                    &disk_path,
+                    innkeep_core::disk::Format::Qcow2,
+                    &mut |_, _| {},
+                )
+                .map_err(|e| format!("copying {}: {e}", image.display()))?;
+                size = src.size();
+                if let Some(w) = wanted.filter(|&w| w > size) {
+                    innkeep_core::disk::grow(&disk_path, w).map_err(|e| e.to_string())?;
+                    size = w;
+                }
+            }
+        }
         cfg.save(&dir)
     })();
     if let Err(e) = made {
@@ -223,6 +264,35 @@ fn cmd_start(a: StartArgs) -> Result<ExitCode, String> {
     cmd_boot(boot.args)
 }
 
+fn cmd_stop(a: StopArgs) -> Result<ExitCode, String> {
+    vm::check_name(&a.name)?;
+    let dir = vm::vm_dir(&a.name);
+    if !dir.join(vm::CONFIG_FILE).is_file() {
+        return Err(format!("no VM called `{}` (see `innkeep list`)", a.name));
+    }
+    if vm::running_pid(&dir).is_none() {
+        return Err(format!("VM `{}` isn't running", a.name));
+    }
+    let control = dir.join(vm::CONTROL_FILE);
+    control::send(&control, if a.force { "poweroff" } else { "powerbutton" })?;
+    if a.wait == 0 {
+        println!("Asked VM `{}` to shut down.", a.name);
+        return Ok(ExitCode::SUCCESS);
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(a.wait);
+    while std::time::Instant::now() < deadline {
+        if vm::running_pid(&dir).is_none() {
+            println!("VM `{}` is off.", a.name);
+            return Ok(ExitCode::SUCCESS);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    Err(format!(
+        "VM `{}` is still running after {} s (the guest may be ignoring the power button); `innkeep stop {} --force` powers it off",
+        a.name, a.wait, a.name
+    ))
+}
+
 fn cmd_list() -> Result<ExitCode, String> {
     let dir = vm::vms_dir();
     let mut names: Vec<_> = std::fs::read_dir(&dir)
@@ -243,7 +313,12 @@ fn cmd_list() -> Result<ExitCode, String> {
     for n in names {
         match vm::VmConfig::load(&dir.join(&n)) {
             Ok(c) => println!(
-                "{n:20} {:8} {:>6} MiB {:>3} CPUs{}",
+                "{n:20} {:8} {:8} {:>6} MiB {:>3} CPUs{}",
+                if vm::running_pid(&dir.join(&n)).is_some() {
+                    "running"
+                } else {
+                    "off"
+                },
                 c.os,
                 c.memory_mib,
                 c.cpus,
@@ -385,6 +460,11 @@ struct BootArgs {
     /// Stop when the guest reboots, instead of restarting it.
     #[arg(long)]
     no_reboot: bool,
+
+    /// Write the address of the VM's control channel to this file, for
+    /// `innkeep stop` and the manager (power button, power off, reset).
+    #[arg(long, value_name = "FILE")]
+    control: Option<PathBuf>,
 
     /// Attach the disks read-only.
     #[arg(long)]
@@ -707,6 +787,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
                 Vec::new()
             },
             pci_ecam: pci.then_some(innkeep_core::pci::PCI_ECAM_BASE),
+            power_button_gsi: Some(POWER_BUTTON_GSI),
             tpm_crb: args.tpm.is_some().then_some((
                 innkeep_core::devices::TPM_CRB_BASE,
                 innkeep_core::devices::TPM_CRB_SIZE,
@@ -812,14 +893,17 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         ACPI_TIMER_PORT_LEN,
         Box::new(AcpiTimer::new()),
     );
+    let mut power_button = None;
     if !args.no_acpi {
+        let pm = AcpiPm::new(
+            innkeep_boot::acpi::S5_SLEEP_TYPE,
+            innkeep_boot::acpi::RESET_VALUE,
+        );
+        power_button = Some(pm.power_button(Arc::clone(&irq_line), POWER_BUTTON_GSI));
         pio.insert(
             innkeep_boot::acpi::ACPI_PM_PORT,
             innkeep_boot::acpi::ACPI_PM_PORT_LEN,
-            Box::new(AcpiPm::new(
-                innkeep_boot::acpi::S5_SLEEP_TYPE,
-                innkeep_boot::acpi::RESET_VALUE,
-            )),
+            Box::new(pm),
         );
     }
     devices.attach(&mut pio);
@@ -848,6 +932,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     let (done_tx, done_rx) = mpsc::channel::<Result<RunOutcome, String>>();
     for start in net_starters {
         start();
+    }
+    if let Some(path) = &args.control {
+        control::start(path, power_button, done_tx.clone())?;
     }
     let quit_tx = done_tx.clone();
     console::start(serial, move |event| match event {
@@ -886,9 +973,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             if let Some(vars) = &vars_need_handoff {
                 hand_off_vars(vars);
             }
+            control::cleanup();
             restart_self();
         }
         let code = report_outcome(outcome.map_err(|e| format!("VM stopped with an error: {e}")));
+        control::cleanup();
         // Other vCPU threads may still be inside the hypervisor; end the process.
         std::process::exit(match code {
             Ok(c) => c,
@@ -1061,6 +1150,10 @@ fn restart_self() -> ! {
     }
 }
 
+/// The GSI of the ACPI Generic Event Device (the power button). IRQ 9 is
+/// the PC's traditional ACPI interrupt and is otherwise unused here.
+const POWER_BUTTON_GSI: u32 = 9;
+
 /// Video memory for the display adapter.
 const DISPLAY_VRAM_BYTES: usize = 16 << 20;
 
@@ -1157,6 +1250,7 @@ fn main() -> ExitCode {
         Command::Boot(args) => cmd_boot(args),
         Command::Create(args) => cmd_create(args),
         Command::Start(args) => cmd_start(args),
+        Command::Stop(args) => cmd_stop(args),
         Command::List => cmd_list(),
         Command::Delete(args) => cmd_delete(args),
         Command::Disk(cmd) => diskcmd::run(cmd),
