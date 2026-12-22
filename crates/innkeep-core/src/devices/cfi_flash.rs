@@ -29,6 +29,46 @@ const CMD_READ_ARRAY: u8 = 0xFF;
 
 const STATUS_READY: u8 = 0x80;
 
+/// The start of an empty, formatted variable store: firmware volume header
+/// and variable store header (edk2's OvmfPkg/Include/Fdf/VarStore.fdf.inc,
+/// 4 MiB layout). The firmware only writes the volume header itself, so a
+/// new store has to start like this, as OVMF_VARS.fd does.
+const STORE_HEADER: [u8; 0x48 + 0x1C] = [
+    // EFI_FIRMWARE_VOLUME_HEADER: zero vector
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    // FileSystemGuid: gEfiSystemNvDataFvGuid
+    0x8D, 0x2B, 0xF1, 0xFF, 0x96, 0x76, 0x8B, 0x4C, 0xA9, 0x85, 0x27, 0x47, 0x07, 0x5B, 0x4F, 0x50,
+    // FvLength 0x84000
+    0x00, 0x40, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, // "_FVH", attributes
+    0x5F, 0x46, 0x56, 0x48, 0xFF, 0xFE, 0x04, 0x00,
+    // HeaderLength, checksum, ExtHeaderOffset, reserved, revision
+    0x48, 0x00, 0xAF, 0xB8, 0x00, 0x00, 0x00, 0x02,
+    // Block map: 0x84 blocks of 0x1000 bytes, then the end entry
+    0x84, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,
+    // VARIABLE_STORE_HEADER: gEfiAuthenticatedVariableGuid
+    0x78, 0x2C, 0xF3, 0xAA, 0x7B, 0x94, 0x9A, 0x43, 0xA1, 0x80, 0x2E, 0x14, 0x4E, 0xC3, 0x77, 0x92,
+    // Size 0x3FFB8, formatted, healthy, reserved
+    0xB8, 0xFF, 0x03, 0x00, 0x5A, 0xFE, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+/// The fault-tolerant-write working block header, at 0x41000.
+const FTW_WORKING_OFFSET: usize = 0x41000;
+const FTW_WORKING_HEADER: [u8; 32] = [
+    // gEdkiiWorkingBlockSignatureGuid
+    0x2B, 0x29, 0x58, 0x9E, 0x68, 0x7C, 0x7D, 0x49, 0xA0, 0xCE, 0x65, 0x00, 0xFD, 0x9F, 0x1B, 0x95,
+    // CRC, valid flags
+    0x2C, 0xAF, 0x2C, 0x64, 0xFE, 0xFF, 0xFF, 0xFF, // WriteQueueSize 0xFE0
+    0xE0, 0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+];
+
+/// An empty, formatted variable store.
+pub fn blank_store() -> Vec<u8> {
+    let mut d = vec![0xFF; VARS_FLASH_SIZE as usize];
+    d[..STORE_HEADER.len()].copy_from_slice(&STORE_HEADER);
+    d[FTW_WORKING_OFFSET..FTW_WORKING_OFFSET + FTW_WORKING_HEADER.len()]
+        .copy_from_slice(&FTW_WORKING_HEADER);
+    d
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     ReadArray,
@@ -57,6 +97,10 @@ impl CfiFlash {
             .truncate(false)
             .open(path)?;
         let mut data = std::fs::read(path)?;
+        // A file that was never formatted (empty, or erased) starts over.
+        if data.is_empty() || data.iter().all(|&b| b == 0xFF) {
+            data.clear();
+        }
         if data.len() != VARS_FLASH_SIZE as usize {
             if !data.is_empty() {
                 return Err(io::Error::new(
@@ -69,7 +113,8 @@ impl CfiFlash {
                     ),
                 ));
             }
-            data = vec![0xFF; VARS_FLASH_SIZE as usize];
+            data = blank_store();
+            file.set_len(0)?;
             io::Write::write_all(&mut file, &data)?;
         }
         Ok(Self::with_data(data, Some(file)))
@@ -179,6 +224,24 @@ mod tests {
 
     fn wr(f: &mut CfiFlash, off: u64, v: u8) {
         f.write(off, &[v]);
+    }
+
+    #[test]
+    fn blank_store_is_valid() {
+        let d = blank_store();
+        // The firmware volume header's 16-bit words sum to zero.
+        let sum = d[..0x48].chunks(2).fold(0u16, |a, w| {
+            a.wrapping_add(u16::from_le_bytes([w[0], w[1]]))
+        });
+        assert_eq!(sum, 0);
+        assert_eq!(&d[0x28..0x2C], b"_FVH");
+        // Variable store size = 0x40000 - header length.
+        assert_eq!(
+            u32::from_le_bytes(d[0x58..0x5C].try_into().unwrap()),
+            0x3FFB8
+        );
+        assert_eq!(d[FTW_WORKING_OFFSET], 0x2B);
+        assert_eq!(d[0x1000], 0xFF);
     }
 
     /// The exact sequence OVMF uses to decide whether this is flash.
