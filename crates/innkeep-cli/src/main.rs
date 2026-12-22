@@ -591,7 +591,20 @@ fn run_window(
     input: Input,
     on_close: impl FnMut() + 'static,
 ) -> Result<(), String> {
-    window::run(display, input, on_close)
+    // Window libraries panic when a system library is missing (e.g.
+    // libxkbcommon-x11 on Linux); report that instead of aborting the VM
+    // thread-by-thread.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        window::run(display, input, on_close)
+    }))
+    .unwrap_or_else(|panic| {
+        let msg = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("unknown error");
+        Err(format!("cannot open a window: {msg}"))
+    })
 }
 
 #[cfg(not(feature = "window"))]
