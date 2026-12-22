@@ -275,7 +275,7 @@ jobs:
           timeout 90 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd \
             --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw --tpm /tmp/tpmstate-dbg \
             --efi-vars /tmp/dbg-vars.fd --efi-vars-template /tmp/fw/VARS-secureboot.fd \
-            --no-reboot --firmware-log /tmp/fw-debug.log < /dev/null > /tmp/dbg.log 2>&1; echo "exit: $?"
+            --no-reboot --firmware-log /tmp/fw-debug.log < /dev/null > /tmp/dbg.log 2>&1 || echo "exit: $?"
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/dbg.log | tr -d '\000' | tail -15 | cut -c1-200
           grep -aiE "secure|exception|assert|variable|reset|error" /tmp/fw-debug.log | head -60 | cut -c1-200
           echo ----- tail; tail -40 /tmp/fw-debug.log | cut -c1-200
