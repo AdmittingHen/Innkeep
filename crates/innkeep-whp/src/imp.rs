@@ -120,6 +120,9 @@ impl Accelerator for WhpAccelerator {
                 )
             })?;
         }
+        if config.interrupt_controller {
+            enable_enlightenments(part);
+        }
         // SAFETY: a created, configured partition.
         check("WHvSetupPartition", unsafe { WHvSetupPartition(part) })?;
         for r in memory.regions() {
@@ -139,6 +142,63 @@ impl Accelerator for WhpAccelerator {
             memory,
             config: *config,
         }))
+    }
+}
+
+/// Hyper-V enlightenments the guest may use (bits of
+/// WHV_SYNTHETIC_PROCESSOR_FEATURES): the Hyper-V CPUID leaves, the
+/// reference counter and TSC page (a clock), SynIC and direct-mode
+/// synthetic timers (a timer that needs no PIT), the APIC/TSC frequency
+/// MSRs, hypercalls, VP index and the interrupt-control MSRs. Linux and
+/// Windows guests find their time sources this way; there's no PIT, HPET
+/// or PM timer to calibrate against.
+const ENLIGHTENMENTS: u64 = (1 << 0) // HypervisorPresent
+    | (1 << 1) // Hv1
+    | (1 << 2) // AccessVpRunTimeReg
+    | (1 << 3) // AccessPartitionReferenceCounter
+    | (1 << 4) // AccessSynicRegs
+    | (1 << 5) // AccessSyntheticTimerRegs
+    | (1 << 6) // AccessIntrCtrlRegs
+    | (1 << 7) // AccessHypercallRegs
+    | (1 << 8) // AccessVpIndex
+    | (1 << 9) // AccessPartitionReferenceTsc
+    | (1 << 11) // AccessFrequencyRegs
+    | (1 << 22); // DirectSyntheticTimers
+
+/// Turns on the enlightenments this host supports (best effort).
+fn enable_enlightenments(part: WHV_PARTITION_HANDLE) {
+    // SAFETY: zeroed banks are valid output space.
+    let mut supported: WHV_SYNTHETIC_PROCESSOR_FEATURES_BANKS = unsafe { std::mem::zeroed() };
+    let mut written = 0u32;
+    // SAFETY: buffer of the given size.
+    let hr = unsafe {
+        WHvGetCapability(
+            WHvCapabilityCodeSyntheticProcessorFeaturesBanks,
+            &mut supported as *mut _ as *mut c_void,
+            std::mem::size_of_val(&supported) as u32,
+            &mut written,
+        )
+    };
+    if hr < 0 {
+        eprintln!("[innkeep] whp: this Windows has no Hyper-V enlightenments for guests");
+        return;
+    }
+    // SAFETY: the bank's integer view.
+    let have = unsafe { supported.Anonymous.AsUINT64[0] };
+    let mut banks: WHV_SYNTHETIC_PROCESSOR_FEATURES_BANKS = unsafe { std::mem::zeroed() };
+    banks.BanksCount = 1;
+    banks.Anonymous.AsUINT64[0] = have & ENLIGHTENMENTS;
+    // SAFETY: as above.
+    let hr = unsafe {
+        WHvSetPartitionProperty(
+            part,
+            WHvPartitionPropertyCodeSyntheticProcessorFeaturesBanks,
+            &banks as *const _ as *const c_void,
+            std::mem::size_of_val(&banks) as u32,
+        )
+    };
+    if hr < 0 {
+        eprintln!("[innkeep] whp: cannot enable Hyper-V enlightenments: {:#010x}", hr as u32);
     }
 }
 
