@@ -35,6 +35,7 @@ use innkeep_core::{
 };
 use innkeep_emu::EmuAccelerator;
 use innkeep_kvm::KvmAccelerator;
+use innkeep_whp::WhpAccelerator;
 
 /// The built-in test guest (see guests/hello.asm).
 const DEMO_GUEST: &[u8] = include_bytes!("../../../guests/hello.bin");
@@ -785,10 +786,13 @@ struct BootArgs {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum BackendChoice {
-    /// KVM if it is available, otherwise the emulator.
+    /// KVM or the Windows Hypervisor Platform if available, otherwise the
+    /// emulator.
     Auto,
     /// Hardware virtualization through Linux KVM.
     Kvm,
+    /// Hardware virtualization through the Windows Hypervisor Platform.
+    Whp,
     /// Software emulation (any host, slower).
     Emu,
 }
@@ -802,7 +806,11 @@ fn parse_u16(s: &str) -> Result<u16, String> {
 }
 
 fn all_backends() -> Vec<Box<dyn Accelerator>> {
-    vec![Box::new(KvmAccelerator), Box::new(EmuAccelerator)]
+    vec![
+        Box::new(KvmAccelerator),
+        Box::new(WhpAccelerator),
+        Box::new(EmuAccelerator),
+    ]
 }
 
 fn pick_backend(choice: BackendChoice) -> Result<Box<dyn Accelerator>, String> {
@@ -813,6 +821,12 @@ fn pick_backend(choice: BackendChoice) -> Result<Box<dyn Accelerator>, String> {
                 .probe()
                 .map_err(|why| format!("kvm backend unavailable: {why}"))?;
             Ok(Box::new(KvmAccelerator))
+        }
+        BackendChoice::Whp => {
+            WhpAccelerator
+                .probe()
+                .map_err(|why| format!("whp backend unavailable: {why}"))?;
+            Ok(Box::new(WhpAccelerator))
         }
         BackendChoice::Auto => Ok(all_backends()
             .into_iter()
@@ -942,11 +956,15 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
 
     let backend = pick_backend(args.common.backend)?;
-    if backend.name() != "kvm" {
-        let why = KvmAccelerator.probe().err().unwrap_or_default();
+    if backend.name() == "emu" {
+        let why = if cfg!(windows) {
+            WhpAccelerator.probe().err().unwrap_or_default()
+        } else {
+            KvmAccelerator.probe().err().unwrap_or_default()
+        };
         return Err(format!(
-            "booting Linux needs the kvm backend for now (the emulator runs only 16-bit \
-             test guests). KVM: {why}"
+            "booting an OS needs hardware virtualization (KVM on Linux, the Windows Hypervisor \
+             Platform on Windows); the emulator runs only 16-bit test guests for now. {why}"
         ));
     }
     let memory = Arc::new(
@@ -954,6 +972,8 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     );
 
     let split = match args.irqchip.as_str() {
+        // WHP only emulates the local APICs.
+        _ if backend.name() == "whp" => true,
         "kernel" => false,
         "split" => true,
         other => return Err(format!("--irqchip {other}: use kernel or split")),

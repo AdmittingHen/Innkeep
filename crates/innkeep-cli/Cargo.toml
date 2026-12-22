@@ -14,6 +14,7 @@ path = "src/main.rs"
 innkeep-core.workspace = true
 innkeep-emu.workspace = true
 innkeep-kvm.workspace = true
+innkeep-whp.workspace = true
 innkeep-boot.workspace = true
 innkeep-agent.workspace = true
 clap = { version = "4.5", features = ["derive"] }

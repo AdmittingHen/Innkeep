@@ -8,6 +8,7 @@ members = [
     "crates/innkeep-cli",
     "crates/innkeep-manager",
     "crates/innkeep-agent",
+    "crates/innkeep-whp",
 ]
 
 [workspace.package]
@@ -23,5 +24,6 @@ innkeep-boot = { path = "crates/innkeep-boot" }
 innkeep-emu = { path = "crates/innkeep-emu" }
 innkeep-kvm = { path = "crates/innkeep-kvm" }
 innkeep-agent = { path = "crates/innkeep-agent" }
+innkeep-whp = { path = "crates/innkeep-whp" }
 thiserror = "2"
 libc = "0.2"

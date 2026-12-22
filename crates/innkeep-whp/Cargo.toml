@@ -1,0 +1,13 @@
+[package]
+name = "innkeep-whp"
+description = "Windows Hypervisor Platform CPU backend for Innkeep (Windows hosts)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+innkeep-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Hypervisor"] }

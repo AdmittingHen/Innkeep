@@ -1544,6 +1544,7 @@ dependencies = [
  "innkeep-core",
  "innkeep-emu",
  "innkeep-kvm",
+ "innkeep-whp",
  "libc",
  "serde",
  "serde_json",
@@ -1594,6 +1595,14 @@ dependencies = [
  "eframe",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "innkeep-whp"
+version = "0.1.0"
+dependencies = [
+ "innkeep-core",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
