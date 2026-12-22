@@ -318,7 +318,7 @@ impl CdRom {
         let len = file.metadata().map(|m| m.len()).unwrap_or(0);
         let start = lba * BLOCK;
         let avail = len.saturating_sub(start).min(d.len() as u64) as usize;
-        crate::virtio::block::read_at(file, &mut d[..avail], start).map_err(|_| READ_ERROR)?;
+        crate::disk::read_at(file, &mut d[..avail], start).map_err(|_| READ_ERROR)?;
         Ok(d)
     }
 

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! virtio-blk on a raw disk image file (virtio 1.x, section 5.2).
+//! virtio-blk on a disk image (raw or qcow2; virtio 1.x, section 5.2).
 //!
 //! Requests are served synchronously on the vCPU thread that notified the
-//! queue. Asynchronous I/O and qcow2-style images come later.
+//! queue. Asynchronous I/O comes later.
 
-use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::Path;
+
+use crate::disk::{self, DiskImage};
 
 use super::{read_config_bytes, DescriptorChain, Queue, VirtioDevice, TYPE_BLOCK};
 use crate::memory::GuestMemory;
@@ -30,53 +31,19 @@ const ID_LEN: usize = 20;
 /// Largest data transfer accepted in one request.
 const MAX_REQUEST: u64 = 16 << 20;
 
-#[cfg(unix)]
-pub(crate) fn read_at(f: &File, buf: &mut [u8], off: u64) -> io::Result<()> {
-    std::os::unix::fs::FileExt::read_exact_at(f, buf, off)
-}
-
-#[cfg(unix)]
-pub(crate) fn write_at(f: &File, buf: &[u8], off: u64) -> io::Result<()> {
-    std::os::unix::fs::FileExt::write_all_at(f, buf, off)
-}
-
-#[cfg(windows)]
-pub(crate) fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
-    use std::os::windows::fs::FileExt;
-    while !buf.is_empty() {
-        let n = f.seek_read(buf, off)?;
-        if n == 0 {
-            return Err(io::ErrorKind::UnexpectedEof.into());
-        }
-        buf = &mut buf[n..];
-        off += n as u64;
-    }
-    Ok(())
-}
-
-#[cfg(windows)]
-pub(crate) fn write_at(f: &File, mut buf: &[u8], mut off: u64) -> io::Result<()> {
-    use std::os::windows::fs::FileExt;
-    while !buf.is_empty() {
-        let n = f.seek_write(buf, off)?;
-        buf = &buf[n..];
-        off += n as u64;
-    }
-    Ok(())
-}
-
 pub struct VirtioBlock {
-    file: File,
+    disk: Box<dyn DiskImage>,
     sectors: u64,
     read_only: bool,
     id: [u8; ID_LEN],
 }
 
 impl VirtioBlock {
-    /// Opens a raw disk image. Its size is rounded down to whole sectors.
+    /// Opens a disk image (raw or qcow2). Its size is rounded down to whole
+    /// sectors.
     pub fn open(path: &Path, read_only: bool) -> io::Result<Self> {
-        let file = OpenOptions::new().read(true).write(!read_only).open(path)?;
-        let sectors = file.metadata()?.len() / SECTOR_SIZE;
+        let disk = disk::open(path, read_only)?;
+        let sectors = disk.size() / SECTOR_SIZE;
         let mut id = [0u8; ID_LEN];
         let name = path
             .file_name()
@@ -85,7 +52,7 @@ impl VirtioBlock {
         let n = name.len().min(ID_LEN);
         id[..n].copy_from_slice(&name.as_bytes()[..n]);
         Ok(Self {
-            file,
+            disk,
             sectors,
             read_only,
             id,
@@ -133,8 +100,7 @@ impl VirtioBlock {
                 let mut off = sector * SECTOR_SIZE;
                 for d in data {
                     let mut buf = vec![0u8; d.len as usize];
-                    if read_at(&self.file, &mut buf, off).is_err()
-                        || mem.write(d.addr, &buf).is_err()
+                    if self.disk.read_at(&mut buf, off).is_err() || mem.write(d.addr, &buf).is_err()
                     {
                         return (S_IOERR, 0);
                     }
@@ -152,8 +118,7 @@ impl VirtioBlock {
                 let mut off = sector * SECTOR_SIZE;
                 for d in data {
                     let mut buf = vec![0u8; d.len as usize];
-                    if mem.read(d.addr, &mut buf).is_err()
-                        || write_at(&self.file, &buf, off).is_err()
+                    if mem.read(d.addr, &mut buf).is_err() || self.disk.write_at(&buf, off).is_err()
                     {
                         return (S_IOERR, 0);
                     }
@@ -161,7 +126,7 @@ impl VirtioBlock {
                 }
                 (S_OK, 0)
             }
-            T_FLUSH => match self.file.sync_data() {
+            T_FLUSH => match self.disk.flush() {
                 Ok(()) => (S_OK, 0),
                 Err(_) => (S_IOERR, 0),
             },

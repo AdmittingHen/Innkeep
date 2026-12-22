@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! A SATA hard disk backed by a raw image file (512-byte sectors, 48-bit
+//! A SATA hard disk backed by a disk image (raw or qcow2) (512-byte sectors, 48-bit
 //! addressing, no NCQ), and the IDENTIFY data for disks and ATAPI drives.
 //! Every OS drives SATA disks without extra drivers, which matters for
 //! installing Windows.
 
-use std::fs::{File, OpenOptions};
 use std::io;
+
+use crate::disk::{self, DiskImage};
 use std::path::Path;
 
 pub const SECTOR: u64 = 512;
@@ -48,7 +49,7 @@ pub fn identify_packet(serial: &str) -> Vec<u8> {
 }
 
 pub struct AtaDisk {
-    file: File,
+    disk: Box<dyn DiskImage>,
     sectors: u64,
     read_only: bool,
     serial: String,
@@ -56,10 +57,10 @@ pub struct AtaDisk {
 
 impl AtaDisk {
     pub fn open(path: &Path, read_only: bool, serial: &str) -> io::Result<Self> {
-        let file = OpenOptions::new().read(true).write(!read_only).open(path)?;
-        let sectors = file.metadata()?.len() / SECTOR;
+        let disk = disk::open(path, read_only)?;
+        let sectors = disk.size() / SECTOR;
         Ok(Self {
-            file,
+            disk,
             sectors,
             read_only,
             serial: serial.to_string(),
@@ -120,7 +121,7 @@ impl AtaDisk {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let mut buf = vec![0u8; (count * SECTOR) as usize];
-        crate::virtio::block::read_at(&self.file, &mut buf, lba * SECTOR)?;
+        self.disk.read_at(&mut buf, lba * SECTOR)?;
         Ok(buf)
     }
 
@@ -130,14 +131,14 @@ impl AtaDisk {
         if self.read_only || lba + count > self.sectors {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        crate::virtio::block::write_at(&self.file, data, lba * SECTOR)
+        self.disk.write_at(data, lba * SECTOR)
     }
 
     pub fn flush(&self) -> io::Result<()> {
         if self.read_only {
             Ok(())
         } else {
-            self.file.sync_data()
+            self.disk.flush()
         }
     }
 }

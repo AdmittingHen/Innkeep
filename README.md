@@ -92,7 +92,7 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
   --net user,hostfwd=tcp:2222-:22
 ```
 
-- `--disk FILE` attaches a raw disk image as `/dev/vda`, `/dev/vdb` and so on (add `--read-only` to protect them). Make a blank one with `truncate -s 10G data.img`. To convert a qcow2 or VMDK image to raw: `qemu-img convert -O raw in.qcow2 out.img`.
+- `--disk FILE` attaches a disk image (raw or qcow2) as `/dev/vda`, `/dev/vdb` and so on (add `--read-only` to protect them). Make a blank one with `innkeep disk create data.qcow2 --size 10G`.
 - To boot a root filesystem from a disk without an initramfs, point the kernel at it: `--cmdline "console=ttyS0 reboot=k panic=-1 pci=off acpi=off root=/dev/vda rw"`. Use `/dev/vda1` if the image has a partition table. The kernel needs ext4 and virtio built in, as distro kernels do.
 - `--net user` gives the VM networking with nothing to set up, on any host OS: a private network with a NAT gateway inside Innkeep, like QEMU's user networking. The guest gets `10.0.2.15` by DHCP; `10.0.2.2` is the gateway and also reaches the host itself (its `127.0.0.1`); `10.0.2.3` answers DNS. TCP and UDP work; ping beyond the gateway doesn't. Add `,hostfwd=tcp:HOSTPORT-:GUESTPORT` (repeatable, e.g. `hostfwd=tcp:2222-:22` for SSH) to reach a service in the guest; the host side listens on 127.0.0.1 unless you give an address (`hostfwd=tcp:0.0.0.0:8080-:80`).
 - `--net tap:NAME` connects the VM's `eth0` to a host TAP interface instead (Linux), for a bridged network or full control. Create one once, then bridge it or give it an address:
@@ -121,9 +121,31 @@ innkeep delete alpine --yes
 
 - Each VM is a folder holding `vm.toml` (its settings, plain text you can edit), the disk, the UEFI variables and the TPM state. The data folder is `~/.local/share/innkeep` on Linux, `~/Library/Application Support/Innkeep` on macOS and `%APPDATA%\Innkeep` on Windows; set `INNKEEP_HOME` to use another. `INNKEEP_FIRMWARE` points at a firmware file or folder elsewhere.
 - `--os windows` sets up what Windows 11 expects: 4 GiB, 4 CPUs, a SATA disk, a TPM and Secure Boot with Microsoft's keys. `--os linux` gives 2 GiB, 2 CPUs and a virtio disk with Secure Boot; `--os other` a SATA disk without Secure Boot. `--memory-mib`, `--cpus`, `--net` and `--no-secure-boot` change the defaults.
-- Disks are sparse files: a 64G disk only takes the space the guest has written.
+- Disks are qcow2 images: a 64G disk starts at a few hundred KiB and grows as the guest writes.
 - Options after `--` go straight to `innkeep boot` (e.g. `innkeep start alpine -- --no-reboot`).
 - VMs can have more than 3 GiB of memory (up to 1 TiB); as on a PC, memory past 3 GiB appears above 4 GiB.
+
+### Snapshots
+
+```sh
+innkeep snapshot alpine take clean-install --description "before trying things"
+innkeep snapshot alpine list
+innkeep snapshot alpine revert clean-install   # add --yes to discard changes since
+innkeep snapshot alpine delete clean-install
+```
+
+Snapshots work on a shut-down VM and keep its disks, UEFI variables and TPM state. They don't copy the disks: the disk file moves into `snapshots/NAME/` and the VM carries on in a new qcow2 file that only stores later changes, so taking one is instant. Going back throws those changes away. Deleting a snapshot first copies the data later snapshots and the current state still need into them. You can go back to any snapshot, and take new ones from there.
+
+### Disk images
+
+```sh
+innkeep disk create data.qcow2 --size 64G         # grows as it's used; --format raw for a plain file
+innkeep disk create top.qcow2 --backing base.img  # only stores changes to base.img
+innkeep disk info top.qcow2                       # format, sizes and backing chain
+innkeep disk convert disk.qcow2 disk.raw --format raw
+```
+
+Every disk option (`--disk`, `--sata-disk`, a VM's `[[disk]]`) takes raw or qcow2 images, found by their contents. qcow2 images from QEMU work too (versions 2 and 3, compressed clusters and backing files included), so a cloud image like Ubuntu's `noble-server-cloudimg-amd64.img` boots as is, or under a `--backing` overlay to keep the original clean. Not supported in qcow2 yet: encryption, and writing to images that hold QEMU internal snapshots (they open read-only). VirtualBox (VDI) and VMware (VMDK) images still need `qemu-img convert -O qcow2` first.
 
 ### Install an OS from an ISO
 
@@ -138,7 +160,7 @@ innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
 ```
 
 - `--cdrom ISO` puts the image in a SATA CD/DVD drive. UEFI firmware boots installer ISOs from it (tested in CI with Alpine Linux's installer).
-- `--sata-disk FILE` attaches a raw disk on the same SATA controller. Every OS sees SATA disks without extra drivers, the Windows installer included, unlike `--disk` (virtio, which is faster under Linux). Up to six SATA drives in all.
+- `--sata-disk FILE` attaches a disk (raw or qcow2) on the same SATA controller. Every OS sees SATA disks without extra drivers, the Windows installer included, unlike `--disk` (virtio, which is faster under Linux). Up to six SATA drives in all.
 - `--efi-vars FILE` keeps the firmware's settings, boot entries and Secure Boot keys in a JSON file (created on first use). Without it they last until the VM stops (reboots keep them).
 - `--tpm DIR` adds a TPM 2.0 (Windows 11 requires one), with its state kept in `DIR`. It needs [swtpm](https://github.com/stefanberger/swtpm) installed (`apt install swtpm`, `dnf install swtpm`, `brew install swtpm`; not on Windows hosts yet). The firmware measures the boot into it, and Linux (`tpm_crb`) and Windows find it through ACPI.
 - Secure Boot: start the variable file from `VARS-secureboot.json` (made by `tools/firmware/build-ovmf.sh`, with Microsoft's Secure Boot keys) using `--efi-vars-template`. Windows and signed Linux distributions then boot with Secure Boot on.
@@ -200,7 +222,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Still to do: trying a Windows 11 install, growable disk images and snapshots.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots (done). Still to do: trying a Windows 11 install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 

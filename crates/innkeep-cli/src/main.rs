@@ -3,6 +3,8 @@
 
 mod console;
 mod devices;
+mod diskcmd;
+mod snapshot;
 #[cfg(unix)]
 mod tpm;
 mod vm;
@@ -64,6 +66,16 @@ enum Command {
     List,
     /// Delete a VM and all its files.
     Delete(DeleteArgs),
+    /// Make, inspect and convert disk images (qcow2 and raw).
+    #[command(subcommand)]
+    Disk(diskcmd::DiskCommand),
+    /// Take, list, revert to and delete a VM's snapshots (VM shut down).
+    Snapshot {
+        /// The VM's name.
+        vm: String,
+        #[command(subcommand)]
+        command: snapshot::SnapshotCommand,
+    },
 }
 
 #[derive(Args)]
@@ -207,6 +219,7 @@ fn cmd_start(a: StartArgs) -> Result<ExitCode, String> {
     argv.extend(cfg.boot_args(&dir, &overrides)?);
     argv.extend(a.extra);
     let boot = BootOnly::try_parse_from(&argv).map_err(|e| e.to_string())?;
+    let _running = vm::RunMark::new(&dir)?;
     cmd_boot(boot.args)
 }
 
@@ -1146,6 +1159,8 @@ fn main() -> ExitCode {
         Command::Start(args) => cmd_start(args),
         Command::List => cmd_list(),
         Command::Delete(args) => cmd_delete(args),
+        Command::Disk(cmd) => diskcmd::run(cmd),
+        Command::Snapshot { vm, command } => snapshot::run(&vm, command),
     };
     result.unwrap_or_else(|e| {
         eprintln!("innkeep: {e}");

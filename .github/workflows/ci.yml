@@ -210,17 +210,19 @@ jobs:
         run: |
           sudo apt-get install -y -q qemu-utils
           curl -sSfL -o /tmp/noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
-          qemu-img convert -O raw /tmp/noble.img /tmp/noble.raw
-          ls -lh /tmp/noble.raw
-      - name: Ubuntu boots from its own disk through UEFI to a login prompt
+          qemu-img info /tmp/noble.img
+      - name: Ubuntu boots through UEFI to a login prompt (qcow2 overlay on the compressed cloud image)
         run: |
+          ./target/release/innkeep disk create /tmp/noble-top.qcow2 --backing /tmp/noble.img
           timeout 300 ./target/release/innkeep boot --firmware /tmp/CLOUDHV.fd \
-            --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw \
+            --cpus 2 --memory-mib 2048 --disk /tmp/noble-top.qcow2 \
             --vnc 127.0.0.1:5900 < /dev/null > /tmp/ubuntu.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -60
           echo "--- display-related lines ---"
           grep -aE "innkeep\]|drm|bochs|1234:1111|0000:00:0[0-9].0: BAR|fb0|simplefb" /tmp/ubuntu.log | cut -c1-200 | head -40 || true
           grep -aq "login:" /tmp/ubuntu.log
+          ./target/release/innkeep disk info /tmp/noble-top.qcow2
+          qemu-img check /tmp/noble-top.qcow2
 
   firmware:
     name: build UEFI firmware with video driver
@@ -342,6 +344,25 @@ jobs:
           grep -aq "login:" /tmp/saved-vm.log
           ls -la /tmp/ikhome/vms/alpine/
           test -s /tmp/ikhome/vms/alpine/efi-vars.json
+      - name: Snapshots of a saved VM
+        run: |
+          export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw
+          k=./target/release/innkeep
+          $k snapshot alpine take first --description "after the first boot"
+          $k snapshot alpine list
+          $k disk info /tmp/ikhome/vms/alpine/disk.qcow2
+          timeout 180 $k start alpine --headless -- --no-reboot < /dev/null > /tmp/snap-vm.log 2>&1 || true
+          grep -aq "login:" /tmp/snap-vm.log
+          $k snapshot alpine take second
+          $k snapshot alpine revert first --yes
+          $k snapshot alpine delete first
+          $k snapshot alpine list | tee /tmp/snaps.txt
+          grep -q second /tmp/snaps.txt && ! grep -q first /tmp/snaps.txt
+          for f in /tmp/ikhome/vms/alpine/disk.qcow2 /tmp/ikhome/vms/alpine/snapshots/*/disk.qcow2; do
+            qemu-img check "$f"
+          done
+          timeout 180 $k start alpine --headless -- --no-reboot < /dev/null > /tmp/snap-vm2.log 2>&1 || true
+          grep -aq "login:" /tmp/snap-vm2.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

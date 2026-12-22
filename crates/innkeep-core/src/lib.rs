@@ -9,6 +9,7 @@
 pub mod backend;
 pub mod bus;
 pub mod devices;
+pub mod disk;
 pub mod display;
 pub mod error;
 pub mod input;

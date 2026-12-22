@@ -259,7 +259,7 @@ impl VmConfig {
             cpus: 2,
             firmware: String::new(),
             disks: vec![Disk {
-                path: "disk.img".into(),
+                path: "disk.qcow2".into(),
                 bus: "virtio".into(),
             }],
             cdrom: String::new(),
@@ -276,7 +276,7 @@ impl VmConfig {
                 cpus: 4,
                 tpm: true,
                 disks: vec![Disk {
-                    path: "disk.img".into(),
+                    path: "disk.qcow2".into(),
                     bus: "sata".into(),
                 }],
                 ..base
@@ -285,7 +285,7 @@ impl VmConfig {
             "other" => Ok(Self {
                 secure_boot: false,
                 disks: vec![Disk {
-                    path: "disk.img".into(),
+                    path: "disk.qcow2".into(),
                     bus: "sata".into(),
                 }],
                 ..base
@@ -305,14 +305,51 @@ pub struct StartOverrides {
 }
 
 /// Creates an empty (sparse) disk image.
+/// Makes a VM's disk: a qcow2 image that grows as the guest writes.
 pub fn create_disk(path: &Path, size: u64) -> Result<(), String> {
-    let f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| format!("cannot create {}: {e}", path.display()))?;
-    f.set_len(size)
-        .map_err(|e| format!("cannot size {}: {e}", path.display()))
+    crate::diskcmd::create_image(path, size, innkeep_core::disk::Format::Qcow2)
+}
+
+const PID_FILE: &str = "innkeep.pid";
+
+/// Marks a VM as running until dropped.
+pub struct RunMark(PathBuf);
+
+impl RunMark {
+    pub fn new(dir: &Path) -> Result<Self, String> {
+        if let Some(pid) = running_pid(dir) {
+            if pid != std::process::id() {
+                return Err(format!(
+                    "this VM is already running (process {pid}); if it isn't, delete {}",
+                    dir.join(PID_FILE).display()
+                ));
+            }
+        }
+        let p = dir.join(PID_FILE);
+        std::fs::write(&p, std::process::id().to_string())
+            .map_err(|e| format!("{}: {e}", p.display()))?;
+        Ok(Self(p))
+    }
+}
+
+impl Drop for RunMark {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// The process running the VM in `dir`, if any. On Linux a stale record
+/// (the process is gone) counts as not running.
+pub fn running_pid(dir: &Path) -> Option<u32> {
+    let pid: u32 = std::fs::read_to_string(dir.join(PID_FILE))
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    if cfg!(target_os = "linux") && !Path::new(&format!("/proc/{pid}")).exists() {
+        return None;
+    }
+    Some(pid)
 }
 
 #[cfg(test)]
@@ -352,7 +389,7 @@ mod tests {
         let s = a.join(" ");
         let has = |flag: &str, p: &Path| s.contains(&format!("{flag} {}", p.display()));
         assert!(has("--firmware", &fw));
-        assert!(has("--sata-disk", &dir.join("disk.img")));
+        assert!(has("--sata-disk", &dir.join("disk.qcow2")));
         assert!(has("--cdrom", &iso));
         assert!(has("--tpm", &dir.join("tpm")));
         assert!(s.contains("--net user"));
