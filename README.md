@@ -110,12 +110,16 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 ```sh
 truncate -s 32G disk.img
 innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
-  --cdrom alpine-virt-x86_64.iso --sata-disk disk.img --window
+  --cdrom alpine-virt-x86_64.iso --sata-disk disk.img \
+  --efi-vars vm-vars.fd --tpm vm-tpm --window
 ```
 
 - `--cdrom ISO` puts the image in a SATA CD/DVD drive. UEFI firmware boots installer ISOs from it (tested in CI with Alpine Linux's installer).
 - `--sata-disk FILE` attaches a raw disk on the same SATA controller. Every OS sees SATA disks without extra drivers, the Windows installer included, unlike `--disk` (virtio, which is faster under Linux). Up to six SATA drives in all.
-- After installing, drop `--cdrom` and boot from the disk. Firmware settings (including boot entries) aren't saved between runs yet, so the disk needs the standard fallback boot loader `\EFI\BOOT\BOOTX64.EFI`. Windows always installs it; for Linux, pick the installer's "removable media" / fallback option if it asks (e.g. GRUB's `--removable`).
+- `--efi-vars FILE` keeps the firmware's settings and boot entries in a file (created on first use), so the installed system's boot entry is remembered. Without it, settings last only until the VM stops, and an installed disk boots only through the standard fallback path `\EFI\BOOT\BOOTX64.EFI`.
+- `--tpm DIR` adds a TPM 2.0 (Windows 11 requires one), with its state kept in `DIR`. It needs [swtpm](https://github.com/stefanberger/swtpm) installed (`apt install swtpm`, `dnf install swtpm`, `brew install swtpm`; not on Windows hosts yet). The firmware measures the boot into it, and Linux (`tpm_crb`) and Windows find it through ACPI.
+- When the guest reboots, the VM restarts (as a fresh VM, with disks, variables and TPM state carried over). `--no-reboot` stops it instead.
+- After installing, drop `--cdrom` and boot from the disk.
 - Use the firmware built by `tools/firmware/build-ovmf.sh` (below) to see the installer on screen. The keyboard works in firmware menus and boot loaders.
 
 ### Graphics: the virtual screen
@@ -135,7 +139,7 @@ tools/firmware/build-ovmf.sh ~/innkeep-fw     # about 2-10 minutes
 innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --disk ubuntu.raw --vnc 127.0.0.1:5900
 ```
 
-This is edk2's Cloud Hypervisor firmware with the QEMU video and virtio keyboard drivers added. The firmware draws its screens at 800x600, and Linux keeps using that screen through its built-in `simpledrm` driver. The prebuilt Cloud Hypervisor firmware only uses the serial console. CI builds this firmware on every run (the `innkeep-uefi-firmware` artifact).
+This is edk2's Cloud Hypervisor firmware with the QEMU video and virtio keyboard drivers added, TPM 2.0 support switched on, and its variables moved to a flash chip that `--efi-vars` provides. `BUILD_TYPE=DEBUG tools/firmware/build-ovmf.sh` builds `CLOUDHV-DEBUG.fd`, which writes a detailed log to `--firmware-log FILE`. The firmware draws its screens at 800x600, and Linux keeps using that screen through its built-in `simpledrm` driver. The prebuilt Cloud Hypervisor firmware only uses the serial console. CI builds this firmware on every run (the `innkeep-uefi-firmware` artifact).
 
 ### Raw test images
 
@@ -155,7 +159,7 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, the Bochs-compatible display adapter, keyboard and tablet input, an AHCI SATA controller with disks and CD/DVD drives, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, the Bochs-compatible display adapter, keyboard and tablet input, an AHCI SATA controller with disks and CD/DVD drives, a TPM 2.0 (CRB) device, the UEFI variable flash, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
 | `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state), PVH loader for UEFI firmware, ACPI tables (with a small AML encoder) and the MP table. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
@@ -170,7 +174,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard (done). Still to do: saving firmware settings, TPM 2.0 and Secure Boot for Windows 11.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Still to do: Secure Boot keys, and trying a Windows 11 install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 

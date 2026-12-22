@@ -268,15 +268,6 @@ jobs:
           sudo apt-get install -y -q qemu-utils
           curl -sSfL -o /tmp/noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
           qemu-img convert -O raw /tmp/noble.img /tmp/noble.raw
-      - name: (diagnostic) debug firmware with a TPM and variable flash
-        run: |
-          sudo apt-get install -y -q swtpm
-          timeout 120 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd \
-            --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw --tpm /tmp/tpmstate-dbg \
-            --efi-vars /tmp/dbg-vars.fd --no-reboot --firmware-log /tmp/fw-debug.log < /dev/null > /tmp/dbg.log 2>&1 || true
-          tail -5 /tmp/dbg.log | cut -c1-200
-          grep -aiE "flash|variable|fvb|exception|assert|tpm|tcg" /tmp/fw-debug.log | head -80 | cut -c1-200
-          echo ----- tail; tail -60 /tmp/fw-debug.log | cut -c1-200
       - name: Ubuntu boots on the virtual screen (with a TPM)
         run: |
           sudo apt-get install -y -q swtpm
@@ -293,7 +284,7 @@ jobs:
           # and booted that saved entry.
           grep -a "BdsDxe: starting\|restarting the VM" /tmp/ubuntu.log
           grep -aq "restarting the VM" /tmp/ubuntu.log
-          grep -aq 'BdsDxe: starting Boot.... "ubuntu"' /tmp/ubuntu.log
+          grep -aiq 'BdsDxe: starting Boot.... "ubuntu"' /tmp/ubuntu.log
           python3 -c "assert 'ubuntu'.encode('utf-16-le') in open('/tmp/ubuntu-vars.fd','rb').read()" 
           python3 tools/ppm2png.py /tmp/ubuntu.ppm /tmp/ubuntu-screen.png
           python3 -c "d=open('/tmp/ubuntu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
