@@ -409,8 +409,10 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     // Host keyboard and pointer: the PS/2 keyboard (connected below) and,
     // with a screen, a tablet for absolute pointer positions.
     let input = Input::new();
+    let mut virtio_keyboard = None;
     if display.is_some() {
         input.connect(devices.add_tablet()?);
+        virtio_keyboard = Some(devices.add_virtio_keyboard()?);
     }
     let mut cmdline = args.cmdline.clone();
     cmdline.push_str(&devices.cmdline);
@@ -509,7 +511,10 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     let (keyboard_dev, keyboard) =
         Shared::new(I8042::new().with_irq(Arc::clone(&irq_line), KEYBOARD_IRQ));
     pio.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(keyboard_dev));
-    input.connect(Arc::new(I8042Keyboard(keyboard)));
+    match virtio_keyboard {
+        Some(feed) => input.connect(Arc::new(devices::KeyboardRouter::new(feed, keyboard))),
+        None => input.connect(Arc::new(I8042Keyboard(keyboard))),
+    }
     pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
     pio.insert(EXIT_PORT, 1, Box::new(ExitDevice));
     pio.insert(

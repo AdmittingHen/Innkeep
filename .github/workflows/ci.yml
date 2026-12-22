@@ -118,7 +118,7 @@ jobs:
           grep -q "INNKEEP-NET-OK" /tmp/net-received
           grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/boot2.log
           grep -q "guest powered off with exit code 0" /tmp/boot2.log
-          grep -q "INNKEEP-TEST: pci devices: 6" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: pci devices: 7" /tmp/boot2.log
           grep -q "INNKEEP-TEST: sata disk sector 0: INNKEEP-SATA-SECTOR0" /tmp/boot2.log
           grep -q "INNKEEP-TEST: cdrom volume: INNKEEP_TEST_CD" /tmp/boot2.log
           grep -q "INNKEEP-TEST: virtio uses MSI-X" /tmp/boot2.log
@@ -188,6 +188,15 @@ jobs:
             --firmware /tmp/CLOUDHV.fd --memory-mib 512 < /dev/null > /tmp/uefi.log 2>&1 || true
           tr -d '\000' < /tmp/uefi.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | head -c 3000
           grep -aq "BdsDxe: No bootable option or device was found" /tmp/uefi.log
+      - name: Firmware menus take keys from the virtual keyboard
+        run: |
+          python3 tools/vnc-keys.py 127.0.0.1:5901 /tmp/fwkeys.log "Press any key to enter the Boot Manager Menu" 0xff0d > /tmp/fwkeys-client.log 2>&1 &
+          timeout 45 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
+            --vnc 127.0.0.1:5901 --screenshot /tmp/fwkeys.ppm < /dev/null > /tmp/fwkeys.log 2>&1 || true
+          cat /tmp/fwkeys-client.log
+          tr -d '\000' < /tmp/fwkeys.log | sed 's/\x1b\[[0-9;]*[A-Za-z]/ /g' | tr -s ' ' | tail -c 2500
+          python3 tools/ppm2png.py /tmp/fwkeys.ppm /tmp/boot-manager-screen.png || true
+          grep -aq "select boot device" /tmp/fwkeys.log
       - name: Get an Ubuntu 24.04 cloud image
         run: |
           sudo apt-get install -y -q qemu-utils
@@ -251,6 +260,15 @@ jobs:
           tr -d '\000' < /tmp/fw.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | head -c 3000
           python3 tools/ppm2png.py /tmp/fw.ppm /tmp/firmware-screen.png
           python3 -c "d=open('/tmp/fw.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
+      - name: Firmware menus take keys from the virtual keyboard
+        run: |
+          python3 tools/vnc-keys.py 127.0.0.1:5901 /tmp/fwkeys.log "Press any key to enter the Boot Manager Menu" 0xff0d > /tmp/fwkeys-client.log 2>&1 &
+          timeout 45 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
+            --vnc 127.0.0.1:5901 --screenshot /tmp/fwkeys.ppm < /dev/null > /tmp/fwkeys.log 2>&1 || true
+          cat /tmp/fwkeys-client.log
+          tr -d '\000' < /tmp/fwkeys.log | sed 's/\x1b\[[0-9;]*[A-Za-z]/ /g' | tr -s ' ' | tail -c 2500
+          python3 tools/ppm2png.py /tmp/fwkeys.ppm /tmp/boot-manager-screen.png || true
+          grep -aq "select boot device" /tmp/fwkeys.log
       - name: Get an Ubuntu 24.04 cloud image
         run: |
           sudo apt-get install -y -q qemu-utils

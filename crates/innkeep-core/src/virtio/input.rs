@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! virtio-input (virtio 1.x, section 5.8) as an absolute pointing device: a
-//! tablet. Absolute positions make the guest's pointer follow the host's
-//! exactly, with no acceleration or drift, unlike a relative PS/2 mouse.
-//! Linux drives it with `virtio_input`; Windows with the virtio-win drivers.
+//! virtio-input (virtio 1.x, section 5.8) devices:
+//! - a tablet (absolute pointer): the guest's pointer follows the host's
+//!   exactly, with no acceleration or drift, unlike a relative PS/2 mouse;
+//! - a keyboard, which UEFI firmware (OVMF's VirtioInputDxe) can use.
+//!
+//! Linux drives them with `virtio_input`; Windows with the virtio-win drivers.
 
 use std::collections::VecDeque;
 
@@ -38,7 +40,14 @@ const ABS_Y: u16 = 0x01;
 
 /// Range of the absolute axes.
 pub const ABS_MAX: u32 = 0x7FFF;
-const NAME: &[u8] = b"Innkeep Tablet";
+/// Highest key code the keyboard reports.
+const MAX_KEY: u16 = 127;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Tablet,
+    Keyboard,
+}
 /// Events held while the guest has no buffers posted.
 const MAX_PENDING: usize = 1024;
 
@@ -60,18 +69,16 @@ impl Event {
     }
 }
 
-pub struct VirtioTablet {
+/// Kept under its old name: most uses are the tablet.
+pub type VirtioTablet = VirtioInput;
+
+pub struct VirtioInput {
+    kind: Kind,
     select: u8,
     subsel: u8,
     pending: VecDeque<Event>,
     buttons: u8,
     last: Option<(u32, u32)>,
-}
-
-impl Default for VirtioTablet {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 fn bitmap(codes: &[u16]) -> Vec<u8> {
@@ -87,9 +94,19 @@ fn bitmap(codes: &[u16]) -> Vec<u8> {
     b
 }
 
-impl VirtioTablet {
+impl VirtioInput {
+    /// An absolute pointing device.
     pub fn new() -> Self {
+        Self::with_kind(Kind::Tablet)
+    }
+
+    pub fn keyboard() -> Self {
+        Self::with_kind(Kind::Keyboard)
+    }
+
+    fn with_kind(kind: Kind) -> Self {
         Self {
+            kind,
             select: 0,
             subsel: 0,
             pending: VecDeque::new(),
@@ -100,8 +117,22 @@ impl VirtioTablet {
 
     /// The `u` union for the current selection (empty: not supported).
     fn selected(&self) -> Vec<u8> {
+        if self.kind == Kind::Keyboard {
+            return match (self.select, self.subsel) {
+                (CFG_ID_NAME, _) => b"Innkeep Keyboard".to_vec(),
+                (CFG_ID_SERIAL, _) => b"0".to_vec(),
+                (CFG_ID_DEVIDS, _) => [6u16, 0x1AF4, 0x1101, 1]
+                    .iter()
+                    .flat_map(|v| v.to_le_bytes())
+                    .collect(),
+                (CFG_EV_BITS, s) if u16::from(s) == EV_KEY => {
+                    bitmap(&(1..=MAX_KEY).collect::<Vec<_>>())
+                }
+                _ => Vec::new(),
+            };
+        }
         match (self.select, self.subsel) {
-            (CFG_ID_NAME, _) => NAME.to_vec(),
+            (CFG_ID_NAME, _) => b"Innkeep Tablet".to_vec(),
             (CFG_ID_SERIAL, _) => b"0".to_vec(),
             (CFG_ID_DEVIDS, _) => {
                 // Bus type virtual (6), vendor/product/version.
@@ -159,6 +190,14 @@ impl VirtioTablet {
         self.push(EV_SYN, SYN_REPORT, 0);
     }
 
+    /// Queues a key press or release (Linux key code).
+    pub fn key(&mut self, key: u16, down: bool) {
+        if self.kind == Kind::Keyboard && (1..=MAX_KEY).contains(&key) {
+            self.push(EV_KEY, key, u32::from(down));
+            self.push(EV_SYN, SYN_REPORT, 0);
+        }
+    }
+
     /// Queues wheel steps (positive is up).
     pub fn wheel(&mut self, steps: i32) {
         self.push(EV_REL, REL_WHEEL, steps as u32);
@@ -183,7 +222,13 @@ impl VirtioTablet {
     }
 }
 
-impl VirtioDevice for VirtioTablet {
+impl Default for VirtioInput {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl VirtioDevice for VirtioInput {
     fn device_type(&self) -> u32 {
         TYPE_INPUT
     }
@@ -259,7 +304,11 @@ mod tests {
     #[test]
     fn describes_itself_as_a_tablet() {
         let mut t = VirtioTablet::new();
-        assert_eq!(config(&mut t, CFG_ID_NAME, 0), NAME);
+        assert_eq!(config(&mut t, CFG_ID_NAME, 0), b"Innkeep Tablet");
+        // No keyboard keys, so firmware doesn't take it for a keyboard.
+        assert!(config(&mut t, CFG_EV_BITS, EV_KEY as u8)[..16]
+            .iter()
+            .all(|&b| b == 0));
         assert_eq!(config(&mut t, CFG_EV_BITS, EV_ABS as u8), vec![0b11]);
         let keys = config(&mut t, CFG_EV_BITS, EV_KEY as u8);
         assert_eq!(keys.len(), 0x112 / 8 + 1);
@@ -267,6 +316,32 @@ mod tests {
         let abs = config(&mut t, CFG_ABS_INFO, ABS_X as u8);
         assert_eq!(u32::from_le_bytes(abs[4..8].try_into().unwrap()), ABS_MAX);
         assert!(config(&mut t, CFG_EV_BITS, 0x05).is_empty());
+    }
+
+    #[test]
+    fn keyboard_reports_keys() {
+        let mut k = VirtioInput::keyboard();
+        assert_eq!(config(&mut k, CFG_ID_NAME, 0), b"Innkeep Keyboard");
+        let keys = config(&mut k, CFG_EV_BITS, EV_KEY as u8);
+        assert_eq!(keys.len(), 16);
+        assert_eq!(keys[0], 0xFE); // keys 1-7
+        assert!(config(&mut k, CFG_EV_BITS, EV_ABS as u8).is_empty());
+        k.key(30, true);
+        assert_eq!(
+            k.pending.iter().copied().collect::<Vec<_>>(),
+            vec![
+                Event {
+                    kind: EV_KEY,
+                    code: 30,
+                    value: 1
+                },
+                Event {
+                    kind: EV_SYN,
+                    code: SYN_REPORT,
+                    value: 0
+                }
+            ]
+        );
     }
 
     #[test]

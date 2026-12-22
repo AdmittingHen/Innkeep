@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Builds edk2's Cloud Hypervisor firmware (OVMF CloudHvX64, PVH entry) with the
-# QEMU video driver added, so firmware screens appear on Innkeep's Bochs
-# display. Output: CLOUDHV.fd in the given directory (default: current dir).
+# Builds edk2's Cloud Hypervisor firmware (OVMF CloudHvX64, PVH entry) with
+# drivers added for Innkeep's devices:
+#   - QemuVideoDxe: firmware screens on the Bochs display;
+#   - VirtioInputDxe: keyboard (and tablet) in firmware menus.
+# Output: CLOUDHV.fd in the given directory (default: current dir).
 #
 #   tools/firmware/build-ovmf.sh [output-dir]
 #
@@ -18,16 +20,21 @@ if [ ! -d "$WORK/edk2" ]; then
 fi
 cd "$WORK/edk2"
 
-# Add QemuVideoDxe next to the graphics console in both the platform
+# Add each driver next to the graphics console in both the platform
 # description and the flash layout (idempotent).
-if ! grep -q QemuVideoDxe OvmfPkg/CloudHv/CloudHvX64.dsc; then
-    sed -i 's#^\(  MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf {\)#  OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf\n\1#' \
-        OvmfPkg/CloudHv/CloudHvX64.dsc
-    sed -i 's#^\(INF  MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf\)#INF  OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf\n\1#' \
-        OvmfPkg/CloudHv/CloudHvX64.fdf
-fi
-grep -q QemuVideoDxe OvmfPkg/CloudHv/CloudHvX64.dsc
-grep -q QemuVideoDxe OvmfPkg/CloudHv/CloudHvX64.fdf
+add_driver() {
+    local inf="$1"
+    if ! grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.dsc; then
+        sed -i "s#^\(  MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf {\)#  $inf\n\1#" \
+            OvmfPkg/CloudHv/CloudHvX64.dsc
+        sed -i "s#^\(INF  MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf\)#INF  $inf\n\1#" \
+            OvmfPkg/CloudHv/CloudHvX64.fdf
+    fi
+    grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.dsc
+    grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.fdf
+}
+add_driver OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
+add_driver OvmfPkg/VirtioInputDxe/VirtioInput.inf
 
 make -s -C BaseTools -j"$(nproc)"
 set +u

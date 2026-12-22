@@ -15,7 +15,7 @@ pub mod queue;
 pub mod tap;
 
 pub use block::VirtioBlock;
-pub use input::VirtioTablet;
+pub use input::{VirtioInput, VirtioTablet};
 pub use mmio::{cmdline_entry, VirtioMmio, MMIO_REGION_SIZE};
 pub use net::{mac_from_seed, NetBackend, VirtioNet};
 pub use queue::{Descriptor, DescriptorChain, Queue};

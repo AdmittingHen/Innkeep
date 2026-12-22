@@ -3,13 +3,15 @@
 //! - PCI (default): devices on a PCI bus with MSI-X, like other hypervisors;
 //! - MMIO: devices at fixed addresses, announced on the kernel command line.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use clap::ValueEnum;
+use innkeep_core::devices::I8042;
 use innkeep_core::input::InputSink;
 use innkeep_core::pci::{self, PciBus, VirtioPci};
 use innkeep_core::storage::{self, Ahci, Drive};
-use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioMmio, VirtioNet, VirtioTablet};
+use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioInput, VirtioMmio, VirtioNet};
 use innkeep_core::{GuestMemory, IrqLine, MmioBus, PioBus, Shared};
 
 /// Guest-physical base of the first virtio-mmio device.
@@ -36,17 +38,59 @@ pub type Starter = Box<dyn FnOnce() + Send>;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 type Deliver = Box<dyn FnMut(&[u8]) + Send>;
 
-/// Runs an update on the tablet and delivers the resulting events.
-type TabletFeed = Box<dyn Fn(&dyn Fn(&mut VirtioTablet)) + Send + Sync>;
+/// Runs an update on a virtio input device and delivers the resulting
+/// events. Returns false (doing nothing) while the guest has no driver
+/// running for the device.
+pub type InputFeed = Arc<dyn Fn(&dyn Fn(&mut VirtioInput)) -> bool + Send + Sync>;
 
-struct TabletInput(TabletFeed);
+struct TabletInput(InputFeed);
 
 impl InputSink for TabletInput {
     fn pointer(&self, x: u32, y: u32, width: u32, height: u32, buttons: u8) {
-        (self.0)(&|t: &mut VirtioTablet| t.pointer(x, y, width, height, buttons));
+        (self.0)(&|t: &mut VirtioInput| t.pointer(x, y, width, height, buttons));
     }
     fn wheel(&self, steps: i32) {
-        (self.0)(&|t: &mut VirtioTablet| t.wheel(steps));
+        (self.0)(&|t: &mut VirtioInput| t.wheel(steps));
+    }
+}
+
+/// Sends keys to the virtio keyboard while a guest driver runs it (UEFI
+/// firmware, Linux with `virtio_input`), and to the PS/2 keyboard otherwise
+/// (Windows, early boot). Only one of them gets each key, so the guest
+/// never sees it twice; a key's release goes where its press went.
+pub struct KeyboardRouter {
+    virtio: InputFeed,
+    ps2: Arc<Mutex<I8042>>,
+    pressed_on_virtio: Mutex<HashMap<u16, bool>>,
+}
+
+impl KeyboardRouter {
+    pub fn new(virtio: InputFeed, ps2: Arc<Mutex<I8042>>) -> Self {
+        Self {
+            virtio,
+            ps2,
+            pressed_on_virtio: Mutex::new(HashMap::new()),
+        }
+    }
+}
+
+impl InputSink for KeyboardRouter {
+    fn key(&self, key: u16, down: bool) {
+        let mut pressed = self.pressed_on_virtio.lock().expect("router lock");
+        let use_virtio = if down {
+            let delivered = (self.virtio)(&|k: &mut VirtioInput| k.key(key, true));
+            pressed.insert(key, delivered);
+            delivered
+        } else {
+            match pressed.remove(&key) {
+                Some(true) => (self.virtio)(&|k: &mut VirtioInput| k.key(key, false)),
+                Some(false) => false,
+                None => (self.virtio)(&|k: &mut VirtioInput| k.key(key, false)),
+            }
+        };
+        if !use_virtio {
+            self.ps2.lock().expect("i8042 lock").key(key, down);
+        }
     }
 }
 
@@ -227,8 +271,17 @@ impl DeviceSetup {
     /// Adds a virtio tablet (absolute pointer) and returns the handle that
     /// feeds it host pointer events.
     pub fn add_tablet(&mut self) -> Result<Arc<dyn InputSink>, String> {
-        let tablet = VirtioTablet::new();
-        let feed: TabletFeed = match self.transport {
+        let feed = self.add_input_device(VirtioInput::new())?;
+        Ok(Arc::new(TabletInput(feed)))
+    }
+
+    /// Adds a virtio keyboard and returns the handle that feeds it keys.
+    pub fn add_virtio_keyboard(&mut self) -> Result<InputFeed, String> {
+        self.add_input_device(VirtioInput::keyboard())
+    }
+
+    fn add_input_device(&mut self, tablet: VirtioInput) -> Result<InputFeed, String> {
+        let feed: InputFeed = match self.transport {
             Transport::Mmio => {
                 let (base, irq) = self.next_mmio_slot()?;
                 let (dev, shared) = Shared::new(
@@ -237,14 +290,16 @@ impl DeviceSetup {
                 );
                 self.mmio
                     .insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
-                Box::new(move |f: &dyn Fn(&mut VirtioTablet)| {
-                    let mut t = shared.lock().expect("tablet lock poisoned");
-                    if t.driver_ready() {
-                        t.with_queues(|d, q, m| {
-                            f(d);
-                            d.flush(q, m)
-                        });
+                Arc::new(move |f: &dyn Fn(&mut VirtioInput)| {
+                    let mut t = shared.lock().expect("input lock poisoned");
+                    if !t.driver_ready() {
+                        return false;
                     }
+                    t.with_queues(|d, q, m| {
+                        f(d);
+                        d.flush(q, m)
+                    });
+                    true
                 })
             }
             Transport::Pci => {
@@ -261,20 +316,23 @@ impl DeviceSetup {
                     .expect("pci lock")
                     .insert(slot, Box::new(dev));
                 let bus = Arc::clone(&self.pci);
-                Box::new(move |f: &dyn Fn(&mut VirtioTablet)| {
+                Arc::new(move |f: &dyn Fn(&mut VirtioInput)| {
                     let mut bus = bus.lock().expect("pci lock poisoned");
-                    if let Some(dev) = bus.device_mut::<VirtioPci<VirtioTablet>>(slot) {
-                        if dev.driver_ready() {
-                            dev.with_queues(0, |d, q, m| {
-                                f(d);
-                                d.flush(q, m)
-                            });
-                        }
+                    let Some(dev) = bus.device_mut::<VirtioPci<VirtioInput>>(slot) else {
+                        return false;
+                    };
+                    if !dev.driver_ready() {
+                        return false;
                     }
+                    dev.with_queues(0, |d, q, m| {
+                        f(d);
+                        d.flush(q, m)
+                    });
+                    true
                 })
             }
         };
-        Ok(Arc::new(TabletInput(feed)))
+        Ok(feed)
     }
 
     /// Adds a Bochs display adapter showing `display`.
