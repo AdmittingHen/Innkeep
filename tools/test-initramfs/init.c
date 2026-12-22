@@ -10,6 +10,8 @@
 //     waits for the reply
 //   - console: waits up to 15 s for a line typed on the serial console
 //   - display (if /bochs.ko is present): loads the driver, checks fb0
+//   - SATA (if /ahci.ko is present): reads /dev/sda sector 0 and the ISO
+//     volume descriptor from the CD drive (/dev/sr0)
 //   - VNC input (with innkeep_vnc_test on the command line): reads keys
 //     typed on the PS/2 keyboard from tty1 and a click from the tablet
 //
@@ -205,6 +207,38 @@ static void test_console_input(void) {
     }
 }
 
+static void test_sata(void) {
+    if (access("/ahci.ko", R_OK) != 0) return;
+    load_module("/libahci.ko");
+    say("INNKEEP-TEST: ahci driver load: %s\n", load_module("/ahci.ko") == 0 ? "ok" : "failed", 0);
+    // Wait for the drives to show up.
+    for (int i = 0; i < 50 && (access("/dev/sda", F_OK) != 0 || access("/dev/sr0", F_OK) != 0); i++)
+        usleep(100000);
+    char buf[2048];
+    int fd = open("/dev/sda", O_RDONLY);
+    if (fd >= 0 && read(fd, buf, 512) == 512) {
+        buf[24] = 0;
+        say("INNKEEP-TEST: sata disk sector 0: %s\n", buf, 0);
+    } else {
+        say("INNKEEP-TEST: sata disk: missing\n", 0, 0);
+    }
+    if (fd >= 0) close(fd);
+    // The ISO 9660 primary volume descriptor is block 16: "\1CD001", then
+    // the volume name at byte 40.
+    fd = open("/dev/sr0", O_RDONLY);
+    if (fd >= 0 && lseek(fd, 16 * 2048, SEEK_SET) >= 0 && read(fd, buf, 2048) == 2048 &&
+        memcmp(buf + 1, "CD001", 5) == 0) {
+        char name[33];
+        memcpy(name, buf + 40, 32);
+        name[32] = 0;
+        for (int i = 31; i >= 0 && name[i] == ' '; i--) name[i] = 0;
+        say("INNKEEP-TEST: cdrom volume: %s\n", name, 0);
+    } else {
+        say("INNKEEP-TEST: cdrom: unreadable\n", 0, 0);
+    }
+    if (fd >= 0) close(fd);
+}
+
 // Finds the /dev/input/eventN whose device is called `name`.
 static int open_input_named(const char *name) {
     for (int i = 0; i < 32; i++) {
@@ -288,6 +322,7 @@ int main(void) {
     test_cpus();
     test_pci();
     test_display();
+    test_sata();
     test_disk();
     test_net();
     test_console_input();

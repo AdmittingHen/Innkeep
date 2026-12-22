@@ -64,10 +64,12 @@ jobs:
           apt-get download "$mods" && dpkg-deb -x "$mods"_*.deb m
           zstd -dc $(find m -name 'bochs.ko.zst') > /tmp/bochs.ko
           zstd -dc $(find m -name 'virtio_input.ko.zst') > /tmp/virtio_input.ko
+          zstd -dc $(find m -name 'libahci.ko.zst') > /tmp/libahci.ko
+          zstd -dc $(find m -name 'ahci.ko.zst' -path '*/ata/*') > /tmp/ahci.ko
       - name: Build the test initramfs
         run: |
           gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c
-          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko
       - run: cargo build --release
       - name: Boot Linux into the test init
         run: |
@@ -79,6 +81,11 @@ jobs:
         run: |
           truncate -s 8M /tmp/disk.img
           printf 'INNKEEP-DISK-SECTOR0' | dd of=/tmp/disk.img conv=notrunc status=none
+          truncate -s 4M /tmp/sata.img
+          printf 'INNKEEP-SATA-SECTOR0' | dd of=/tmp/sata.img conv=notrunc status=none
+          sudo apt-get install -y -q xorriso
+          mkdir -p /tmp/isodir && echo hello > /tmp/isodir/hello.txt
+          xorriso -as mkisofs -quiet -V INNKEEP_TEST_CD -o /tmp/test.iso /tmp/isodir
           sudo ip tuntap add innkeep0 mode tap user "$(whoami)"
           sudo ip addr add 10.0.2.1/24 dev innkeep0
           sudo ip link set innkeep0 up
@@ -100,6 +107,7 @@ jobs:
             --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
             --cmdline "console=ttyS0 panic=-1 innkeep_vnc_test" \
             --cpus 4 --memory-mib 1024 --disk /tmp/disk.img --net tap:innkeep0 \
+            --sata-disk /tmp/sata.img --cdrom /tmp/test.iso \
             --screenshot /tmp/direct.ppm --vnc 127.0.0.1:5900 2>&1 | tee /tmp/boot2.log
           cat /tmp/vnc-client.log
           grep -q "INNKEEP-TEST: cpus online: 4" /tmp/boot2.log
@@ -110,7 +118,9 @@ jobs:
           grep -q "INNKEEP-NET-OK" /tmp/net-received
           grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/boot2.log
           grep -q "guest powered off with exit code 0" /tmp/boot2.log
-          grep -q "INNKEEP-TEST: pci devices: 5" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: pci devices: 6" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: sata disk sector 0: INNKEEP-SATA-SECTOR0" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: cdrom volume: INNKEEP_TEST_CD" /tmp/boot2.log
           grep -q "INNKEEP-TEST: virtio uses MSI-X" /tmp/boot2.log
           ! grep -q "probably buggy MP table" /tmp/boot2.log
           grep -q "INNKEEP-TEST: acpi: yes" /tmp/boot2.log
@@ -256,6 +266,19 @@ jobs:
           grep -aq "login:" /tmp/ubuntu.log
           python3 tools/ppm2png.py /tmp/ubuntu.ppm /tmp/ubuntu-screen.png
           python3 -c "d=open('/tmp/ubuntu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
+      - name: Boot the Alpine installer ISO from the CD drive
+        run: |
+          base=https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64
+          iso=$(curl -sSfL "$base/latest-releases.yaml" | awk '/file: alpine-virt-.*-x86_64.iso/{print $2; exit}')
+          echo "ISO: $iso"
+          curl -sSfL -o /tmp/alpine.iso "$base/$iso"
+          truncate -s 1G /tmp/target.img
+          timeout 180 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd \
+            --memory-mib 1024 --cdrom /tmp/alpine.iso --sata-disk /tmp/target.img \
+            --screenshot /tmp/alpine.ppm < /dev/null > /tmp/alpine.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/alpine.log | tr -d '\000' | grep -av "^\s*$" | tail -40
+          python3 tools/ppm2png.py /tmp/alpine.ppm /tmp/alpine-screen.png || true
+          grep -aq "login:" /tmp/alpine.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

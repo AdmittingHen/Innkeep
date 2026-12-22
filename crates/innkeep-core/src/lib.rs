@@ -14,6 +14,7 @@ pub mod error;
 pub mod input;
 pub mod memory;
 pub mod pci;
+pub mod storage;
 pub mod virtio;
 pub mod vmm;
 

@@ -31,17 +31,17 @@ const ID_LEN: usize = 20;
 const MAX_REQUEST: u64 = 16 << 20;
 
 #[cfg(unix)]
-fn read_at(f: &File, buf: &mut [u8], off: u64) -> io::Result<()> {
+pub(crate) fn read_at(f: &File, buf: &mut [u8], off: u64) -> io::Result<()> {
     std::os::unix::fs::FileExt::read_exact_at(f, buf, off)
 }
 
 #[cfg(unix)]
-fn write_at(f: &File, buf: &[u8], off: u64) -> io::Result<()> {
+pub(crate) fn write_at(f: &File, buf: &[u8], off: u64) -> io::Result<()> {
     std::os::unix::fs::FileExt::write_all_at(f, buf, off)
 }
 
 #[cfg(windows)]
-fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
+pub(crate) fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
     use std::os::windows::fs::FileExt;
     while !buf.is_empty() {
         let n = f.seek_read(buf, off)?;
@@ -55,7 +55,7 @@ fn read_at(f: &File, mut buf: &mut [u8], mut off: u64) -> io::Result<()> {
 }
 
 #[cfg(windows)]
-fn write_at(f: &File, mut buf: &[u8], mut off: u64) -> io::Result<()> {
+pub(crate) fn write_at(f: &File, mut buf: &[u8], mut off: u64) -> io::Result<()> {
     use std::os::windows::fs::FileExt;
     while !buf.is_empty() {
         let n = f.seek_write(buf, off)?;

@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use clap::ValueEnum;
 use innkeep_core::input::InputSink;
 use innkeep_core::pci::{self, PciBus, VirtioPci};
+use innkeep_core::storage::{self, Ahci, Drive};
 use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioMmio, VirtioNet, VirtioTablet};
 use innkeep_core::{GuestMemory, IrqLine, MmioBus, PioBus, Shared};
 
@@ -191,6 +192,35 @@ impl DeviceSetup {
                 })
                 .expect("spawn network thread");
         }));
+        Ok(())
+    }
+
+    /// Adds a SATA (AHCI) controller holding `drives`.
+    pub fn add_ahci(&mut self, drives: Vec<Drive>) -> Result<(), String> {
+        if !self.uses_pci() {
+            return Err("SATA drives need PCI devices (drop --virtio mmio)".into());
+        }
+        if drives.len() > storage::ahci::MAX_PORTS {
+            return Err(format!(
+                "at most {} SATA drives (disks and CD/DVD drives together)",
+                storage::ahci::MAX_PORTS
+            ));
+        }
+        let slot = self.next_pci_slot()?;
+        let intx = PciBus::intx_irq(slot).ok_or("no interrupt line for the SATA controller")?;
+        let mut ahci = Ahci::new(
+            Arc::clone(&self.memory),
+            Arc::clone(&self.irq),
+            PciBus::slot_window(slot),
+            intx,
+        );
+        for d in drives {
+            ahci.attach(d);
+        }
+        self.pci
+            .lock()
+            .expect("pci lock")
+            .insert(slot, Box::new(ahci));
         Ok(())
     }
 

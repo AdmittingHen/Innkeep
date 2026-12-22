@@ -20,6 +20,7 @@ use innkeep_core::devices::{
 };
 use innkeep_core::input::Input;
 use innkeep_core::pci::PciBus;
+use innkeep_core::storage::{AtaDisk, CdRom, Drive};
 use innkeep_core::{
     virtio, Accelerator, CpuEntry, GuestMemory, PioBus, RealModeEntry, RunOutcome, Shared, Vcpu,
     VmConfig, Vmm,
@@ -43,6 +44,7 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)] // parsed once at startup
 enum Command {
     /// List CPU backends and whether they work on this machine.
     Backends,
@@ -124,6 +126,17 @@ struct BootArgs {
     /// Repeat for more disks.
     #[arg(long)]
     disk: Vec<PathBuf>,
+
+    /// Raw disk image to attach as a SATA disk, which every OS (including
+    /// the Windows installer) supports without extra drivers. Repeat for
+    /// more disks (up to 6 SATA drives in all, with --cdrom).
+    #[arg(long, value_name = "FILE")]
+    sata_disk: Vec<PathBuf>,
+
+    /// ISO image to insert in a SATA CD/DVD drive (e.g. an OS installer).
+    /// Boots with --firmware.
+    #[arg(long, value_name = "ISO")]
+    cdrom: Option<PathBuf>,
 
     /// Attach the disks read-only.
     #[arg(long)]
@@ -359,6 +372,27 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             if args.read_only { ", read-only" } else { "" }
         );
         devices.add_disk(disk)?;
+    }
+    if !args.sata_disk.is_empty() || args.cdrom.is_some() {
+        let mut drives = Vec::new();
+        for (i, path) in args.sata_disk.iter().enumerate() {
+            let disk = AtaDisk::open(path, args.read_only, &format!("INNKEEP-SATA{i}"))
+                .map_err(|e| format!("cannot open disk {}: {e}", path.display()))?;
+            eprintln!(
+                "[innkeep] SATA disk: {} ({} MiB{})",
+                path.display(),
+                (disk.sectors() * 512) >> 20,
+                if args.read_only { ", read-only" } else { "" }
+            );
+            drives.push(Drive::Disk(disk));
+        }
+        if let Some(path) = &args.cdrom {
+            let cd = CdRom::open(path)
+                .map_err(|e| format!("cannot open ISO {}: {e}", path.display()))?;
+            eprintln!("[innkeep] CD/DVD: {}", path.display());
+            drives.push(Drive::Cdrom(cd));
+        }
+        devices.add_ahci(drives)?;
     }
     if let Some(spec) = &args.net {
         attach_net(spec, &mut devices)?;
