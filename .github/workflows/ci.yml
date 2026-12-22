@@ -265,7 +265,7 @@ jobs:
   whp-boot:
     name: boot on the Windows Hypervisor Platform
     runs-on: windows-latest
-    needs: linux-boot
+    needs: [linux-boot, firmware]
     timeout-minutes: 20
     defaults:
       run:
@@ -299,6 +299,18 @@ jobs:
           grep -q "INNKEEP-TEST: disk write ok" boot2.log
           grep -q "INNKEEP-TEST: virtiofs read: HELLO-FROM-THE-HOST" boot2.log
           grep -q "guest powered off with exit code 0" boot2.log
+      - uses: actions/download-artifact@v4
+        with:
+          name: innkeep-uefi-firmware
+          path: fw
+      - name: Ubuntu boots through UEFI from a qcow2 overlay on the cloud image
+        run: |
+          curl -sSfL -o noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+          ./target/release/innkeep disk create noble-top.qcow2 --backing noble.img
+          timeout 400 ./target/release/innkeep boot --backend whp --firmware fw/CLOUDHV.fd \
+            --cpus 2 --memory-mib 2048 --disk noble-top.qcow2 --net user < /dev/null > ubuntu.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -25
+          grep -aq "login:" ubuntu.log
 
   uefi-boot:
     name: boot UEFI firmware on KVM
