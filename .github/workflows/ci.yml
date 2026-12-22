@@ -339,8 +339,10 @@ jobs:
           run cpus2 --cpus 2
           run virtio-disk --disk /tmp/blank.img
           run usernet --net user
-          run usernet-debug --net user --firmware /tmp/fw/CLOUDHV-DEBUG.fd --firmware-log /tmp/v-net-fw.log 2>/dev/null || true
-          tail -20 /tmp/v-net-fw.log | cut -c1-160
+          timeout 60 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd --memory-mib 2048 \
+            --cdrom /tmp/alpine.iso --no-reboot --net user --firmware-log /tmp/v-net-fw.log \
+            < /dev/null > /tmp/v-net-dbg.log 2>&1 || true
+          echo "== usernet with debug firmware:"; tail -25 /tmp/v-net-fw.log | cut -c1-160
       - name: A saved VM (innkeep create / start) with 4 GiB
         run: |
           export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw
