@@ -513,6 +513,7 @@ impl Server {
                 let umask = a.u32()?;
                 let name = a.name()?;
                 let (_, full) = self.child(nodeid, name)?;
+                #[cfg_attr(not(unix), allow(unused_mut))]
                 let mut b = std::fs::DirBuilder::new();
                 #[cfg(unix)]
                 std::os::unix::fs::DirBuilderExt::mode(&mut b, (mode & !umask) & 0o7777);

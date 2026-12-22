@@ -126,7 +126,7 @@ jobs:
           grep -q "INNKEEP-NET-OK" /tmp/net-received
           grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/boot2.log
           grep -q "guest powered off with exit code 0" /tmp/boot2.log
-          grep -q "INNKEEP-TEST: pci devices: 7" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: pci devices: 8" /tmp/boot2.log
           grep -q "INNKEEP-TEST: sata disk sector 0: INNKEEP-SATA-SECTOR0" /tmp/boot2.log
           grep -q "INNKEEP-TEST: cdrom volume: INNKEEP_TEST_CD" /tmp/boot2.log
           grep -q "INNKEEP-TEST: tpm version: 2" /tmp/boot2.log
