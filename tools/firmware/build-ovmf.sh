@@ -57,6 +57,20 @@ grep -q "mFlashBase   = (UINT8 \*)(UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariable
 ! grep -q "PcdGet32 (PcdOvmfFdBaseAddress)" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FwBlockService.c
 grep -q "PcdOvmfFlashNvStorageVariableBase" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
 
+# Secure Boot with variables in flash but without SMM: edk2 refuses this
+# (halts), because the guest OS can then write the flash directly and
+# could replace the Secure Boot keys. Innkeep has no SMM yet, so allow it
+# with a warning: signature checks at boot work, but the key store isn't
+# protected from a guest kernel that is already compromised. (Fix: SMM, or
+# a host-side variable service.)
+# (edk2 sources use CRLF line endings.)
+perl -0pi -e 's/\r?\n\s*ASSERT \(FeaturePcdGet \(PcdSmmSmramRequire\) \|\| !FeaturePcdGet \(PcdSecureBootSupported\)\);\r?\n\s*CpuDeadLoop \(\);//' \
+    OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
+if grep -q "CpuDeadLoop ();" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c; then
+    echo "build-ovmf.sh: the Secure Boot patch no longer applies" >&2
+    exit 1
+fi
+
 add_driver OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
 add_driver OvmfPkg/VirtioInputDxe/VirtioInput.inf
 
