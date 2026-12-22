@@ -209,6 +209,14 @@ pub mod resource {
         o
     }
 
+    /// Memory32Fixed: a read/write register block.
+    pub fn memory32_fixed(base: u32, len: u32) -> Vec<u8> {
+        let mut o = vec![0x86, 9, 0, 1];
+        o.extend_from_slice(&base.to_le_bytes());
+        o.extend_from_slice(&len.to_le_bytes());
+        o
+    }
+
     pub fn end_tag() -> Vec<u8> {
         vec![0x79, 0]
     }

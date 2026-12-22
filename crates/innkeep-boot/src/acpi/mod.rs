@@ -45,6 +45,22 @@ pub struct AcpiConfig {
     pub pci_irqs: Vec<(u32, u32)>,
     /// PCIe memory-mapped configuration space (ECAM) base for bus 0.
     pub pci_ecam: Option<u64>,
+    /// A TPM 2.0 with the CRB interface: (register base, size, control
+    /// area address).
+    pub tpm_crb: Option<(u64, u64, u64)>,
+}
+
+/// The TPM2 table: a PC client TPM using the CRB start method.
+fn tpm2(control_area: u64) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&0u16.to_le_bytes()); // platform class: client
+    b.extend_from_slice(&0u16.to_le_bytes());
+    b.extend_from_slice(&control_area.to_le_bytes());
+    b.extend_from_slice(&7u32.to_le_bytes()); // start method: CRB
+    b.extend_from_slice(&[0; 12]); // start-method parameters
+    b.extend_from_slice(&0u32.to_le_bytes()); // log area length (none)
+    b.extend_from_slice(&0u64.to_le_bytes()); // log area address
+    table(b"TPM2", 4, &b)
 }
 
 fn checksum(bytes: &[u8]) -> u8 {
@@ -186,6 +202,17 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
     kbd.extend(aml::name_decl("_CRS", &aml::buffer(&kbd_crs)));
     sb.extend(aml::device("KBD0", &kbd));
 
+    if let Some((base, size, _)) = config.tpm_crb {
+        let mut crs = resource::memory32_fixed(base as u32, size as u32);
+        crs.extend(resource::end_tag());
+        let mut tpm = Vec::new();
+        tpm.extend(aml::name_decl("_HID", &aml::string("MSFT0101")));
+        tpm.extend(aml::name_decl("_CID", &aml::string("MSFT0101")));
+        tpm.extend(aml::name_decl("_UID", &aml::integer(1)));
+        tpm.extend(aml::name_decl("_CRS", &aml::buffer(&crs)));
+        sb.extend(aml::device("TPM0", &tpm));
+    }
+
     let mut body = aml::scope("\\_SB", &sb);
     body.extend(aml::name_decl(
         "\\_S5",
@@ -230,6 +257,10 @@ pub fn write_acpi_tables(memory: &GuestMemory, config: &AcpiConfig) -> Result<u6
         let mcfg_addr = place(&mcfg(base))?;
         xsdt_body.extend_from_slice(&mcfg_addr.to_le_bytes());
     }
+    if let Some((_, _, control)) = config.tpm_crb {
+        let tpm2_addr = place(&tpm2(control))?;
+        xsdt_body.extend_from_slice(&tpm2_addr.to_le_bytes());
+    }
     let xsdt_addr = place(&table(b"XSDT", 1, &xsdt_body))?;
 
     let mut rsdp = [0u8; 36];
@@ -272,6 +303,7 @@ mod tests {
             pci_window: Some((0xC000_0000, 0xCFFF_FFFF)),
             pci_irqs: (1..=8).map(|s| (s, 15 + s)).collect(),
             pci_ecam: Some(0xE800_0000),
+            tpm_crb: Some((0xFED4_0000, 0x5000, 0xFED4_0040)),
         };
         let rsdp_addr = write_acpi_tables(&mem, &cfg).unwrap();
         let rsdp = read(&mem, rsdp_addr, 36);
@@ -289,7 +321,15 @@ mod tests {
             .collect();
         let tables: Vec<Vec<u8>> = entries.iter().map(|a| read_table(&mem, *a)).collect();
         let sigs: Vec<&[u8]> = tables.iter().map(|t| &t[0..4]).collect();
-        assert_eq!(sigs, vec![&b"FACP"[..], &b"APIC"[..], &b"MCFG"[..]]);
+        assert_eq!(
+            sigs,
+            vec![&b"FACP"[..], &b"APIC"[..], &b"MCFG"[..], &b"TPM2"[..]]
+        );
+        assert_eq!(tables[3].len(), 76);
+        assert_eq!(
+            u64::from_le_bytes(tables[3][40..48].try_into().unwrap()),
+            0xFED4_0040
+        );
         assert_eq!(
             u64::from_le_bytes(tables[2][44..52].try_into().unwrap()),
             0xE800_0000
@@ -323,6 +363,7 @@ mod tests {
             pci_window: None,
             pci_irqs: vec![],
             pci_ecam: None,
+            tpm_crb: None,
         };
         write_acpi_tables(&mem, &cfg).unwrap();
     }
@@ -342,6 +383,7 @@ fn dump_tables_for_iasl() {
         pci_window: Some((0xC000_0000, 0xCFFF_FFFF)),
         pci_irqs: (1..=8).map(|s| (s, 15 + s)).collect(),
         pci_ecam: Some(0xE800_0000),
+        tpm_crb: None,
     };
     for (sig, t) in [
         ("DSDT", dsdt(&cfg)),

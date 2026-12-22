@@ -2,7 +2,8 @@
 # Builds edk2's Cloud Hypervisor firmware (OVMF CloudHvX64, PVH entry) with
 # drivers added for Innkeep's devices:
 #   - QemuVideoDxe: firmware screens on the Bochs display;
-#   - VirtioInputDxe: keyboard (and tablet) in firmware menus.
+#   - VirtioInputDxe: keyboard (and tablet) in firmware menus;
+# and TPM 2.0 support (measured boot) switched on.
 # Output: CLOUDHV.fd in the given directory (default: current dir).
 #
 #   tools/firmware/build-ovmf.sh [output-dir]
@@ -44,7 +45,8 @@ set --  # edksetup.sh reads the caller's arguments as its own options
 set -u
 TOOLCHAIN=GCC
 grep -q "^\*_GCC5_" Conf/tools_def.txt 2>/dev/null && ! grep -q "^\*_GCC_X64_CC_PATH" Conf/tools_def.txt && TOOLCHAIN=GCC5
-build -q -a X64 -t "$TOOLCHAIN" -b RELEASE -n "$(nproc)" -p OvmfPkg/CloudHv/CloudHvX64.dsc
+build -q -a X64 -t "$TOOLCHAIN" -b RELEASE -n "$(nproc)" -p OvmfPkg/CloudHv/CloudHvX64.dsc \
+    -D TPM2_ENABLE=TRUE
 
 mkdir -p "$OUT"
 cp "Build/CloudHvX64/RELEASE_$TOOLCHAIN/FV/CLOUDHV.fd" "$OUT/CLOUDHV.fd"

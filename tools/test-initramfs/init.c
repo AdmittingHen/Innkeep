@@ -12,6 +12,7 @@
 //   - display (if /bochs.ko is present): loads the driver, checks fb0
 //   - SATA (if /ahci.ko is present): reads /dev/sda sector 0 and the ISO
 //     volume descriptor from the CD drive (/dev/sr0)
+//   - TPM (if /dev/tpm0 exists): version, and TPM2_GetRandom answers
 //   - VNC input (with innkeep_vnc_test on the command line): reads keys
 //     typed on the PS/2 keyboard from tty1 and a click from the tablet
 //
@@ -239,6 +240,26 @@ static void test_sata(void) {
     if (fd >= 0) close(fd);
 }
 
+static void test_tpm(void) {
+    char ver[16];
+    first_line("/sys/class/tpm/tpm0/tpm_version_major", ver, sizeof ver);
+    if (!ver[0]) return;
+    say("INNKEEP-TEST: tpm version: %s\n", ver, 0);
+    int fd = open("/dev/tpm0", O_RDWR);
+    if (fd < 0) {
+        say("INNKEEP-TEST: tpm: cannot open /dev/tpm0\n", 0, 0);
+        return;
+    }
+    // TPM2_GetRandom(16): expect TPM_RC_SUCCESS and 16 bytes back.
+    unsigned char cmd[] = {0x80, 0x01, 0, 0, 0, 12, 0, 0, 0x01, 0x7B, 0, 16};
+    unsigned char rsp[64];
+    ssize_t n = -1;
+    if (write(fd, cmd, sizeof cmd) == (ssize_t)sizeof cmd) n = read(fd, rsp, sizeof rsp);
+    close(fd);
+    int ok = n == 28 && rsp[6] == 0 && rsp[7] == 0 && rsp[8] == 0 && rsp[9] == 0 && rsp[11] == 16;
+    say("INNKEEP-TEST: tpm GetRandom: %s\n", ok ? "ok" : "failed", 0);
+}
+
 // Finds the /dev/input/eventN whose device is called `name`.
 static int open_input_named(const char *name) {
     for (int i = 0; i < 32; i++) {
@@ -323,6 +344,7 @@ int main(void) {
     test_pci();
     test_display();
     test_sata();
+    test_tpm();
     test_disk();
     test_net();
     test_console_input();

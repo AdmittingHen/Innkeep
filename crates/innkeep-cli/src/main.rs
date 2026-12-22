@@ -3,6 +3,8 @@
 
 mod console;
 mod devices;
+#[cfg(unix)]
+mod tpm;
 mod vnc;
 #[cfg(feature = "window")]
 mod window;
@@ -137,6 +139,11 @@ struct BootArgs {
     /// Boots with --firmware.
     #[arg(long, value_name = "ISO")]
     cdrom: Option<PathBuf>,
+
+    /// Give the VM a TPM 2.0, keeping its state (keys, sealed data) in this
+    /// directory. Needs swtpm installed. Required by Windows 11.
+    #[arg(long, value_name = "DIR")]
+    tpm: Option<PathBuf>,
 
     /// Attach the disks read-only.
     #[arg(long)]
@@ -397,6 +404,12 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     if let Some(spec) = &args.net {
         attach_net(spec, &mut devices)?;
     }
+    if let Some(dir) = &args.tpm {
+        if args.no_acpi {
+            return Err("--tpm needs ACPI (drop --no-acpi)".into());
+        }
+        attach_tpm(dir, &mut devices)?;
+    }
     let display = if args.display || args.window || args.vnc.is_some() || args.screenshot.is_some()
     {
         let display =
@@ -442,6 +455,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
                 Vec::new()
             },
             pci_ecam: pci.then_some(innkeep_core::pci::PCI_ECAM_BASE),
+            tpm_crb: args.tpm.is_some().then_some((
+                innkeep_core::devices::TPM_CRB_BASE,
+                innkeep_core::devices::TPM_CRB_SIZE,
+                innkeep_core::devices::TPM_CRB_CONTROL,
+            )),
         };
         rsdp = Some(innkeep_boot::write_acpi_tables(&memory, &acpi).map_err(|e| e.to_string())?);
     }
@@ -653,6 +671,23 @@ fn run_window(
     _on_close: impl FnMut() + 'static,
 ) -> Result<(), String> {
     Err("this innkeep was built without window support (use --vnc)".into())
+}
+
+#[cfg(unix)]
+fn attach_tpm(dir: &std::path::Path, devices: &mut DeviceSetup) -> Result<(), String> {
+    let backend = tpm::Swtpm::start(dir)?;
+    eprintln!("[innkeep] TPM 2.0: swtpm, state in {}", dir.display());
+    devices.mmio.insert(
+        innkeep_core::devices::TPM_CRB_BASE,
+        innkeep_core::devices::TPM_CRB_SIZE,
+        Box::new(innkeep_core::devices::TpmCrb::new(Box::new(backend))),
+    );
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn attach_tpm(_dir: &std::path::Path, _devices: &mut DeviceSetup) -> Result<(), String> {
+    Err("--tpm isn't supported on this host yet (it needs swtpm over Unix sockets)".into())
 }
 
 /// Video memory for the display adapter.
