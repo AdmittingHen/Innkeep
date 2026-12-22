@@ -110,7 +110,7 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 `--display` gives the VM a display adapter compatible with the Bochs/QEMU "standard VGA" (PCI `1234:1111`, 16 MiB of video memory, up to 2560x1600). Linux drives it with its `bochs` driver, and the console appears on the screen. `--vnc` and `--screenshot` turn it on too.
 
 - `--vnc 127.0.0.1:5900` serves the screen over VNC. Connect with any VNC viewer (TigerVNC, RealVNC, Remmina, macOS Screen Sharing). There's no password yet, so keep it on `127.0.0.1` or a trusted network.
-- Keyboard and mouse work over VNC. The keyboard is a PS/2 keyboard, which every OS supports. Viewers that send physical keys (TigerVNC, Remmina, virt-viewer) work with any keyboard layout; others are read as a US layout. The mouse is a virtio tablet, so the guest pointer follows yours exactly. Linux needs the `virtio_input` module, which distros ship; firmware screens take the keyboard only.
+- Keyboard and mouse work over VNC. The keyboard is a PS/2 keyboard, which every OS supports. Viewers that send physical keys (TigerVNC, Remmina, virt-viewer) work with any keyboard layout; others are read as a US layout. The mouse is a virtio tablet, so the guest pointer follows yours exactly. Linux needs the `virtio_input` module, which distros ship. The firmware screens have no keyboard driver yet, so firmware menus only take keys on the serial console.
 - `--screenshot screen.ppm` saves the screen every 2 seconds and when the VM stops. `python3 tools/ppm2png.py screen.ppm screen.png` converts it to PNG.
 
 For firmware screens (and a screen for any UEFI guest, even one without the `bochs` driver), build the firmware with a video driver:
