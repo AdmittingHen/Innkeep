@@ -272,12 +272,19 @@ jobs:
           sudo apt-get install -y -q swtpm
           timeout 240 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd \
             --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw --tpm /tmp/tpmstate \
+            --efi-vars /tmp/ubuntu-vars.fd \
             --screenshot /tmp/ubuntu.ppm < /dev/null > /tmp/ubuntu.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -30
           grep -aE "simpledrm|efifb|fb0|drm|TPM|tpm" /tmp/ubuntu.log | head -20 || true
           grep -aq "login:" /tmp/ubuntu.log
           # The firmware measured the boot into the TPM and handed the log on.
           grep -aq "TPMEventLog=" /tmp/ubuntu.log
+          # Ubuntu's shim saved a boot entry and rebooted; the VM restarted
+          # and booted that saved entry.
+          grep -a "BdsDxe: starting\|restarting the VM" /tmp/ubuntu.log
+          grep -aq "restarting the VM" /tmp/ubuntu.log
+          grep -aq 'BdsDxe: starting Boot.... "ubuntu"' /tmp/ubuntu.log
+          python3 -c "assert 'ubuntu'.encode('utf-16-le') in open('/tmp/ubuntu-vars.fd','rb').read()" 
           python3 tools/ppm2png.py /tmp/ubuntu.ppm /tmp/ubuntu-screen.png
           python3 -c "d=open('/tmp/ubuntu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
       - name: Boot the Alpine installer ISO from the CD drive

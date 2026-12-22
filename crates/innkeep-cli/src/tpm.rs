@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use innkeep_core::devices::tpm_crb::{failure_response, TpmBackend};
@@ -17,11 +18,25 @@ const CMD_INIT: u32 = 2;
 /// Largest response accepted.
 const MAX_RESPONSE: usize = 4096;
 
+/// swtpm processes to stop before the VM restarts (they lock their state
+/// directory, so the next run's swtpm can't start until they're gone).
+static CHILDREN: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+
+/// Stops every swtpm this process started and waits for them to exit.
+pub fn stop_all() {
+    if let Ok(mut children) = CHILDREN.lock() {
+        for c in children.iter_mut() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+        children.clear();
+    }
+}
+
 pub struct Swtpm {
     data: UnixStream,
     /// Held open: swtpm (started with --terminate) exits when it closes.
     _ctrl: UnixStream,
-    _child: Child,
 }
 
 fn wait_connect(path: &Path) -> std::io::Result<UnixStream> {
@@ -78,11 +93,10 @@ impl Swtpm {
             ));
         }
         let data = wait_connect(&data_path).map_err(|e| format!("swtpm data channel: {e}"))?;
-        Ok(Self {
-            data,
-            _ctrl: ctrl,
-            _child: child,
-        })
+        if let Ok(mut children) = CHILDREN.lock() {
+            children.push(child);
+        }
+        Ok(Self { data, _ctrl: ctrl })
     }
 
     fn exchange(&mut self, command: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -126,6 +140,7 @@ mod tests {
         assert_eq!(&rsp[6..10], &[0, 0, 0, 0]);
         assert_eq!(rsp.len(), 10 + 2 + 8);
         drop(tpm);
+        stop_all();
         let _ = std::fs::remove_dir_all(dir);
     }
 }

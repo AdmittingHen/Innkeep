@@ -145,6 +145,16 @@ struct BootArgs {
     #[arg(long, value_name = "DIR")]
     tpm: Option<PathBuf>,
 
+    /// Keep the firmware's UEFI variables (boot entries, settings, Secure
+    /// Boot keys) in this file, created if missing. Works with the firmware
+    /// from tools/firmware/build-ovmf.sh.
+    #[arg(long, value_name = "FILE")]
+    efi_vars: Option<PathBuf>,
+
+    /// Stop when the guest reboots, instead of restarting it.
+    #[arg(long)]
+    no_reboot: bool,
+
     /// Attach the disks read-only.
     #[arg(long)]
     read_only: bool,
@@ -270,7 +280,7 @@ fn report_outcome(outcome: Result<RunOutcome, String>) -> Result<i32, String> {
             Ok(0)
         }
         RunOutcome::Reset => {
-            eprintln!("[innkeep] guest requested a reset; stopping");
+            eprintln!("[innkeep] guest rebooted; stopping (--no-reboot)");
             Ok(0)
         }
         RunOutcome::Shutdown(reason) => {
@@ -403,6 +413,18 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
     if let Some(spec) = &args.net {
         attach_net(spec, &mut devices)?;
+    }
+    if let Some(path) = &args.efi_vars {
+        if args.firmware.is_none() {
+            return Err("--efi-vars only applies with --firmware".into());
+        }
+        let flash = innkeep_core::devices::CfiFlash::open(path)
+            .map_err(|e| format!("cannot open UEFI variables {}: {e}", path.display()))?;
+        devices.mmio.insert(
+            innkeep_core::devices::VARS_FLASH_BASE,
+            innkeep_core::devices::VARS_FLASH_SIZE,
+            Box::new(flash),
+        );
     }
     if let Some(dir) = &args.tpm {
         if args.no_acpi {
@@ -599,6 +621,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
 
     let screenshot = args.screenshot.clone();
     let finish_display = display.clone();
+    let reboot = !args.no_reboot;
     let finish = move || -> ! {
         let outcome = done_rx
             .recv()
@@ -606,6 +629,10 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         console::restore_terminal();
         if let (Some(display), Some(path)) = (&finish_display, &screenshot) {
             save_screenshot(path, display);
+        }
+        if reboot && matches!(outcome, Ok(RunOutcome::Reset)) {
+            eprintln!("[innkeep] guest rebooted; restarting the VM");
+            restart_self();
         }
         let code = report_outcome(outcome.map_err(|e| format!("VM stopped with an error: {e}")));
         // Other vCPU threads may still be inside the hypervisor; end the process.
@@ -688,6 +715,36 @@ fn attach_tpm(dir: &std::path::Path, devices: &mut DeviceSetup) -> Result<(), St
 #[cfg(not(unix))]
 fn attach_tpm(_dir: &std::path::Path, _devices: &mut DeviceSetup) -> Result<(), String> {
     Err("--tpm isn't supported on this host yet (it needs swtpm over Unix sockets)".into())
+}
+
+/// Starts this program again with the same arguments, as a fresh VM: the
+/// simplest complete machine reset. Disks, UEFI variables and TPM state are
+/// in files and carry over.
+fn restart_self() -> ! {
+    #[cfg(unix)]
+    tpm::stop_all();
+    let exe = std::env::current_exe().unwrap_or_else(|_| "innkeep".into());
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Only returns on failure. Open sockets and devices close on exec.
+        let err = std::process::Command::new(&exe).args(&args).exec();
+        eprintln!("innkeep: cannot restart: {err}");
+        std::process::exit(125);
+    }
+    #[cfg(not(unix))]
+    {
+        let code = std::process::Command::new(&exe)
+            .args(&args)
+            .status()
+            .map(|s| s.code().unwrap_or(125))
+            .unwrap_or_else(|e| {
+                eprintln!("innkeep: cannot restart: {e}");
+                125
+            });
+        std::process::exit(code);
+    }
 }
 
 /// Video memory for the display adapter.

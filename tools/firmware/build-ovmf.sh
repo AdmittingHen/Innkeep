@@ -3,7 +3,10 @@
 # drivers added for Innkeep's devices:
 #   - QemuVideoDxe: firmware screens on the Bochs display;
 #   - VirtioInputDxe: keyboard (and tablet) in firmware menus;
-# and TPM 2.0 support (measured boot) switched on.
+# TPM 2.0 support (measured boot) switched on; and UEFI variables kept in a
+# CFI flash chip at 0xFFC00000 (Innkeep's --efi-vars file), so boot entries
+# and settings survive restarts. Without --efi-vars the firmware falls back
+# to variables in RAM, as before.
 # Output: CLOUDHV.fd in the given directory (default: current dir).
 #
 #   tools/firmware/build-ovmf.sh [output-dir]
@@ -34,6 +37,22 @@ add_driver() {
     grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.dsc
     grep -q "$inf" OvmfPkg/CloudHv/CloudHvX64.fdf
 }
+# Variable flash: the Cloud Hypervisor image has no variable region and
+# keeps variables in RAM. Point the variable store at its own flash chip
+# (where QEMU puts flash) and make the flash driver address that chip
+# rather than the boot image.
+VARS_FLASH_BASE=0xFFC00000
+sed -i "s#^SET gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFlashNvStorageVariableBase = .*#SET gUefiOvmfPkgTokenSpaceGuid.PcdOvmfFlashNvStorageVariableBase = $VARS_FLASH_BASE#" \
+    OvmfPkg/CloudHv/CloudHvDefines.fdf.inc
+sed -i 's#mFlashBase   = (UINT8 \*)(UINTN)PcdGet32 (PcdOvmfFdBaseAddress);#mFlashBase   = (UINT8 *)(UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariableBase);#' \
+    OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
+sed -i 's#(UINT8 \*)FwVolHeader - PcdGet32 (PcdOvmfFdBaseAddress);#(UINT8 *)FwVolHeader - PcdGet32 (PcdOvmfFlashNvStorageVariableBase);#; s#BaseAddress = (UINTN)PcdGet32 (PcdOvmfFdBaseAddress);#BaseAddress = (UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariableBase);#' \
+    OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FwBlockService.c
+grep -q "PcdOvmfFlashNvStorageVariableBase = $VARS_FLASH_BASE" OvmfPkg/CloudHv/CloudHvDefines.fdf.inc
+grep -q "mFlashBase   = (UINT8 \*)(UINTN)PcdGet32 (PcdOvmfFlashNvStorageVariableBase)" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
+! grep -q "PcdGet32 (PcdOvmfFdBaseAddress)" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/FwBlockService.c
+grep -q "PcdOvmfFlashNvStorageVariableBase" OvmfPkg/QemuFlashFvbServicesRuntimeDxe/QemuFlash.c
+
 add_driver OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
 add_driver OvmfPkg/VirtioInputDxe/VirtioInput.inf
 
