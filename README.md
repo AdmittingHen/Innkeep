@@ -106,7 +106,11 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 - Virtio devices sit on a PCI bus by default, like on other hypervisors (`lspci` in the guest shows them). `--virtio mmio` uses the simpler memory-mapped transport instead.
 - The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
 
-### Saved VMs: create, start, list, delete
+### The manager app
+
+`innkeep-manager` is the desktop app (installed by the installers alongside `innkeep`): a list of your VMs with buttons to create, start, shut down, power off and delete them, a settings page (memory, CPUs, CD/DVD, network, display, TPM), snapshots, and each VM's console output. It works on the same VMs as the commands below, and runs each VM in its own `innkeep start` process.
+
+### Saved VMs: create, start, stop, list, delete
 
 The easy way to make a VM you'll keep. Build the firmware once into Innkeep's data folder:
 
@@ -114,6 +118,7 @@ The easy way to make a VM you'll keep. Build the firmware once into Innkeep's da
 tools/firmware/build-ovmf.sh ~/.local/share/innkeep/firmware    # Linux; see below for other hosts
 innkeep create alpine --os linux --iso alpine-virt-x86_64.iso --disk-size 16G
 innkeep start alpine          # opens a window; --headless or --vnc 127.0.0.1:5900 instead
+innkeep stop alpine           # presses the power button; --force powers off at once
 innkeep list
 innkeep start alpine --no-cdrom   # after installing
 innkeep delete alpine --yes
@@ -122,6 +127,8 @@ innkeep delete alpine --yes
 - Each VM is a folder holding `vm.toml` (its settings, plain text you can edit), the disk, the UEFI variables and the TPM state. The data folder is `~/.local/share/innkeep` on Linux, `~/Library/Application Support/Innkeep` on macOS and `%APPDATA%\Innkeep` on Windows; set `INNKEEP_HOME` to use another. `INNKEEP_FIRMWARE` points at a firmware file or folder elsewhere.
 - `--os windows` sets up what Windows 11 expects: 4 GiB, 4 CPUs, a SATA disk, a TPM and Secure Boot with Microsoft's keys. `--os linux` gives 2 GiB, 2 CPUs and a virtio disk with Secure Boot; `--os other` a SATA disk without Secure Boot. `--memory-mib`, `--cpus`, `--net` and `--no-secure-boot` change the defaults.
 - Disks are qcow2 images: a 64G disk starts at a few hundred KiB and grows as the guest writes.
+- `innkeep create NAME --import IMAGE` starts from a copy of an existing disk (raw or qcow2), e.g. a cloud image; `--disk-size` then enlarges it. `innkeep modify NAME --memory-mib 4096 --cdrom other.iso` (and `--cpus`, `--eject`, `--net`, `--display`, `--tpm on|off`) changes settings while the VM is off.
+- `innkeep stop` presses the VM's ACPI power button, so the guest shuts down cleanly (any modern OS does), and waits for it. Running VMs listen for these requests on 127.0.0.1, guarded by a random token kept in the VM's folder.
 - Options after `--` go straight to `innkeep boot` (e.g. `innkeep start alpine -- --no-reboot`).
 - VMs can have more than 3 GiB of memory (up to 1 TiB); as on a PC, memory past 3 GiB appears above 4 GiB.
 
@@ -142,6 +149,7 @@ Snapshots work on a shut-down VM and keep its disks, UEFI variables and TPM stat
 innkeep disk create data.qcow2 --size 64G         # grows as it's used; --format raw for a plain file
 innkeep disk create top.qcow2 --backing base.img  # only stores changes to base.img
 innkeep disk info top.qcow2                       # format, sizes and backing chain
+innkeep disk resize data.qcow2 128G               # then grow the partition inside the guest
 innkeep disk convert disk.qcow2 disk.raw --format raw
 ```
 
@@ -222,7 +230,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots (done). Still to do: trying a Windows 11 install.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button and the manager app (done). Still to do: trying a Windows 11 install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 

@@ -74,6 +74,7 @@ Update-SessionPath
 if ($Uninstall) {
     if ((Have cargo) -and ((cargo install --list) -match '^innkeep-cli ')) {
         cargo uninstall innkeep-cli
+        if ((cargo install --list) -match '^innkeep-manager ') { cargo uninstall innkeep-manager }
         Say "innkeep removed. The source in $SrcDir was left in place."
     } else {
         Say 'innkeep is not installed through cargo; nothing to do.'
@@ -137,6 +138,9 @@ if ($scriptDir -and (Test-Path (Join-Path $scriptDir 'crates\innkeep-cli\Cargo.t
 Say 'Building Innkeep (the first build takes a few minutes)'
 cargo install --locked --path (Join-Path $Src 'crates\innkeep-cli') --force
 if ($LASTEXITCODE -ne 0) { Die 'the build failed' }
+Say 'Building the Innkeep manager app'
+cargo install --locked --path (Join-Path $Src 'crates\innkeep-manager') --force
+if ($LASTEXITCODE -ne 0) { Die 'the manager app failed to build' }
 
 $bin = Join-Path $env:USERPROFILE '.cargo\bin\innkeep.exe'
 if (-not (Test-Path $bin)) { Die 'build finished but innkeep.exe was not found' }
@@ -144,4 +148,4 @@ if (-not (Test-Path $bin)) { Die 'build finished but innkeep.exe was not found' 
 Say "Installed: $bin"
 & $bin backends
 Warn 'On Windows only the emulator backend works so far; the Windows Hypervisor Platform backend is on the roadmap.'
-Say 'Try it:  innkeep run --demo   (open a new terminal first if "innkeep" is not found)'
+Say 'Try it:  innkeep run --demo, or open the app: innkeep-manager   (open a new terminal first if they are not found)'

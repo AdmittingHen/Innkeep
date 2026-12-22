@@ -11,7 +11,8 @@
 #   1. Checks for git and a C linker; offers to install them if missing.
 #   2. Installs Rust with rustup if `cargo` is missing.
 #   3. Gets the source (this checkout, or clones/updates ~/.local/src/Innkeep).
-#   4. Builds and installs the `innkeep` command into ~/.cargo/bin.
+#   4. Builds and installs the `innkeep` command and the `innkeep-manager`
+#      app into ~/.cargo/bin.
 #   5. On Linux, checks that KVM is usable and offers to fix permissions.
 #
 # Options and environment:
@@ -75,6 +76,8 @@ esac
 if [ "$UNINSTALL" = 1 ]; then
     if have cargo && cargo install --list | grep -q '^innkeep-cli '; then
         cargo uninstall innkeep-cli
+        cargo install --list | grep -q '^innkeep-manager ' && cargo uninstall innkeep-manager
+        rm -f "$HOME/.local/share/applications/innkeep.desktop"
         say "innkeep removed. The source in $SRC_DIR was left in place."
     else
         say "innkeep is not installed through cargo; nothing to do."
@@ -159,10 +162,26 @@ fi
 
 say "Building Innkeep (the first build takes a minute or two)"
 cargo install --locked --path "$SRC/crates/innkeep-cli" --force
+say "Building the Innkeep manager app"
+cargo install --locked --path "$SRC/crates/innkeep-manager" --force
 
 BIN="$HOME/.cargo/bin/innkeep"
 [ -x "$BIN" ] || BIN="$(command -v innkeep || true)"
 [ -n "$BIN" ] || die "build finished but the innkeep command was not found"
+
+# A menu entry for the manager app.
+if [ "$OS" = Linux ] && [ -x "$HOME/.cargo/bin/innkeep-manager" ]; then
+    mkdir -p "$HOME/.local/share/applications"
+    cat > "$HOME/.local/share/applications/innkeep.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Innkeep
+Comment=Create and run virtual machines
+Exec=$HOME/.cargo/bin/innkeep-manager
+Icon=computer
+Categories=System;Emulator;
+DESKTOP
+fi
 
 # ---- 5. KVM (Linux) -------------------------------------------------------------
 
@@ -187,4 +206,4 @@ case ":$PATH:" in
     *":$HOME/.cargo/bin:"*) ;;
     *) warn "~/.cargo/bin is not on your PATH yet. Open a new terminal, or run: . \"\$HOME/.cargo/env\"" ;;
 esac
-say "Try it:  innkeep run --demo"
+say "Try it:  innkeep run --demo, or open the app: innkeep-manager"

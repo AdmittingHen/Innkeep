@@ -67,7 +67,13 @@ enum Command {
     /// shuts down cleanly), or power it off at once with --force.
     Stop(StopArgs),
     /// List VMs.
-    List,
+    List {
+        /// Print JSON (for scripts and the manager app).
+        #[arg(long)]
+        json: bool,
+    },
+    /// Change a VM's settings (most need the VM shut down).
+    Modify(ModifyArgs),
     /// Delete a VM and all its files.
     Delete(DeleteArgs),
     /// Make, inspect and convert disk images (qcow2 and raw).
@@ -80,6 +86,30 @@ enum Command {
         #[command(subcommand)]
         command: snapshot::SnapshotCommand,
     },
+}
+
+#[derive(Args)]
+struct ModifyArgs {
+    name: String,
+    #[arg(long)]
+    memory_mib: Option<u64>,
+    #[arg(long)]
+    cpus: Option<u32>,
+    /// Put an ISO in the CD/DVD drive.
+    #[arg(long, value_name = "ISO", conflicts_with = "eject")]
+    cdrom: Option<PathBuf>,
+    /// Empty the CD/DVD drive.
+    #[arg(long)]
+    eject: bool,
+    /// `user`, `user,hostfwd=tcp:HOSTPORT-:GUESTPORT`, `tap:NAME` or `none`.
+    #[arg(long)]
+    net: Option<String>,
+    /// `window`, `vnc:ADDR` or `none`.
+    #[arg(long)]
+    display: Option<String>,
+    /// TPM 2.0: `on` or `off`.
+    #[arg(long, value_name = "on|off")]
+    tpm: Option<String>,
 }
 
 #[derive(Args)]
@@ -293,7 +323,101 @@ fn cmd_stop(a: StopArgs) -> Result<ExitCode, String> {
     ))
 }
 
-fn cmd_list() -> Result<ExitCode, String> {
+fn on_off(s: &str) -> Result<bool, String> {
+    match s {
+        "on" | "yes" | "true" => Ok(true),
+        "off" | "no" | "false" => Ok(false),
+        _ => Err(format!("`{s}`: use on or off")),
+    }
+}
+
+fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
+    vm::check_name(&a.name)?;
+    let dir = vm::vm_dir(&a.name);
+    if !dir.join(vm::CONFIG_FILE).is_file() {
+        return Err(format!("no VM called `{}` (see `innkeep list`)", a.name));
+    }
+    if vm::running_pid(&dir).is_some() {
+        return Err(format!(
+            "VM `{}` is running; shut it down to change its settings",
+            a.name
+        ));
+    }
+    let mut cfg = vm::VmConfig::load(&dir)?;
+    if let Some(m) = a.memory_mib {
+        if !(16..=MAX_MEMORY_MIB as u64).contains(&m) {
+            return Err(format!("memory must be 16-{MAX_MEMORY_MIB} MiB"));
+        }
+        cfg.memory_mib = m;
+    }
+    if let Some(c) = a.cpus {
+        if !(1..=64).contains(&c) {
+            return Err("CPUs must be 1-64".into());
+        }
+        cfg.cpus = c;
+    }
+    if let Some(iso) = &a.cdrom {
+        let iso = iso
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", iso.display()))?;
+        cfg.cdrom = iso.display().to_string();
+    }
+    if a.eject {
+        cfg.cdrom.clear();
+    }
+    if let Some(n) = a.net {
+        if !(n == "none" || n == "user" || n.starts_with("user,") || n.starts_with("tap:")) {
+            return Err(format!(
+                "network `{n}`: use user, user,hostfwd=..., tap:NAME or none"
+            ));
+        }
+        if let Some(opts) = n.strip_prefix("user,") {
+            innkeep_core::usernet::UserNetConfig::parse(opts)
+                .map_err(|e| format!("network `{n}`: {e}"))?;
+        }
+        cfg.network = n;
+    }
+    if let Some(d) = a.display {
+        if !(d == "window" || d == "none" || d.starts_with("vnc:")) {
+            return Err(format!("display `{d}`: use window, vnc:ADDR or none"));
+        }
+        cfg.display = d;
+    }
+    if let Some(t) = &a.tpm {
+        cfg.tpm = on_off(t)?;
+    }
+    cfg.save(&dir)?;
+    println!("Updated VM `{}`.", a.name);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_list(json: bool) -> Result<ExitCode, String> {
+    if json {
+        let dir = vm::vms_dir();
+        let mut vms = Vec::new();
+        let mut names: Vec<_> = std::fs::read_dir(&dir)
+            .map(|rd| {
+                rd.flatten()
+                    .filter(|e| e.path().join(vm::CONFIG_FILE).is_file())
+                    .map(|e| e.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort();
+        for n in names {
+            let d = dir.join(&n);
+            let mut v = match vm::VmConfig::load(&d) {
+                Ok(c) => serde_json::to_value(c).map_err(|e| e.to_string())?,
+                Err(e) => serde_json::json!({ "error": e }),
+            };
+            v["name"] = n.into();
+            v["dir"] = d.display().to_string().into();
+            v["running"] = vm::running_pid(&d).is_some().into();
+            vms.push(v);
+        }
+        println!("{}", serde_json::Value::Array(vms));
+        return Ok(ExitCode::SUCCESS);
+    }
     let dir = vm::vms_dir();
     let mut names: Vec<_> = std::fs::read_dir(&dir)
         .map(|rd| {
@@ -1251,7 +1375,8 @@ fn main() -> ExitCode {
         Command::Create(args) => cmd_create(args),
         Command::Start(args) => cmd_start(args),
         Command::Stop(args) => cmd_stop(args),
-        Command::List => cmd_list(),
+        Command::List { json } => cmd_list(json),
+        Command::Modify(args) => cmd_modify(args),
         Command::Delete(args) => cmd_delete(args),
         Command::Disk(cmd) => diskcmd::run(cmd),
         Command::Snapshot { vm, command } => snapshot::run(&vm, command),

@@ -1,0 +1,16 @@
+[package]
+name = "innkeep-manager"
+description = "Innkeep's desktop app: create, start, stop and snapshot VMs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "innkeep-manager"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.30", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -382,6 +382,16 @@ jobs:
           ! test -e /tmp/ikhome/vms/noble/control
           ! test -e /tmp/ikhome/vms/noble/innkeep.pid
           qemu-img check /tmp/ikhome/vms/noble/disk.qcow2
+      - name: The manager app shows the VMs (on a virtual X screen)
+        run: |
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri libegl1
+          cargo build --release -p innkeep-manager
+          export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw
+          m=./target/release/innkeep-manager
+          timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" $m --select noble --screenshot /tmp/manager.ppm
+          timeout 60 xvfb-run -a -s "-screen 0 1280x800x24" $m --select alpine --tab snapshots --screenshot /tmp/manager-snaps.ppm
+          python3 tools/ppm2png.py /tmp/manager.ppm /tmp/manager-screen.png
+          python3 tools/ppm2png.py /tmp/manager-snaps.ppm /tmp/manager-snapshots-screen.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

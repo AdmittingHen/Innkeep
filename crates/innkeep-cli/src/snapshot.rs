@@ -34,7 +34,11 @@ pub enum SnapshotCommand {
         description: String,
     },
     /// List snapshots; `*` marks the one the VM is running from.
-    List,
+    List {
+        /// Print JSON (for scripts and the manager app).
+        #[arg(long)]
+        json: bool,
+    },
     /// Go back to snapshot NAME, discarding changes made since the VM was
     /// last at a snapshot.
     Revert {
@@ -169,8 +173,8 @@ pub fn run(vm_name: &str, cmd: SnapshotCommand) -> Result<ExitCode, String> {
     }
     let cfg = vm::VmConfig::load(&dir)?;
     let disks = disk_files(&cfg, &dir)?;
-    if let SnapshotCommand::List = cmd {
-        return list(&dir, &disks);
+    if let SnapshotCommand::List { json } = cmd {
+        return list(&dir, &disks, json);
     }
     if let Some(pid) = vm::running_pid(&dir) {
         return Err(format!(
@@ -181,12 +185,29 @@ pub fn run(vm_name: &str, cmd: SnapshotCommand) -> Result<ExitCode, String> {
         SnapshotCommand::Take { name, description } => take(&dir, &disks, &name, description),
         SnapshotCommand::Revert { name, yes } => revert(&dir, &disks, &name, yes),
         SnapshotCommand::Delete { name } => delete(&dir, &disks, &name),
-        SnapshotCommand::List => unreachable!(),
+        SnapshotCommand::List { .. } => unreachable!(),
     }
 }
 
-fn list(dir: &Path, disks: &[(PathBuf, String)]) -> Result<ExitCode, String> {
+fn list(dir: &Path, disks: &[(PathBuf, String)], json: bool) -> Result<ExitCode, String> {
     let names = snapshot_names(dir);
+    if json {
+        let current = parent_of(&disks[0].0)?;
+        let mut out = Vec::new();
+        for n in names {
+            let m = load_meta(&dir.join(DIR).join(&n))?;
+            out.push(serde_json::json!({
+                "name": n,
+                "created": m.created,
+                "created_text": format_time(m.created),
+                "parent": m.parent,
+                "description": m.description,
+                "current": current.as_deref() == Some(n.as_str()),
+            }));
+        }
+        println!("{}", serde_json::Value::Array(out));
+        return Ok(ExitCode::SUCCESS);
+    }
     if names.is_empty() {
         println!("No snapshots. Take one with `innkeep snapshot VM take NAME`.");
         return Ok(ExitCode::SUCCESS);

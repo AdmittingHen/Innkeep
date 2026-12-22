@@ -6,6 +6,7 @@ members = [
     "crates/innkeep-emu",
     "crates/innkeep-kvm",
     "crates/innkeep-cli",
+    "crates/innkeep-manager",
 ]
 
 [workspace.package]
