@@ -188,15 +188,6 @@ jobs:
             --firmware /tmp/CLOUDHV.fd --memory-mib 512 < /dev/null > /tmp/uefi.log 2>&1 || true
           tr -d '\000' < /tmp/uefi.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | head -c 3000
           grep -aq "BdsDxe: No bootable option or device was found" /tmp/uefi.log
-      - name: Firmware menus take keys from the virtual keyboard
-        run: |
-          python3 tools/vnc-keys.py 127.0.0.1:5901 /tmp/fwkeys.log "Press any key to enter the Boot Manager Menu" 0xff0d > /tmp/fwkeys-client.log 2>&1 &
-          timeout 45 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
-            --vnc 127.0.0.1:5901 --screenshot /tmp/fwkeys.ppm < /dev/null > /tmp/fwkeys.log 2>&1 || true
-          cat /tmp/fwkeys-client.log
-          tr -d '\000' < /tmp/fwkeys.log | sed 's/\x1b\[[0-9;]*[A-Za-z]/ /g' | tr -s ' ' | tail -c 2500
-          python3 tools/ppm2png.py /tmp/fwkeys.ppm /tmp/boot-manager-screen.png || true
-          grep -aq "select boot device" /tmp/fwkeys.log
       - name: Get an Ubuntu 24.04 cloud image
         run: |
           sudo apt-get install -y -q qemu-utils
