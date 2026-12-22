@@ -216,7 +216,7 @@ jobs:
         id: cache
         with:
           path: /tmp/fw
-          key: ovmf-cloudhv-${{ hashFiles('tools/firmware/build-ovmf.sh') }}
+          key: ovmf-cloudhv-${{ hashFiles('tools/firmware/**') }}
       - name: Build OVMF (CloudHv + QemuVideoDxe)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
