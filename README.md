@@ -89,19 +89,20 @@ ssh_pwauth: true
 innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
   --cpus 4 --memory-mib 2048 \
   --disk root.img --disk data.img \
-  --net tap:innkeep0
+  --net user,hostfwd=tcp:2222-:22
 ```
 
 - `--disk FILE` attaches a raw disk image as `/dev/vda`, `/dev/vdb` and so on (add `--read-only` to protect them). Make a blank one with `truncate -s 10G data.img`. To convert a qcow2 or VMDK image to raw: `qemu-img convert -O raw in.qcow2 out.img`.
 - To boot a root filesystem from a disk without an initramfs, point the kernel at it: `--cmdline "console=ttyS0 reboot=k panic=-1 pci=off acpi=off root=/dev/vda rw"`. Use `/dev/vda1` if the image has a partition table. The kernel needs ext4 and virtio built in, as distro kernels do.
-- `--net tap:NAME` connects the VM's `eth0` to a host TAP interface. Create one once, then bridge it or give it an address:
+- `--net user` gives the VM networking with nothing to set up, on any host OS: a private network with a NAT gateway inside Innkeep, like QEMU's user networking. The guest gets `10.0.2.15` by DHCP; `10.0.2.2` is the gateway and also reaches the host itself (its `127.0.0.1`); `10.0.2.3` answers DNS. TCP and UDP work; ping beyond the gateway doesn't. Add `,hostfwd=tcp:HOSTPORT-:GUESTPORT` (repeatable, e.g. `hostfwd=tcp:2222-:22` for SSH) to reach a service in the guest; the host side listens on 127.0.0.1 unless you give an address (`hostfwd=tcp:0.0.0.0:8080-:80`).
+- `--net tap:NAME` connects the VM's `eth0` to a host TAP interface instead (Linux), for a bridged network or full control. Create one once, then bridge it or give it an address:
   ```sh
   sudo ip tuntap add innkeep0 mode tap user $USER
   sudo ip addr add 10.0.2.1/24 dev innkeep0 && sudo ip link set innkeep0 up
   ```
   Inside the guest, give `eth0` an address on the same subnet (e.g. `10.0.2.15/24`).
 - `--cpus N` (1-64) gives the VM N virtual CPUs.
-- The VM gets ACPI tables like a real PC, so `poweroff` and `reboot` inside the guest work (both stop the VM). `--no-acpi` falls back to the older MP table.
+- The VM gets ACPI tables like a real PC, so `poweroff` and `reboot` inside the guest work. `--no-acpi` falls back to the older MP table.
 - Virtio devices sit on a PCI bus by default, like on other hypervisors (`lspci` in the guest shows them). `--virtio mmio` uses the simpler memory-mapped transport instead.
 - The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
 
@@ -178,7 +179,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys (done). Still to do: trying a Windows 11 install.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Still to do: trying a Windows 11 install, VM settings files, growable disk images and snapshots.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
