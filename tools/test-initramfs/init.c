@@ -428,6 +428,37 @@ static void interval_set(struct snd_pcm_hw_params *p, int param, unsigned v) {
     i->integer = 1;
 }
 
+// Turns every mixer switch on and every volume up, as a desktop's sound
+// server would (the kernel starts HD Audio outputs muted).
+static void unmute_all(void) {
+    int fd = open("/dev/snd/controlC0", O_RDWR);
+    if (fd < 0) return;
+    static struct snd_ctl_elem_id ids[64];
+    struct snd_ctl_elem_list list;
+    memset(&list, 0, sizeof list);
+    list.space = 64;
+    list.pids = ids;
+    if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_LIST, &list) == 0) {
+        for (unsigned i = 0; i < list.used; i++) {
+            struct snd_ctl_elem_info info;
+            memset(&info, 0, sizeof info);
+            info.id = ids[i];
+            if (ioctl(fd, SNDRV_CTL_IOCTL_ELEM_INFO, &info) < 0) continue;
+            struct snd_ctl_elem_value v;
+            memset(&v, 0, sizeof v);
+            v.id = ids[i];
+            for (unsigned c = 0; c < info.count && c < 128; c++) {
+                if (info.type == SNDRV_CTL_ELEM_TYPE_BOOLEAN) v.value.integer.value[c] = 1;
+                else if (info.type == SNDRV_CTL_ELEM_TYPE_INTEGER) v.value.integer.value[c] = info.value.integer.max;
+                else goto next;
+            }
+            ioctl(fd, SNDRV_CTL_IOCTL_ELEM_WRITE, &v);
+        next:;
+        }
+    }
+    close(fd);
+}
+
 static void test_sound(void) {
     char list[4096];
     int lf = open("/snd.order", O_RDONLY);
@@ -459,6 +490,7 @@ static void test_sound(void) {
         say("INNKEEP-TEST: sound: no playback device\n", 0, 0);
         return;
     }
+    unmute_all();
     struct snd_pcm_hw_params p;
     memset(&p, 0, sizeof p);
     for (int i = 0; i <= SNDRV_PCM_HW_PARAM_LAST_MASK - SNDRV_PCM_HW_PARAM_FIRST_MASK; i++)
