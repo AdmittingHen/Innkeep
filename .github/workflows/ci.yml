@@ -87,6 +87,14 @@ jobs:
         run: |
           gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c -lm
           python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko /tmp/virtiofs.ko $(ls /tmp/fuse.ko 2>/dev/null) /tmp/snd/*.ko /tmp/snd/snd.order
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/plain.cpio
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-test-guest
+          path: |
+            /tmp/vmlinuz
+            /tmp/plain.cpio
+            /tmp/test.cpio
       - run: cargo build --release
       - name: Boot Linux into the test init
         run: |
@@ -253,6 +261,44 @@ jobs:
           grep -q "INNKEEP-TEST: net reply: HOST-REPLY" /tmp/boot3.log
           grep -q "INNKEEP-TEST: acpi: no" /tmp/boot3.log
           grep -q "guest powered off with exit code 0" /tmp/boot3.log
+
+  whp-boot:
+    name: boot on the Windows Hypervisor Platform
+    runs-on: windows-latest
+    needs: linux-boot
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --bin innkeep
+      - run: ./target/release/innkeep backends
+      - name: The real-mode demo guest
+        run: ./target/release/innkeep run --demo --backend whp
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-test-guest
+          path: guest
+      - name: Linux boots into the test init
+        run: |
+          set -o pipefail
+          timeout 120 ./target/release/innkeep boot --backend whp --kernel guest/vmlinuz --initrd guest/plain.cpio \
+            < /dev/null 2>&1 | tee boot.log || true
+          grep -q "INNKEEP-TEST: hello from Linux userspace" boot.log
+      - name: With 2 CPUs, a disk, user networking and the shared folder
+        run: |
+          set -o pipefail
+          printf 'INNKEEP-DISK-SECTOR0' > disk.img && truncate -s 8M disk.img
+          mkdir -p share && echo HELLO-FROM-THE-HOST > share/hello.txt
+          timeout 180 ./target/release/innkeep boot --backend whp --kernel guest/vmlinuz --initrd guest/test.cpio \
+            --cpus 2 --memory-mib 1024 --disk disk.img --net user --share hostshare=share \
+            < /dev/null 2>&1 | tee boot2.log || true
+          grep -q "INNKEEP-TEST: cpus online: 2" boot2.log
+          grep -q "INNKEEP-TEST: disk write ok" boot2.log
+          grep -q "INNKEEP-TEST: virtiofs read: HELLO-FROM-THE-HOST" boot2.log
+          grep -q "guest powered off with exit code 0" boot2.log
 
   uefi-boot:
     name: boot UEFI firmware on KVM
