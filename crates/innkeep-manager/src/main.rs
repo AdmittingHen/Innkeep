@@ -1194,14 +1194,28 @@ fn main() -> std::process::ExitCode {
             .with_min_inner_size([640.0, 400.0]),
         ..Default::default()
     };
-    match eframe::run_native(
-        "Innkeep",
-        options,
-        Box::new(|cc| Ok(Box::new(App::new(cc, args)))),
-    ) {
+    // Window libraries panic when a system library is missing (e.g.
+    // libxkbcommon-x11 on Linux): report that plainly.
+    std::panic::set_hook(Box::new(|_| {}));
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        eframe::run_native(
+            "Innkeep",
+            options,
+            Box::new(|cc| Ok(Box::new(App::new(cc, args)))),
+        )
+        .map_err(|e| e.to_string())
+    }))
+    .unwrap_or_else(|panic| {
+        Err(panic
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_else(|| "unknown error".into()))
+    });
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("innkeep-manager: {e}");
+            eprintln!("innkeep-manager: cannot open the window: {e}");
             std::process::ExitCode::FAILURE
         }
     }
