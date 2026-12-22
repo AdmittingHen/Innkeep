@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! `innkeep`: run and inspect virtual machines from the command line.
 
+mod audio;
 mod console;
 mod control;
 mod devices;
@@ -117,6 +118,9 @@ struct ModifyArgs {
     /// Stop sharing the folder with this tag (repeatable).
     #[arg(long, value_name = "TAG")]
     unshare: Vec<String>,
+    /// Sound: `host`, `none`, or `file:PATH` (a WAV file).
+    #[arg(long, value_name = "host|none|file:PATH")]
+    audio: Option<String>,
 }
 
 #[derive(Args)]
@@ -393,6 +397,12 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
     if let Some(t) = &a.tpm {
         cfg.tpm = on_off(t)?;
     }
+    if let Some(au) = a.audio {
+        if !(au == "host" || au == "none" || au.starts_with("file:")) {
+            return Err(format!("audio `{au}`: use host, none or file:PATH"));
+        }
+        cfg.audio = au;
+    }
     for tag in &a.unshare {
         let before = cfg.shares.len();
         cfg.shares.retain(|s| &s.tag != tag);
@@ -624,6 +634,11 @@ struct BootArgs {
     /// `mount -t virtiofs TAG /mnt`.
     #[arg(long, value_name = "TAG=FOLDER[,ro]")]
     share: Vec<String>,
+
+    /// Add a sound card (Intel HD Audio) and play its sound: `host` (the
+    /// computer's speakers), `file:FILE.wav`, or `none` (muted).
+    #[arg(long, value_name = "host|none|file:PATH")]
+    audio: Option<String>,
 
     /// Attach the disks read-only.
     #[arg(long)]
@@ -861,6 +876,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             if args.read_only { ", read-only" } else { "" }
         );
         devices.add_disk(disk)?;
+    }
+    if let Some(spec) = &args.audio {
+        let (sink, description) = audio::open(spec)?;
+        devices.add_sound(sink)?;
+        eprintln!("[innkeep] sound: Intel HD Audio, {description}");
     }
     for spec in &args.share {
         let (tag, folder, ro) = parse_share(spec)?;

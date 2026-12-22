@@ -6,6 +6,7 @@
 //! above that line (guest memory, devices, the run loop, and later snapshots
 //! and the management daemon) is shared by all of them.
 
+pub mod audio;
 pub mod backend;
 pub mod bus;
 pub mod devices;

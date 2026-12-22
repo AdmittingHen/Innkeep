@@ -108,7 +108,7 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 
 ### The manager app
 
-`innkeep-manager` is the desktop app (installed by the installers alongside `innkeep`): a list of your VMs with buttons to create, start, shut down, power off and delete them, a settings page (memory, CPUs, CD/DVD, network, display, TPM, shared folders), snapshots, and each VM's console output. It works on the same VMs as the commands below, and runs each VM in its own `innkeep start` process.
+`innkeep-manager` is the desktop app (installed by the installers alongside `innkeep`): a list of your VMs with buttons to create, start, shut down, power off and delete them, a settings page (memory, CPUs, CD/DVD, network, display, sound, TPM, shared folders), snapshots, and each VM's console output. It works on the same VMs as the commands below, and runs each VM in its own `innkeep start` process.
 
 ### Saved VMs: create, start, stop, list, delete
 
@@ -131,6 +131,10 @@ innkeep delete alpine --yes
 - `innkeep stop` presses the VM's ACPI power button, so the guest shuts down cleanly (any modern OS does), and waits for it. Running VMs listen for these requests on 127.0.0.1, guarded by a random token kept in the VM's folder.
 - Options after `--` go straight to `innkeep boot` (e.g. `innkeep start alpine -- --no-reboot`).
 - VMs can have more than 3 GiB of memory (up to 1 TiB); as on a PC, memory past 3 GiB appears above 4 GiB.
+
+### Sound
+
+Saved VMs get a sound card: an Intel HD Audio controller, which Windows, Linux and most other systems drive with their built-in drivers. Its sound plays on your computer: on Linux through `pw-play` (PipeWire), `paplay` (PulseAudio) or `aplay` (ALSA), whichever is installed, and on macOS and Windows through the system's audio output. `innkeep modify VM --audio none` mutes it, and `--audio file:out.wav` records to a file; `innkeep boot --audio host` adds the card for one boot. Recording (the microphone) isn't connected yet: the guest records silence.
 
 ### Shared folders
 
@@ -243,7 +247,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app and shared folders (done). Still to do: trying a Windows 11 install.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app, shared folders and sound (done). Still to do: trying a Windows 11 install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 

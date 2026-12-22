@@ -56,6 +56,8 @@ struct Vm {
     #[serde(default, rename = "share")]
     shares: Vec<Share>,
     #[serde(default)]
+    audio: String,
+    #[serde(default)]
     error: Option<String>,
 }
 
@@ -106,6 +108,7 @@ struct Edit {
     display: String,
     vnc: String,
     tpm: bool,
+    audio: String,
 }
 
 impl Edit {
@@ -122,6 +125,11 @@ impl Edit {
             display,
             vnc,
             tpm: vm.tpm,
+            audio: if vm.audio.is_empty() {
+                "host".into()
+            } else {
+                vm.audio.clone()
+            },
         }
     }
 
@@ -775,6 +783,22 @@ impl App {
                         }
                     });
                     ui.end_row();
+                    ui.label("Sound");
+                    egui::ComboBox::from_id_salt("audio")
+                        .selected_text(match edit.audio.as_str() {
+                            "host" => "This computer's speakers".to_string(),
+                            "none" => "Off".to_string(),
+                            other => other.to_string(),
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut edit.audio,
+                                "host".into(),
+                                "This computer's speakers",
+                            );
+                            ui.selectable_value(&mut edit.audio, "none".into(), "Off");
+                        });
+                    ui.end_row();
                     ui.label("TPM 2.0");
                     ui.checkbox(&mut edit.tpm, "Enabled (needs swtpm)");
                     ui.end_row();
@@ -824,6 +848,9 @@ impl App {
                 }
                 if edit.display_setting() != original.display_setting() {
                     args.extend(["--display".into(), edit.display_setting()]);
+                }
+                if edit.audio != original.audio {
+                    args.extend(["--audio".into(), edit.audio.clone()]);
                 }
                 if edit.tpm != original.tpm {
                     args.extend(["--tpm".into(), if edit.tpm { "on" } else { "off" }.into()]);

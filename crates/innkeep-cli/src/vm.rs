@@ -39,6 +39,9 @@ pub struct VmConfig {
     /// `window`, `vnc:ADDR`, or `none`.
     #[serde(default = "default_display")]
     pub display: String,
+    /// Sound: `host`, `none`, or `file:PATH`.
+    #[serde(default = "default_audio")]
+    pub audio: String,
     /// Host folders shared with the guest.
     #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<Share>,
@@ -70,6 +73,10 @@ fn default_network() -> String {
 
 fn default_display() -> String {
     "window".into()
+}
+
+fn default_audio() -> String {
+    "host".into()
 }
 
 fn default_bus() -> String {
@@ -248,6 +255,13 @@ impl VmConfig {
         if self.tpm {
             a.extend(["--tpm".into(), dir.join("tpm").display().to_string()]);
         }
+        if self.audio != "none" {
+            let audio = match self.audio.strip_prefix("file:") {
+                Some(p) => format!("file:{}", file(p)),
+                None => self.audio.clone(),
+            };
+            a.extend(["--audio".into(), audio]);
+        }
         for sh in &self.shares {
             a.extend([
                 "--share".into(),
@@ -294,6 +308,7 @@ impl VmConfig {
             secure_boot: true,
             display: default_display(),
             shares: Vec::new(),
+            audio: default_audio(),
         };
         match os {
             // Windows 11 needs TPM 2.0 and Secure Boot, and its installer

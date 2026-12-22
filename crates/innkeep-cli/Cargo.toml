@@ -28,5 +28,14 @@ default = ["window"]
 # The native window (--window). Off: VNC and screenshots only.
 window = ["dep:winit", "dep:softbuffer"]
 
+# Sound output on macOS and Windows. (Linux pipes to the sound server's
+# player instead, so building needs no audio libraries; RUSTFLAGS=--cfg
+# innkeep_cpal uses cpal there too.)
+[target.'cfg(any(windows, target_os = "macos", innkeep_cpal))'.dependencies]
+cpal = "0.15"
+
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(innkeep_cpal)'] }

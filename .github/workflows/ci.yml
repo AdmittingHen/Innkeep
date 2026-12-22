@@ -62,16 +62,27 @@ jobs:
           sudo cp k/boot/vmlinuz-* /tmp/vmlinuz && sudo chmod 644 /tmp/vmlinuz
           mods=$(echo "$pkg" | sed 's/linux-image-/linux-modules-/')
           apt-get download "$mods" && dpkg-deb -x "$mods"_*.deb m
+          extra=$(echo "$pkg" | sed 's/linux-image-/linux-modules-extra-/')
+          apt-get download "$extra" && dpkg-deb -x "$extra"_*.deb m || echo "no $extra"
           zstd -dc $(find m -name 'bochs.ko.zst') > /tmp/bochs.ko
           zstd -dc $(find m -name 'virtio_input.ko.zst') > /tmp/virtio_input.ko
           zstd -dc $(find m -name 'libahci.ko.zst') > /tmp/libahci.ko
           zstd -dc $(find m -name 'ahci.ko.zst' -path '*/ata/*') > /tmp/ahci.ko
           zstd -dc $(find m -name 'virtiofs.ko.zst') > /tmp/virtiofs.ko
           f=$(find m -name 'fuse.ko.zst' | head -1); if [ -n "$f" ]; then zstd -dc "$f" > /tmp/fuse.ko; fi
+          # The HD Audio driver and everything it needs, in load order.
+          ver=$(ls m/lib/modules)
+          depmod -b /tmp/m "$ver"
+          python3 $GITHUB_WORKSPACE/tools/test-initramfs/moddeps.py m/lib/modules/$ver snd-hda-intel snd-hda-codec-generic > /tmp/snd.list
+          cat /tmp/snd.list
+          mkdir -p /tmp/snd && : > /tmp/snd/snd.order
+          while read -r f; do
+            b=$(basename "$f" .zst); zstd -qdc "m/lib/modules/$ver/$f" > "/tmp/snd/$b"; echo "$b" >> /tmp/snd/snd.order
+          done < /tmp/snd.list
       - name: Build the test initramfs
         run: |
-          gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c
-          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko /tmp/virtiofs.ko $(ls /tmp/fuse.ko 2>/dev/null)
+          gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c -lm
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko /tmp/virtiofs.ko $(ls /tmp/fuse.ko 2>/dev/null) /tmp/snd/*.ko /tmp/snd/snd.order
       - run: cargo build --release
       - name: Boot Linux into the test init
         run: |
@@ -111,7 +122,7 @@ jobs:
             --cmdline "console=ttyS0 panic=-1 innkeep_vnc_test" \
             --cpus 4 --memory-mib 5120 --disk /tmp/disk.img --net tap:innkeep0 \
             --sata-disk /tmp/sata.img --cdrom /tmp/test.iso --tpm /tmp/tpmstate \
-            --share hostshare=/tmp/share \
+            --share hostshare=/tmp/share --audio file:/tmp/sound.wav \
             --screenshot /tmp/direct.ppm --vnc 127.0.0.1:5900 2>&1 | tee /tmp/boot2.log
           cat /tmp/vnc-client.log
           grep -q "INNKEEP-TEST: cpus online: 4" /tmp/boot2.log
@@ -121,12 +132,15 @@ jobs:
           grep -q "INNKEEP-TEST: virtiofs write: ok" /tmp/boot2.log
           grep -q "INNKEEP-TEST: virtiofs entries: 4" /tmp/boot2.log
           grep -q "GUEST-WROTE-THIS-FILE" /tmp/share/guestdir/from-guest.txt
+          grep -a "INNKEEP-TEST: sound" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: sound played frames: 24000" /tmp/boot2.log
+          python3 tools/check-tone.py /tmp/sound.wav 1000
           dd if=/tmp/disk.img bs=512 skip=1 count=1 status=none | grep -q "GUEST-WROTE-THIS"
           grep -q "INNKEEP-TEST: net reply: HOST-REPLY" /tmp/boot2.log
           grep -q "INNKEEP-NET-OK" /tmp/net-received
           grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/boot2.log
           grep -q "guest powered off with exit code 0" /tmp/boot2.log
-          grep -q "INNKEEP-TEST: pci devices: 8" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: pci devices: 9" /tmp/boot2.log
           grep -q "INNKEEP-TEST: sata disk sector 0: INNKEEP-SATA-SECTOR0" /tmp/boot2.log
           grep -q "INNKEEP-TEST: cdrom volume: INNKEEP_TEST_CD" /tmp/boot2.log
           grep -q "INNKEEP-TEST: tpm version: 2" /tmp/boot2.log

@@ -13,6 +13,7 @@
 //   - SATA (if /ahci.ko is present): reads /dev/sda sector 0 and the ISO
 //     volume descriptor from the CD drive (/dev/sr0)
 //   - TPM (if /dev/tpm0 exists): version, and TPM2_GetRandom answers
+//   - sound (if /snd.order is present): plays a tone through HD Audio
 //   - shared folder (if /virtiofs.ko is present): mounts tag hostshare
 //   - user networking (with innkeep_usernet_test): UDP and TCP to the host
 //     through the gateway, DNS through 10.0.2.3, an HTTP request to the
@@ -33,6 +34,8 @@
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
+#include <sound/asound.h>
 #include <sys/io.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
@@ -410,6 +413,89 @@ static void test_virtiofs(void) {
     umount("/mnt");
 }
 
+// Sound (if /snd.order lists modules): loads the HD Audio driver, then
+// plays a 1 kHz tone for half a second through ALSA's kernel interface.
+static void mask_set(struct snd_pcm_hw_params *p, int param, unsigned v) {
+    struct snd_mask *m = &p->masks[param - SNDRV_PCM_HW_PARAM_FIRST_MASK];
+    memset(m, 0, sizeof *m);
+    m->bits[v >> 5] |= 1u << (v & 31);
+}
+
+static void interval_set(struct snd_pcm_hw_params *p, int param, unsigned v) {
+    struct snd_interval *i = &p->intervals[param - SNDRV_PCM_HW_PARAM_FIRST_INTERVAL];
+    memset(i, 0, sizeof *i);
+    i->min = i->max = v;
+    i->integer = 1;
+}
+
+static void test_sound(void) {
+    char list[4096];
+    int lf = open("/snd.order", O_RDONLY);
+    if (lf < 0) return;
+    ssize_t n = read(lf, list, sizeof list - 1);
+    close(lf);
+    if (n <= 0) return;
+    list[n] = 0;
+    int failed = 0;
+    for (char *name = strtok(list, "\n"); name; name = strtok(NULL, "\n")) {
+        char path[128];
+        snprintf(path, sizeof path, "/%s", name);
+        if (load_module(path) != 0) {
+            say("INNKEEP-TEST: sound module failed: %s\n", name, 0);
+            failed = 1;
+        }
+    }
+    say("INNKEEP-TEST: sound driver load: %s\n", failed ? "failed" : "ok", 0);
+    int fd = -1;
+    for (int i = 0; i < 50 && fd < 0; i++) {
+        fd = open("/dev/snd/pcmC0D0p", O_RDWR);
+        if (fd < 0) usleep(100000);
+    }
+    char line[128];
+    mkdir("/proc", 0555);
+    first_line("/proc/asound/card0/codec#0", line, sizeof line);
+    say("INNKEEP-TEST: sound codec: %s\n", line, 0);
+    if (fd < 0) {
+        say("INNKEEP-TEST: sound: no playback device\n", 0, 0);
+        return;
+    }
+    struct snd_pcm_hw_params p;
+    memset(&p, 0, sizeof p);
+    for (int i = 0; i <= SNDRV_PCM_HW_PARAM_LAST_MASK - SNDRV_PCM_HW_PARAM_FIRST_MASK; i++)
+        memset(p.masks[i].bits, 0xff, sizeof p.masks[i].bits);
+    for (int i = 0; i <= SNDRV_PCM_HW_PARAM_LAST_INTERVAL - SNDRV_PCM_HW_PARAM_FIRST_INTERVAL; i++) {
+        p.intervals[i].min = 0;
+        p.intervals[i].max = ~0u;
+    }
+    p.rmask = ~0u;
+    mask_set(&p, SNDRV_PCM_HW_PARAM_ACCESS, SNDRV_PCM_ACCESS_RW_INTERLEAVED);
+    mask_set(&p, SNDRV_PCM_HW_PARAM_FORMAT, SNDRV_PCM_FORMAT_S16_LE);
+    mask_set(&p, SNDRV_PCM_HW_PARAM_SUBFORMAT, SNDRV_PCM_SUBFORMAT_STD);
+    interval_set(&p, SNDRV_PCM_HW_PARAM_CHANNELS, 2);
+    interval_set(&p, SNDRV_PCM_HW_PARAM_RATE, 48000);
+    if (ioctl(fd, SNDRV_PCM_IOCTL_HW_PARAMS, &p) < 0 || ioctl(fd, SNDRV_PCM_IOCTL_PREPARE) < 0) {
+        say("INNKEEP-TEST: sound: setup failed\n", 0, 0);
+        close(fd);
+        return;
+    }
+    static short tone[24000 * 2];
+    for (int i = 0; i < 24000; i++) {
+        short v = (short)(12000 * sin(2 * M_PI * 1000 * i / 48000.0));
+        tone[2 * i] = tone[2 * i + 1] = v;
+    }
+    long done = 0;
+    while (done < 24000) {
+        struct snd_xferi x = {.buf = tone + 2 * done, .frames = 24000 - done};
+        if (ioctl(fd, SNDRV_PCM_IOCTL_WRITEI_FRAMES, &x) < 0) break;
+        done += x.result;
+    }
+    ioctl(fd, SNDRV_PCM_IOCTL_DRAIN);
+    close(fd);
+    char frames[16];
+    snprintf(frames, sizeof frames, "%ld", done);
+    say("INNKEEP-TEST: sound played frames: %s\n", frames, 0);
+}
+
 // Reports how much RAM the kernel sees.
 static void test_memory(void) {
     char line[128];
@@ -522,6 +608,7 @@ int main(void) {
     test_display();
     test_sata();
     test_virtiofs();
+    test_sound();
     test_memory();
     test_tpm();
     test_disk();

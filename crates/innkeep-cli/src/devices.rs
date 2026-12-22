@@ -245,6 +245,29 @@ impl DeviceSetup {
     }
 
     /// Adds a SATA (AHCI) controller holding `drives`.
+    /// Adds an HD Audio controller playing into `sink`.
+    pub fn add_sound(
+        &mut self,
+        sink: Box<dyn innkeep_core::audio::AudioSink>,
+    ) -> Result<(), String> {
+        if !self.uses_pci() {
+            return Err("sound needs PCI devices (drop --virtio mmio)".into());
+        }
+        let slot = self.next_pci_slot()?;
+        let hda = innkeep_core::audio::Hda::new(
+            Arc::clone(&self.memory),
+            Arc::clone(&self.irq),
+            PciBus::slot_window(slot),
+            PciBus::intx_irq(slot),
+            sink,
+        );
+        self.pci
+            .lock()
+            .expect("pci lock")
+            .insert(slot, Box::new(hda));
+        Ok(())
+    }
+
     pub fn add_ahci(&mut self, drives: Vec<Drive>) -> Result<(), String> {
         if !self.uses_pci() {
             return Err("SATA drives need PCI devices (drop --virtio mmio)".into());
