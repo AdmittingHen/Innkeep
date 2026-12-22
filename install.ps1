@@ -165,5 +165,9 @@ if (-not (Test-Path $bin)) { Die 'build finished but innkeep.exe was not found' 
 
 Say "Installed: $bin"
 & $bin backends
-Warn 'On Windows only the emulator backend works so far; the Windows Hypervisor Platform backend is on the roadmap.'
+$hvp = Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -ErrorAction SilentlyContinue
+if ($hvp -and $hvp.State -ne 'Enabled') {
+    Warn 'For full-speed VMs, turn on the Windows Hypervisor Platform (as administrator), then restart:'
+    Warn '  Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform'
+}
 Say 'Try it:  innkeep run --demo, or open the app: innkeep-manager   (open a new terminal first if they are not found)'

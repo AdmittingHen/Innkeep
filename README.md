@@ -24,7 +24,7 @@ Then run `innkeep run --demo`. To update, run the same command again. To remove 
 
 From a clone of this repo, `./install.sh` or `.\install.ps1` builds that checkout instead of downloading.
 
-Only the emulator backend runs on Windows and macOS so far; KVM is Linux-only.
+VMs run with hardware virtualization on Linux (KVM) and Windows (the Windows Hypervisor Platform). On macOS only the slow emulator works so far.
 
 ## Build from source
 
@@ -246,6 +246,16 @@ The `kvm` backend needs `/dev/kvm`:
 
 If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
+### Using the Windows Hypervisor Platform on Windows
+
+The `whp` backend runs VMs on Hyper-V's hypervisor through its user-mode API, like VirtualBox and QEMU do on Windows. Turn it on once, from an administrator PowerShell, then restart:
+
+```powershell
+Enable-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform
+```
+
+(Virtualization must be enabled in the firmware settings.) `innkeep backends` shows whether it's working. Guests see a Hyper-V machine: Linux and Windows use its clock and timers ("enlightenments"). The hypervisor emulates the local APICs and Innkeep the I/O APIC; on Linux hosts, `innkeep boot --irqchip split` runs KVM the same way, which is how CI checks that interrupt path. Tested in CI on GitHub's Windows runners: Linux with several CPUs, virtio disks, shared folders and user networking, and Ubuntu through UEFI.
+
 ## Layout
 
 | Crate | What it is |
@@ -264,7 +274,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 1. **Foundations (done):** core interfaces, KVM and emulator backends, serial console, CLI.
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
-4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
+4. **More hosts:** Windows Hypervisor Platform (done). Still to do: macOS Hypervisor.framework (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
 5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app, shared folders, sound and the guest agent with a shared clipboard (done). Still to do: trying a Windows 11 install.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
