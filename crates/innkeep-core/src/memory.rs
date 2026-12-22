@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Guest physical memory.
 //!
-//! One page-aligned host allocation backs the guest's RAM starting at guest
-//! physical address 0. Hardware backends map it straight into the guest
-//! (KVM: `KVM_SET_USER_MEMORY_REGION`); the emulator reads and writes it
-//! through the methods below.
+//! One page-aligned host allocation backs the guest's RAM. Small VMs have
+//! it all at guest physical address 0; RAM beyond [`LOW_RAM_LIMIT`] (where
+//! the PCI device window starts) continues at [`HIGH_RAM_START`] (4 GiB),
+//! as on a real PC. Hardware backends map each region straight into the
+//! guest (KVM: `KVM_SET_USER_MEMORY_REGION`); the emulator reads and writes
+//! through the methods below, which translate guest addresses.
 //!
 //! Guest memory is shared mutable state by nature: the guest, devices and the
 //! VMM all touch it. Accesses go through raw pointers with bounds checks,
@@ -16,10 +18,25 @@ use std::ptr::NonNull;
 use crate::error::{Error, Result};
 
 pub const PAGE_SIZE: usize = 4096;
+/// RAM below 4 GiB ends here (the PCI device window starts at 3 GiB).
+pub const LOW_RAM_LIMIT: u64 = 0xC000_0000;
+/// The rest of RAM starts at 4 GiB.
+pub const HIGH_RAM_START: u64 = 0x1_0000_0000;
+
+/// A contiguous piece of guest RAM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
+    pub guest_addr: u64,
+    /// Offset in the host allocation.
+    pub host_offset: usize,
+    pub size: usize,
+}
 
 pub struct GuestMemory {
     ptr: NonNull<u8>,
     layout: Layout,
+    /// Bytes at guest address 0; the rest starts at [`HIGH_RAM_START`].
+    low_size: usize,
 }
 
 // SAFETY: the allocation is owned by this struct for its whole life and never
@@ -37,7 +54,19 @@ impl GuestMemory {
         // SAFETY: layout has non-zero size.
         let raw = unsafe { alloc_zeroed(layout) };
         let ptr = NonNull::new(raw).ok_or(Error::MemoryAllocation(size))?;
-        Ok(Self { ptr, layout })
+        Ok(Self {
+            ptr,
+            layout,
+            low_size: size,
+        })
+    }
+
+    /// Guest RAM of `size` bytes, laid out like a PC: up to 3 GiB at
+    /// address 0, the rest from 4 GiB.
+    pub fn new_ram(size: usize) -> Result<Self> {
+        let mut m = Self::new(size)?;
+        m.low_size = m.size().min(LOW_RAM_LIMIT as usize);
+        Ok(m)
     }
 
     /// Size of guest RAM in bytes.
@@ -45,17 +74,47 @@ impl GuestMemory {
         self.layout.size()
     }
 
-    /// Host address of guest physical address 0, for hardware backends.
+    /// Where RAM at address 0 ends.
+    pub fn low_end(&self) -> u64 {
+        self.low_size as u64
+    }
+
+    /// The pieces of RAM, for mapping and memory maps.
+    pub fn regions(&self) -> Vec<Region> {
+        let mut r = vec![Region {
+            guest_addr: 0,
+            host_offset: 0,
+            size: self.low_size,
+        }];
+        if self.size() > self.low_size {
+            r.push(Region {
+                guest_addr: HIGH_RAM_START,
+                host_offset: self.low_size,
+                size: self.size() - self.low_size,
+            });
+        }
+        r
+    }
+
+    /// Host address of the start of the allocation (guest address 0).
     pub fn host_address(&self) -> u64 {
         self.ptr.as_ptr() as u64
     }
 
+    /// The host offset of `len` bytes at guest address `addr`, which must
+    /// lie within one region.
     fn check(&self, addr: u64, len: usize) -> Result<usize> {
-        let start = usize::try_from(addr).map_err(|_| Error::MemoryOutOfRange { addr, len })?;
-        match start.checked_add(len) {
-            Some(end) if end <= self.size() => Ok(start),
-            _ => Err(Error::MemoryOutOfRange { addr, len }),
+        let oob = Error::MemoryOutOfRange { addr, len };
+        let end = addr.checked_add(len as u64).ok_or(oob)?;
+        let low = self.low_size as u64;
+        if end <= low {
+            return usize::try_from(addr).map_err(|_| Error::MemoryOutOfRange { addr, len });
         }
+        let high_size = (self.size() - self.low_size) as u64;
+        if addr >= HIGH_RAM_START && end <= HIGH_RAM_START + high_size && high_size > 0 {
+            return Ok((addr - HIGH_RAM_START) as usize + self.low_size);
+        }
+        Err(Error::MemoryOutOfRange { addr, len })
     }
 
     pub fn read(&self, addr: u64, buf: &mut [u8]) -> Result<()> {
@@ -116,6 +175,32 @@ impl std::fmt::Debug for GuestMemory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ram_past_3g_continues_at_4g() {
+        let m = GuestMemory::new_ram(4 << 30).unwrap();
+        let r = m.regions();
+        assert_eq!(r.len(), 2);
+        assert_eq!((r[0].guest_addr, r[0].size), (0, LOW_RAM_LIMIT as usize));
+        assert_eq!(
+            (r[1].guest_addr, r[1].host_offset),
+            (HIGH_RAM_START, LOW_RAM_LIMIT as usize)
+        );
+        assert_eq!(r[1].size, 1 << 30);
+        assert_eq!(m.low_end(), LOW_RAM_LIMIT);
+        // The device window isn't RAM.
+        assert!(m.write_u8(LOW_RAM_LIMIT, 1).is_err());
+        assert!(m.write_u8(HIGH_RAM_START - 1, 1).is_err());
+        // Accesses can't straddle the hole.
+        assert!(m.read(LOW_RAM_LIMIT - 2, &mut [0u8; 4]).is_err());
+        m.write_u8(HIGH_RAM_START, 0xAB).unwrap();
+        m.write_u8(HIGH_RAM_START + (1 << 30) - 1, 0xCD).unwrap();
+        assert!(m.write_u8(HIGH_RAM_START + (1 << 30), 0).is_err());
+        assert_eq!(m.read_u8(HIGH_RAM_START).unwrap(), 0xAB);
+        // A small VM is all low RAM.
+        let small = GuestMemory::new_ram(1 << 30).unwrap();
+        assert_eq!(small.regions().len(), 1);
+    }
 
     #[test]
     fn rounds_up_and_is_page_aligned() {

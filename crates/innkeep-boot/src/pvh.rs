@@ -142,7 +142,7 @@ pub fn load_pvh(
             .ok_or(BootError::NotBzImage(
                 "ELF segment runs past the end of the file",
             ))?;
-        if seg.paddr + seg.memsz > memory.size() as u64 {
+        if seg.paddr + seg.memsz > memory.low_end() {
             return Err(BootError::NotEnoughMemory(format!(
                 "the image needs memory up to {:#x}",
                 seg.paddr + seg.memsz

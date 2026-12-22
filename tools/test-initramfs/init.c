@@ -369,6 +369,13 @@ static void test_sata(void) {
     if (fd >= 0) close(fd);
 }
 
+// Reports how much RAM the kernel sees.
+static void test_memory(void) {
+    char line[128];
+    first_line("/proc/meminfo", line, sizeof line);
+    say("INNKEEP-TEST: memory: %s\n", line, 0);
+}
+
 static void test_tpm(void) {
     char ver[16];
     first_line("/sys/class/tpm/tpm0/tpm_version_major", ver, sizeof ver);
@@ -473,6 +480,7 @@ int main(void) {
     test_pci();
     test_display();
     test_sata();
+    test_memory();
     test_tpm();
     test_disk();
     test_net();

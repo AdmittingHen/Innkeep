@@ -77,17 +77,19 @@ impl Accelerator for KvmAccelerator {
                 .map_err(|e| kvm_err("KVM_CREATE_PIT2", e))?;
         }
 
-        let region = kvm_userspace_memory_region {
-            slot: 0,
-            flags: 0,
-            guest_phys_addr: 0,
-            memory_size: memory.size() as u64,
-            userspace_addr: memory.host_address(),
-        };
-        // SAFETY: the region is backed by `memory`, which this VM keeps alive
-        // through its `Arc` for as long as the VM exists.
-        unsafe { vm.set_user_memory_region(region) }
-            .map_err(|e| kvm_err("KVM_SET_USER_MEMORY_REGION", e))?;
+        for (slot, r) in memory.regions().iter().enumerate() {
+            let region = kvm_userspace_memory_region {
+                slot: slot as u32,
+                flags: 0,
+                guest_phys_addr: r.guest_addr,
+                memory_size: r.size as u64,
+                userspace_addr: memory.host_address() + r.host_offset as u64,
+            };
+            // SAFETY: the region is backed by `memory`, which this VM keeps
+            // alive through its `Arc` for as long as the VM exists.
+            unsafe { vm.set_user_memory_region(region) }
+                .map_err(|e| kvm_err("KVM_SET_USER_MEMORY_REGION", e))?;
+        }
 
         let vm = Arc::new(vm);
         Ok(Box::new(KvmVm {
@@ -112,7 +114,10 @@ struct KvmVm {
     _memory: Arc<GuestMemory>,
 }
 
-/// Extra KVM memory slots (slot 0 is guest RAM).
+/// Extra KVM memory slots (slots 0 and 1 are guest RAM).
+/// Slots below this hold guest RAM.
+const FIRST_EXTRA_SLOT: u32 = 2;
+
 struct KvmMemoryMapper {
     vm: Arc<VmFd>,
     /// (slot number, host address, size, mapped memory) per extra mapping.
@@ -153,7 +158,7 @@ impl MemoryMapper for KvmMemoryMapper {
                 slots.remove(i);
                 slot
             }
-            None => (1..)
+            None => (FIRST_EXTRA_SLOT..)
                 .find(|n| slots.iter().all(|(s, _, _)| s != n))
                 .expect("free slot number"),
         };

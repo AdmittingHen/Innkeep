@@ -5,6 +5,7 @@ mod console;
 mod devices;
 #[cfg(unix)]
 mod tpm;
+mod vm;
 mod vnc;
 #[cfg(feature = "window")]
 mod window;
@@ -54,6 +55,212 @@ enum Command {
     Run(RunArgs),
     /// Boot a Linux kernel (bzImage) directly, with its console on stdout.
     Boot(BootArgs),
+    /// Make a new VM: a folder with its settings, disk, UEFI variables and
+    /// TPM state, ready to `innkeep start`.
+    Create(CreateArgs),
+    /// Start a VM made with `innkeep create`.
+    Start(StartArgs),
+    /// List VMs.
+    List,
+    /// Delete a VM and all its files.
+    Delete(DeleteArgs),
+}
+
+#[derive(Args)]
+struct CreateArgs {
+    /// Name of the VM (letters, digits, `-`, `_`, `.`).
+    name: String,
+    /// What you'll install: `windows` (SATA disk, TPM, Secure Boot,
+    /// 4 GiB, 4 CPUs), `linux` (virtio disk, Secure Boot, 2 GiB, 2 CPUs)
+    /// or `other`.
+    #[arg(long, default_value = "linux")]
+    os: String,
+    /// Installer ISO to put in the CD/DVD drive.
+    #[arg(long, value_name = "ISO")]
+    iso: Option<PathBuf>,
+    /// Disk size, e.g. 64G. The file grows as it's used (sparse).
+    #[arg(long, default_value = "32G")]
+    disk_size: String,
+    /// Memory in MiB (default depends on --os).
+    #[arg(long)]
+    memory_mib: Option<u64>,
+    /// Virtual CPUs (default depends on --os).
+    #[arg(long)]
+    cpus: Option<u32>,
+    /// Network: `user`, `user,hostfwd=tcp:HOSTPORT-:GUESTPORT`, `tap:NAME`
+    /// or `none`.
+    #[arg(long)]
+    net: Option<String>,
+    /// Start with Secure Boot off (no keys enrolled).
+    #[arg(long)]
+    no_secure_boot: bool,
+}
+
+#[derive(Args)]
+struct StartArgs {
+    /// The VM's name (or the path of its folder).
+    name: String,
+    /// Put this ISO in the CD/DVD drive for this run.
+    #[arg(long, value_name = "ISO")]
+    cdrom: Option<String>,
+    /// Empty the CD/DVD drive for this run.
+    #[arg(long)]
+    no_cdrom: bool,
+    /// No window: serial console only.
+    #[arg(long)]
+    headless: bool,
+    /// Show the screen over VNC at this address instead of a window.
+    #[arg(long, value_name = "ADDR")]
+    vnc: Option<String>,
+    /// Extra `innkeep boot` options, after `--`.
+    #[arg(last = true)]
+    extra: Vec<String>,
+}
+
+#[derive(Args)]
+struct DeleteArgs {
+    name: String,
+    /// Really delete (the disk and everything in the VM's folder).
+    #[arg(long)]
+    yes: bool,
+}
+
+/// Parses `innkeep boot` options from a list (for `innkeep start`).
+#[derive(Parser)]
+#[command(name = "innkeep boot")]
+struct BootOnly {
+    #[command(flatten)]
+    args: BootArgs,
+}
+
+fn cmd_create(a: CreateArgs) -> Result<ExitCode, String> {
+    vm::check_name(&a.name)?;
+    let dir = vm::vms_dir().join(&a.name);
+    if dir.exists() {
+        return Err(format!(
+            "a VM called `{}` already exists ({})",
+            a.name,
+            dir.display()
+        ));
+    }
+    let mut cfg = vm::VmConfig::preset(&a.os)?;
+    if let Some(m) = a.memory_mib {
+        cfg.memory_mib = m;
+    }
+    if let Some(c) = a.cpus {
+        cfg.cpus = c;
+    }
+    if let Some(n) = a.net {
+        cfg.network = n;
+    }
+    if a.no_secure_boot {
+        cfg.secure_boot = false;
+    }
+    if let Some(iso) = &a.iso {
+        let iso = iso
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", iso.display()))?;
+        cfg.cdrom = iso.display().to_string();
+    }
+    let size = vm::parse_size(&a.disk_size)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let made = (|| {
+        vm::create_disk(&dir.join(&cfg.disks[0].path), size)?;
+        cfg.save(&dir)
+    })();
+    if let Err(e) = made {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e);
+    }
+    println!("Created VM `{}` in {}", a.name, dir.display());
+    println!(
+        "  {} MiB, {} CPUs, {} GiB {} disk{}{}{}",
+        cfg.memory_mib,
+        cfg.cpus,
+        size >> 30,
+        cfg.disks[0].bus,
+        if cfg.tpm { ", TPM 2.0" } else { "" },
+        if cfg.secure_boot { ", Secure Boot" } else { "" },
+        if cfg.cdrom.is_empty() {
+            String::new()
+        } else {
+            format!(", CD: {}", cfg.cdrom)
+        }
+    );
+    println!("Start it with: innkeep start {}", a.name);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_start(a: StartArgs) -> Result<ExitCode, String> {
+    let dir = vm::vm_dir(&a.name);
+    if !dir.join(vm::CONFIG_FILE).is_file() {
+        return Err(format!("no VM called `{}` (see `innkeep list`)", a.name));
+    }
+    let cfg = vm::VmConfig::load(&dir)?;
+    let overrides = vm::StartOverrides {
+        cdrom: a.cdrom,
+        no_cdrom: a.no_cdrom,
+        headless: a.headless,
+        vnc: a.vnc,
+    };
+    let mut argv = vec!["innkeep boot".to_string()];
+    argv.extend(cfg.boot_args(&dir, &overrides)?);
+    argv.extend(a.extra);
+    let boot = BootOnly::try_parse_from(&argv).map_err(|e| e.to_string())?;
+    cmd_boot(boot.args)
+}
+
+fn cmd_list() -> Result<ExitCode, String> {
+    let dir = vm::vms_dir();
+    let mut names: Vec<_> = std::fs::read_dir(&dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.path().join(vm::CONFIG_FILE).is_file())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    if names.is_empty() {
+        println!(
+            "No VMs yet (in {}). Make one with `innkeep create NAME`.",
+            dir.display()
+        );
+    }
+    for n in names {
+        match vm::VmConfig::load(&dir.join(&n)) {
+            Ok(c) => println!(
+                "{n:20} {:8} {:>6} MiB {:>3} CPUs{}",
+                c.os,
+                c.memory_mib,
+                c.cpus,
+                if c.cdrom.is_empty() {
+                    ""
+                } else {
+                    "  (ISO inserted)"
+                }
+            ),
+            Err(e) => println!("{n:20} (unreadable settings: {e})"),
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_delete(a: DeleteArgs) -> Result<ExitCode, String> {
+    vm::check_name(&a.name)?;
+    let dir = vm::vms_dir().join(&a.name);
+    if !dir.join(vm::CONFIG_FILE).is_file() {
+        return Err(format!("no VM called `{}`", a.name));
+    }
+    if !a.yes {
+        return Err(format!(
+            "this deletes {} and everything in it, including the disk; run again with --yes to confirm",
+            dir.display()
+        ));
+    }
+    std::fs::remove_dir_all(&dir).map_err(|e| format!("cannot delete {}: {e}", dir.display()))?;
+    println!("Deleted VM `{}`", a.name);
+    Ok(ExitCode::SUCCESS)
 }
 
 #[derive(Args)]
@@ -347,8 +554,8 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
     run_vm(&mut Vmm::new(bus), vcpu.as_mut(), &args.common)
 }
 
-/// Guest RAM must end below the MMIO window for now.
-const MAX_MEMORY_MIB: usize = 3072;
+/// Largest guest RAM (RAM past 3 GiB goes above 4 GiB).
+const MAX_MEMORY_MIB: usize = 1 << 20;
 
 fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     let kernel = args.kernel.as_ref().map(read_file).transpose()?;
@@ -361,7 +568,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
     if args.memory_mib > MAX_MEMORY_MIB {
         return Err(format!(
-            "at most {MAX_MEMORY_MIB} MiB of guest RAM is supported for now"
+            "at most {MAX_MEMORY_MIB} MiB of guest RAM is supported"
         ));
     }
     if args.cpus == 0 || args.cpus > innkeep_boot::MAX_CPUS {
@@ -377,7 +584,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         ));
     }
     let memory = Arc::new(
-        GuestMemory::new(args.memory_mib.max(64) * 1024 * 1024).map_err(|e| e.to_string())?,
+        GuestMemory::new_ram(args.memory_mib.max(64) * 1024 * 1024).map_err(|e| e.to_string())?,
     );
 
     let config = VmConfig {
@@ -517,16 +724,22 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             (CpuEntry::Long64(loaded.entry), d)
         }
         (None, Some(fw)) => {
-            let ram_end = memory.size() as u64;
-            let map = [
+            let mut map = vec![
                 (0, 0xA_0000, innkeep_boot::pvh::E820_RAM),
-                (0x10_0000, ram_end - 0x10_0000, innkeep_boot::pvh::E820_RAM),
+                (
+                    0x10_0000,
+                    memory.low_end() - 0x10_0000,
+                    innkeep_boot::pvh::E820_RAM,
+                ),
                 (
                     innkeep_core::pci::PCI_ECAM_BASE,
                     innkeep_core::pci::PCI_ECAM_SIZE,
                     innkeep_boot::pvh::E820_RESERVED,
                 ),
             ];
+            for r in memory.regions().iter().skip(1) {
+                map.push((r.guest_addr, r.size as u64, innkeep_boot::pvh::E820_RAM));
+            }
             let loaded = innkeep_boot::load_pvh(&memory, fw, &map, rsdp.unwrap_or(0))
                 .map_err(|e| e.to_string())?;
             let name = args
@@ -929,6 +1142,10 @@ fn main() -> ExitCode {
         Command::Backends => return cmd_backends(),
         Command::Run(args) => cmd_run(args),
         Command::Boot(args) => cmd_boot(args),
+        Command::Create(args) => cmd_create(args),
+        Command::Start(args) => cmd_start(args),
+        Command::List => cmd_list(),
+        Command::Delete(args) => cmd_delete(args),
     };
     result.unwrap_or_else(|e| {
         eprintln!("innkeep: {e}");

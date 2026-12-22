@@ -185,7 +185,8 @@ pub fn load_linux(
     cmdline: &str,
 ) -> Result<LoadedLinux> {
     let image = LinuxImage::parse(kernel)?;
-    let ram_end = memory.size() as u64;
+    // RAM below 4 GiB, where the kernel and initramfs go.
+    let ram_end = memory.low_end();
 
     // Command line, NUL-terminated.
     let max_cmdline = (image.cmdline_size as usize).min(4095);
@@ -243,7 +244,7 @@ pub fn load_linux(
         }
     };
 
-    write_boot_params(memory, &image, ram_end, initrd_range)?;
+    write_boot_params(memory, &image, initrd_range)?;
     write_gdt(memory)?;
     write_page_tables(memory)?;
 
@@ -275,7 +276,6 @@ pub fn set_rsdp(memory: &GuestMemory, rsdp: u64) -> Result<()> {
 fn write_boot_params(
     memory: &GuestMemory,
     image: &LinuxImage<'_>,
-    ram_end: u64,
     initrd: Option<(u64, u64)>,
 ) -> Result<()> {
     let mut bp = vec![0u8; 4096];
@@ -294,11 +294,19 @@ fn write_boot_params(
         bp[OFF_RAMDISK_SIZE..OFF_RAMDISK_SIZE + 4].copy_from_slice(&(size as u32).to_le_bytes());
     }
 
-    // Memory map: low RAM below the EBDA, then everything from 1 MiB up.
-    let entries = [
+    // Memory map: low RAM below the EBDA, then from 1 MiB up, then any
+    // RAM above 4 GiB.
+    let mut entries = vec![
         (0, EBDA_START, E820_RAM),
-        (HIGH_MEMORY_START, ram_end - HIGH_MEMORY_START, E820_RAM),
+        (
+            HIGH_MEMORY_START,
+            memory.low_end() - HIGH_MEMORY_START,
+            E820_RAM,
+        ),
     ];
+    for r in memory.regions().iter().skip(1) {
+        entries.push((r.guest_addr, r.size as u64, E820_RAM));
+    }
     debug_assert!(entries.len() <= E820_MAX_ENTRIES);
     bp[BP_E820_ENTRIES as usize] = entries.len() as u8;
     for (i, (addr, size, kind)) in entries.iter().enumerate() {

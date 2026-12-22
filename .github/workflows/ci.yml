@@ -106,7 +106,7 @@ jobs:
           (sleep 8; printf 'hello-from-host\n'; sleep 120) | timeout 150 ./target/release/innkeep boot \
             --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
             --cmdline "console=ttyS0 panic=-1 innkeep_vnc_test" \
-            --cpus 4 --memory-mib 1024 --disk /tmp/disk.img --net tap:innkeep0 \
+            --cpus 4 --memory-mib 5120 --disk /tmp/disk.img --net tap:innkeep0 \
             --sata-disk /tmp/sata.img --cdrom /tmp/test.iso --tpm /tmp/tpmstate \
             --screenshot /tmp/direct.ppm --vnc 127.0.0.1:5900 2>&1 | tee /tmp/boot2.log
           cat /tmp/vnc-client.log
@@ -122,6 +122,8 @@ jobs:
           grep -q "INNKEEP-TEST: sata disk sector 0: INNKEEP-SATA-SECTOR0" /tmp/boot2.log
           grep -q "INNKEEP-TEST: cdrom volume: INNKEEP_TEST_CD" /tmp/boot2.log
           grep -q "INNKEEP-TEST: tpm version: 2" /tmp/boot2.log
+          # 5 GiB: RAM past 3 GiB is above 4 GiB, and the kernel sees it all.
+          python3 -c "import re; kb=int(re.search(r'INNKEEP-TEST: memory: MemTotal: +([0-9]+) kB', open('/tmp/boot2.log', errors='replace').read()).group(1)); print(kb, 'kB'); assert kb > 4800000"
           grep -q "INNKEEP-TEST: tpm GetRandom: ok" /tmp/boot2.log
           grep -q "INNKEEP-TEST: virtio uses MSI-X" /tmp/boot2.log
           ! grep -q "probably buggy MP table" /tmp/boot2.log
@@ -325,6 +327,21 @@ jobs:
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/alpine.log | tr -d '\000' | grep -av "^\s*$" | tail -40
           python3 tools/ppm2png.py /tmp/alpine.ppm /tmp/alpine-screen.png || true
           grep -aq "login:" /tmp/alpine.log
+      - name: A saved VM (innkeep create / start) with 4 GiB
+        run: |
+          export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw
+          ./target/release/innkeep create alpine --os linux --no-secure-boot \
+            --iso /tmp/alpine.iso --disk-size 2G --memory-mib 4096
+          ./target/release/innkeep list
+          cat /tmp/ikhome/vms/alpine/vm.toml
+          timeout 180 ./target/release/innkeep start alpine --headless -- --no-reboot \
+            < /dev/null > /tmp/saved-vm.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/saved-vm.log | tr -d '\000' | grep -av "^\s*$" | tail -15
+          grep -a "innkeep\]" /tmp/saved-vm.log
+          grep -aq "RAM: 4096 MiB" /tmp/saved-vm.log
+          grep -aq "login:" /tmp/saved-vm.log
+          ls -la /tmp/ikhome/vms/alpine/
+          test -s /tmp/ikhome/vms/alpine/efi-vars.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
