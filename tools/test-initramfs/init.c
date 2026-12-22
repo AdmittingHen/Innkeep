@@ -13,6 +13,9 @@
 //   - SATA (if /ahci.ko is present): reads /dev/sda sector 0 and the ISO
 //     volume descriptor from the CD drive (/dev/sr0)
 //   - TPM (if /dev/tpm0 exists): version, and TPM2_GetRandom answers
+//   - user networking (with innkeep_usernet_test): UDP and TCP to the host
+//     through the gateway, DNS through 10.0.2.3, an HTTP request to the
+//     internet, and a port forward from the host
 //   - VNC input (with innkeep_vnc_test on the command line): reads keys
 //     typed on the PS/2 keyboard from tty1 and a click from the tablet
 //
@@ -24,6 +27,7 @@
 #include <linux/input.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <net/route.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
@@ -157,6 +161,8 @@ static int set_addr(int s, const char *ifname, unsigned long req, const char *ip
     return ioctl(s, req, &ifr);
 }
 
+static int cmdline_has(const char *flag);
+
 static void test_net(void) {
     int s = socket(AF_INET, SOCK_DGRAM, 0);
     struct ifreq ifr;
@@ -171,6 +177,10 @@ static void test_net(void) {
     set_addr(s, "eth0", SIOCSIFNETMASK, "255.255.255.0");
     ifr.ifr_flags |= IFF_UP | IFF_RUNNING;
     ioctl(s, SIOCSIFFLAGS, &ifr);
+    if (cmdline_has("innkeep_usernet_test")) {
+        close(s);
+        return;  // test_usernet does the rest
+    }
 
     struct timeval tv = {.tv_sec = 2};
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
@@ -190,6 +200,125 @@ static void test_net(void) {
     }
     say("INNKEEP-TEST: net: no reply\n", 0, 0);
     close(s);
+}
+
+static int cmdline_has(const char *flag) {
+    char cmdline[1024];
+    first_line("/proc/cmdline", cmdline, sizeof cmdline);
+    return strstr(cmdline, flag) != NULL;
+}
+
+// Connects with a timeout; returns the socket or -1.
+static int tcp_connect(const char *ip, int port) {
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct timeval tv = {.tv_sec = 10};
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port)};
+    inet_pton(AF_INET, ip, &a.sin_addr);
+    if (connect(s, (struct sockaddr *)&a, sizeof a) < 0) {
+        close(s);
+        return -1;
+    }
+    return s;
+}
+
+static void test_usernet(void) {
+    if (!cmdline_has("innkeep_usernet_test")) return;
+    // Default route through the gateway.
+    int rs = socket(AF_INET, SOCK_DGRAM, 0);
+    struct rtentry rt;
+    memset(&rt, 0, sizeof rt);
+    struct sockaddr_in *gw = (struct sockaddr_in *)&rt.rt_gateway;
+    gw->sin_family = AF_INET;
+    inet_pton(AF_INET, "10.0.2.2", &gw->sin_addr);
+    ((struct sockaddr_in *)&rt.rt_dst)->sin_family = AF_INET;
+    ((struct sockaddr_in *)&rt.rt_genmask)->sin_family = AF_INET;
+    rt.rt_flags = RTF_UP | RTF_GATEWAY;
+    say("INNKEEP-TEST: usernet route: %s\n", ioctl(rs, SIOCADDRT, &rt) == 0 ? "ok" : "failed", 0);
+    close(rs);
+
+    // UDP echo on the host (10.0.2.2 is the host).
+    int u = socket(AF_INET, SOCK_DGRAM, 0);
+    struct timeval tv = {.tv_sec = 2};
+    setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    struct sockaddr_in host = {.sin_family = AF_INET, .sin_port = htons(5555)};
+    inet_pton(AF_INET, "10.0.2.2", &host.sin_addr);
+    char buf[2048];
+    ssize_t n = -1;
+    for (int i = 0; i < 5 && n <= 0; i++) {
+        sendto(u, "INNKEEP-UDP", 11, 0, (struct sockaddr *)&host, sizeof host);
+        n = recv(u, buf, sizeof buf - 1, 0);
+    }
+    buf[n > 0 ? n : 0] = 0;
+    say("INNKEEP-TEST: usernet udp: %s\n", n > 0 ? buf : "(no reply)", 0);
+
+    // DNS: an A query for github.com through 10.0.2.3.
+    unsigned char q[] = {0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+                         6, 'g', 'i', 't', 'h', 'u', 'b', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1};
+    struct sockaddr_in dns = {.sin_family = AF_INET, .sin_port = htons(53)};
+    inet_pton(AF_INET, "10.0.2.3", &dns.sin_addr);
+    n = -1;
+    for (int i = 0; i < 5 && n <= 0; i++) {
+        sendto(u, q, sizeof q, 0, (struct sockaddr *)&dns, sizeof dns);
+        n = recv(u, buf, sizeof buf, 0);
+    }
+    int answers = n >= 12 && buf[0] == 0x12 ? ((unsigned char)buf[6] << 8 | (unsigned char)buf[7]) : -1;
+    char num[16];
+    snprintf(num, sizeof num, "%d", answers);
+    say("INNKEEP-TEST: usernet dns answers: %s\n", num, 0);
+    close(u);
+
+    // TCP to the host: a banner, then ping/pong.
+    int t = tcp_connect("10.0.2.2", 5556);
+    char line[128] = {0};
+    if (t >= 0) {
+        n = read(t, line, sizeof line - 1);
+        if (n > 0) line[n] = 0;
+        (void)!write(t, "ping\n", 5);
+        char pong[16] = {0};
+        n = read(t, pong, sizeof pong - 1);
+        strncat(line, n > 0 ? pong : "(no pong)", sizeof line - strlen(line) - 1);
+        close(t);
+    }
+    for (char *c = line; *c; c++) if (*c == '\n') *c = ' ';
+    say("INNKEEP-TEST: usernet tcp: %s\n", t >= 0 ? line : "(connect failed)", 0);
+
+    // The internet: an HTTP request to 1.1.1.1.
+    t = tcp_connect("1.1.1.1", 80);
+    char status[64] = "(connect failed)";
+    if (t >= 0) {
+        const char *req = "GET / HTTP/1.0\r\nHost: one.one.one.one\r\n\r\n";
+        (void)!write(t, req, strlen(req));
+        n = read(t, buf, sizeof buf - 1);
+        if (n > 0) {
+            buf[n] = 0;
+            char *eol = strpbrk(buf, "\r\n");
+            if (eol) *eol = 0;
+            snprintf(status, sizeof status, "%.60s", buf);
+        }
+        close(t);
+    }
+    say("INNKEEP-TEST: usernet internet: %s\n", status, 0);
+
+    // A port forward: the host connects to us on port 8080.
+    int l = socket(AF_INET, SOCK_STREAM, 0);
+    int one = 1;
+    setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    struct sockaddr_in any = {.sin_family = AF_INET, .sin_port = htons(8080)};
+    bind(l, (struct sockaddr *)&any, sizeof any);
+    listen(l, 1);
+    say("INNKEEP-TEST: usernet listening\n", 0, 0);
+    struct pollfd p = {.fd = l, .events = POLLIN};
+    if (poll(&p, 1, 30000) > 0) {
+        int c = accept(l, NULL, NULL);
+        (void)!write(c, "INNKEEP-FWD-OK\n", 15);
+        close(c);
+        say("INNKEEP-TEST: usernet forward: served\n", 0, 0);
+    } else {
+        say("INNKEEP-TEST: usernet forward: nobody came\n", 0, 0);
+    }
+    close(l);
 }
 
 static void test_console_input(void) {
@@ -348,6 +477,7 @@ int main(void) {
     test_disk();
     test_net();
     test_console_input();
+    test_usernet();
     test_vnc_input();
 
     struct stat st;

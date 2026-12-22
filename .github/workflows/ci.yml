@@ -135,6 +135,20 @@ jobs:
           grep -q "INNKEEP-TEST: vnc tablet: x=12812 y=12816 left=1" /tmp/boot2.log
           python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
           python3 tools/ppm2png.py /tmp/direct.ppm /tmp/direct-display.png
+      - name: User-mode networking (NAT, DNS, internet, port forward)
+        run: |
+          python3 tools/usernet-host-test.py /tmp/usernet.log 18080 > /tmp/usernet-host.log 2>&1 &
+          timeout 150 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
+            --cmdline "console=ttyS0 panic=-1 innkeep_usernet_test" --memory-mib 512 \
+            --net user,hostfwd=tcp:127.0.0.1:18080-:8080 < /dev/null > /tmp/usernet.log 2>&1 || true
+          sleep 1
+          grep -a "INNKEEP-TEST: usernet\|innkeep\] network" /tmp/usernet.log
+          cat /tmp/usernet-host.log
+          grep -q "INNKEEP-TEST: usernet udp: INNKEEP-UDP-ECHO" /tmp/usernet.log
+          grep -q "INNKEEP-TEST: usernet tcp: INNKEEP-TCP-HELLO pong" /tmp/usernet.log
+          grep -q "INNKEEP-TEST: usernet dns answers: [1-9]" /tmp/usernet.log
+          grep -q "INNKEEP-TEST: usernet internet: HTTP/1" /tmp/usernet.log
+          grep -q "forwarded port says: INNKEEP-FWD-OK" /tmp/usernet-host.log
       - name: Boot in a native window, typing and clicking into it (Xvfb)
         run: |
           sudo apt-get install -y -q xvfb xdotool imagemagick libxkbcommon-x11-0

@@ -199,8 +199,10 @@ struct BootArgs {
     #[arg(long, value_enum, default_value_t = Transport::Pci)]
     virtio: Transport,
 
-    /// Network device: `tap:NAME` connects to a host TAP interface
-    /// (Linux; create it with `sudo ip tuntap add NAME mode tap user $USER`).
+    /// Network device. `user`: NAT inside Innkeep, no setup needed (the
+    /// guest gets 10.0.2.15 by DHCP); add `,hostfwd=tcp:HOSTPORT-:GUESTPORT`
+    /// to forward a host port into the guest. `tap:NAME`: a host TAP
+    /// interface (Linux; `sudo ip tuntap add NAME mode tap user $USER`).
     #[arg(long)]
     net: Option<String>,
 
@@ -863,29 +865,62 @@ fn start_screenshots(path: PathBuf, display: innkeep_core::display::Display) {
         .expect("spawn screenshot thread");
 }
 
-/// Attaches a network device. `spec` is `tap:NAME`.
-#[cfg(target_os = "linux")]
+/// Attaches a network device. `spec` is `user[,options]` or `tap:NAME`.
+fn format_mac(mac: &[u8; 6]) -> String {
+    mac.iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
 fn attach_net(spec: &str, devices: &mut DeviceSetup) -> Result<(), String> {
+    if spec == "user" || spec.starts_with("user,") {
+        return attach_user_net(spec.strip_prefix("user").unwrap_or(""), devices);
+    }
     let name = spec
         .strip_prefix("tap:")
-        .ok_or_else(|| format!("unknown network `{spec}`; use tap:NAME"))?;
+        .ok_or_else(|| format!("unknown network `{spec}`; use user or tap:NAME"))?;
+    attach_tap(name, devices)
+}
+
+/// NAT networking inside Innkeep: no setup or root needed.
+fn attach_user_net(opts: &str, devices: &mut DeviceSetup) -> Result<(), String> {
+    use innkeep_core::usernet;
+    let cfg = usernet::UserNetConfig::parse(opts.trim_start_matches(','))?;
+    let (tx, mut rx) = usernet::start(cfg.clone()).map_err(|e| e.to_string())?;
+    let mac = virtio::mac_from_seed(std::process::id());
+    eprintln!(
+        "[innkeep] network: user (NAT; guest {} gets {} by DHCP, gateway {}, DNS {})",
+        format_mac(&mac),
+        usernet::GUEST,
+        usernet::GATEWAY,
+        usernet::DNS
+    );
+    for f in &cfg.forwards {
+        eprintln!(
+            "[innkeep] network: forwarding {} to guest port {}",
+            f.host, f.guest_port
+        );
+    }
+    devices.add_net(mac, Box::new(tx), move |buf| rx.recv(buf))
+}
+
+#[cfg(target_os = "linux")]
+fn attach_tap(name: &str, devices: &mut DeviceSetup) -> Result<(), String> {
     let tap = virtio::tap::Tap::open(name).map_err(|e| e.to_string())?;
     let mut reader = tap.reader().map_err(|e| e.to_string())?;
     let mac = virtio::mac_from_seed(std::process::id());
     eprintln!(
         "[innkeep] network: TAP {} (guest MAC {})",
         tap.name(),
-        mac.iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<Vec<_>>()
-            .join(":")
+        format_mac(&mac)
     );
     devices.add_net(mac, Box::new(tap), move |buf| reader.recv(buf))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn attach_net(_spec: &str, _devices: &mut DeviceSetup) -> Result<(), String> {
-    Err("networking is only available on Linux hosts so far".into())
+fn attach_tap(_name: &str, _devices: &mut DeviceSetup) -> Result<(), String> {
+    Err("TAP networking is only available on Linux hosts; use --net user".into())
 }
 
 fn main() -> ExitCode {
