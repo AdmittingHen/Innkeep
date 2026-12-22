@@ -9,12 +9,16 @@
 //   - eth0: sets 10.0.2.15/24, sends a UDP datagram to 10.0.2.1:5555 and
 //     waits for the reply
 //   - console: waits up to 15 s for a line typed on the serial console
+//   - display (if /bochs.ko is present): loads the driver, checks fb0
+//   - VNC input (with innkeep_vnc_test on the command line): reads keys
+//     typed on the PS/2 keyboard from tty1 and a click from the tablet
 //
 // Built static, so the initramfs needs nothing else:
 //   gcc -static -Os -o init init.c
 
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <linux/input.h>
 #include <fcntl.h>
 #include <net/if.h>
 #include <netinet/in.h>
@@ -90,14 +94,22 @@ static void test_pci(void) {
 }
 
 // Loads /bochs.ko (if present) and reports the display it drives.
-static void test_display(void) {
-    int fd = open("/bochs.ko", O_RDONLY);
-    if (fd < 0) return;
-    // Keep driver messages from interleaving with our report lines.
-    syscall(SYS_syslog, 8 /* SYSLOG_ACTION_CONSOLE_LEVEL */, NULL, 1);
+static int load_module(const char *path) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return -1;
     long rc = syscall(SYS_finit_module, fd, "", 0);
     close(fd);
-    say("INNKEEP-TEST: bochs driver load: %s\n", rc == 0 ? "ok" : "failed", 0);
+    return rc == 0 ? 0 : -1;
+}
+
+static void test_display(void) {
+    if (access("/bochs.ko", R_OK) != 0) return;
+    // Keep driver messages from interleaving with our report lines.
+    syscall(SYS_syslog, 8 /* SYSLOG_ACTION_CONSOLE_LEVEL */, NULL, 1);
+    say("INNKEEP-TEST: bochs driver load: %s\n", load_module("/bochs.ko") == 0 ? "ok" : "failed", 0);
+    if (access("/virtio_input.ko", R_OK) == 0)
+        say("INNKEEP-TEST: virtio_input load: %s\n",
+            load_module("/virtio_input.ko") == 0 ? "ok" : "failed", 0);
     sleep(2);
     char size[64];
     first_line("/sys/class/graphics/fb0/virtual_size", size, sizeof size);
@@ -193,6 +205,67 @@ static void test_console_input(void) {
     }
 }
 
+// Finds the /dev/input/eventN whose device is called `name`.
+static int open_input_named(const char *name) {
+    for (int i = 0; i < 32; i++) {
+        char path[96], got[96];
+        snprintf(path, sizeof path, "/sys/class/input/event%d/device/name", i);
+        first_line(path, got, sizeof got);
+        if (strcmp(got, name) == 0) {
+            snprintf(path, sizeof path, "/dev/input/event%d", i);
+            return open(path, O_RDONLY);
+        }
+    }
+    return -1;
+}
+
+static void test_vnc_input(void) {
+    char cmdline[1024];
+    first_line("/proc/cmdline", cmdline, sizeof cmdline);
+    if (!strstr(cmdline, "innkeep_vnc_test")) return;
+
+    int tty = open("/dev/tty1", O_RDONLY | O_NOCTTY);
+    struct termios t;
+    if (tty >= 0 && tcgetattr(tty, &t) == 0) {
+        t.c_lflag &= ~(ICANON | ECHO);
+        t.c_cc[VMIN] = 1;
+        t.c_cc[VTIME] = 0;
+        tcsetattr(tty, TCSANOW, &t);
+        tcflush(tty, TCIFLUSH);
+    }
+    int tablet = open_input_named("Innkeep Tablet");
+    say("INNKEEP-TEST: tablet device: %s\n", tablet >= 0 ? "found" : "missing", 0);
+    say("INNKEEP-TEST: ready for vnc input\n", 0, 0);
+
+    // Keyboard: up to 30 s for a line typed through VNC.
+    char typed[64] = {0};
+    size_t n = 0;
+    while (tty >= 0 && n < sizeof typed - 1) {
+        struct pollfd p = {.fd = tty, .events = POLLIN};
+        if (poll(&p, 1, 30000) <= 0) break;
+        char c;
+        if (read(tty, &c, 1) != 1) break;
+        if (c == '\n' || c == '\r') break;
+        typed[n++] = c;
+    }
+    say("INNKEEP-TEST: vnc keyboard: %s\n", n ? typed : "(nothing)", 0);
+
+    // Pointer: up to 15 s for a position and a left click.
+    int x = -1, y = -1, left = 0;
+    while (tablet >= 0 && !left) {
+        struct pollfd p = {.fd = tablet, .events = POLLIN};
+        if (poll(&p, 1, 15000) <= 0) break;
+        struct input_event ev;
+        if (read(tablet, &ev, sizeof ev) != (ssize_t)sizeof ev) break;
+        if (ev.type == EV_ABS && ev.code == ABS_X) x = ev.value;
+        if (ev.type == EV_ABS && ev.code == ABS_Y) y = ev.value;
+        if (ev.type == EV_KEY && ev.code == BTN_LEFT && ev.value == 1) left = 1;
+    }
+    char where[64];
+    snprintf(where, sizeof where, "x=%d y=%d left=%d", x, y, left);
+    say("INNKEEP-TEST: vnc tablet: %s\n", where, 0);
+}
+
 int main(void) {
     con = open("/dev/console", O_RDWR);
     if (con < 0) con = 1;
@@ -218,6 +291,7 @@ int main(void) {
     test_disk();
     test_net();
     test_console_input();
+    test_vnc_input();
 
     struct stat st;
     int acpi = stat("/sys/firmware/acpi/tables/DSDT", &st) == 0;

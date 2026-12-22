@@ -6,8 +6,9 @@
 use std::sync::{Arc, Mutex};
 
 use clap::ValueEnum;
+use innkeep_core::input::InputSink;
 use innkeep_core::pci::{self, PciBus, VirtioPci};
-use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioMmio, VirtioNet};
+use innkeep_core::virtio::{self, NetBackend, VirtioBlock, VirtioMmio, VirtioNet, VirtioTablet};
 use innkeep_core::{GuestMemory, IrqLine, MmioBus, PioBus, Shared};
 
 /// Guest-physical base of the first virtio-mmio device.
@@ -33,6 +34,20 @@ pub type Starter = Box<dyn FnOnce() + Send>;
 /// Hands one received frame to the guest's network device.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 type Deliver = Box<dyn FnMut(&[u8]) + Send>;
+
+/// Runs an update on the tablet and delivers the resulting events.
+type TabletFeed = Box<dyn Fn(&dyn Fn(&mut VirtioTablet)) + Send + Sync>;
+
+struct TabletInput(TabletFeed);
+
+impl InputSink for TabletInput {
+    fn pointer(&self, x: u32, y: u32, width: u32, height: u32, buttons: u8) {
+        (self.0)(&|t: &mut VirtioTablet| t.pointer(x, y, width, height, buttons));
+    }
+    fn wheel(&self, steps: i32) {
+        (self.0)(&|t: &mut VirtioTablet| t.wheel(steps));
+    }
+}
 
 pub struct DeviceSetup {
     transport: Transport,
@@ -177,6 +192,59 @@ impl DeviceSetup {
                 .expect("spawn network thread");
         }));
         Ok(())
+    }
+
+    /// Adds a virtio tablet (absolute pointer) and returns the handle that
+    /// feeds it host pointer events.
+    pub fn add_tablet(&mut self) -> Result<Arc<dyn InputSink>, String> {
+        let tablet = VirtioTablet::new();
+        let feed: TabletFeed = match self.transport {
+            Transport::Mmio => {
+                let (base, irq) = self.next_mmio_slot()?;
+                let (dev, shared) = Shared::new(
+                    VirtioMmio::new(tablet, Arc::clone(&self.memory))
+                        .with_irq(Arc::clone(&self.irq), irq),
+                );
+                self.mmio
+                    .insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
+                Box::new(move |f: &dyn Fn(&mut VirtioTablet)| {
+                    let mut t = shared.lock().expect("tablet lock poisoned");
+                    if t.driver_ready() {
+                        t.with_queues(|d, q, m| {
+                            f(d);
+                            d.flush(q, m)
+                        });
+                    }
+                })
+            }
+            Transport::Pci => {
+                let slot = self.next_pci_slot()?;
+                let dev = VirtioPci::new(
+                    tablet,
+                    Arc::clone(&self.memory),
+                    Arc::clone(&self.irq),
+                    PciBus::slot_window(slot),
+                    PciBus::intx_irq(slot),
+                );
+                self.pci
+                    .lock()
+                    .expect("pci lock")
+                    .insert(slot, Box::new(dev));
+                let bus = Arc::clone(&self.pci);
+                Box::new(move |f: &dyn Fn(&mut VirtioTablet)| {
+                    let mut bus = bus.lock().expect("pci lock poisoned");
+                    if let Some(dev) = bus.device_mut::<VirtioPci<VirtioTablet>>(slot) {
+                        if dev.driver_ready() {
+                            dev.with_queues(0, |d, q, m| {
+                                f(d);
+                                d.flush(q, m)
+                            });
+                        }
+                    }
+                })
+            }
+        };
+        Ok(Arc::new(TabletInput(feed)))
     }
 
     /// Adds a Bochs display adapter showing `display`.

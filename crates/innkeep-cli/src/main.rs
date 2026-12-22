@@ -12,10 +12,11 @@ use std::sync::{mpsc, Arc};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use devices::{DeviceSetup, Transport};
 use innkeep_core::devices::{
-    AcpiPm, AcpiTimer, Cmos, ExitDevice, Serial16550, ACPI_TIMER_PORT, ACPI_TIMER_PORT_LEN,
-    CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT, EXIT_PORT, I8042, I8042_DATA_PORT,
-    I8042_PORT_LEN,
+    AcpiPm, AcpiTimer, Cmos, ExitDevice, I8042Keyboard, Serial16550, ACPI_TIMER_PORT,
+    ACPI_TIMER_PORT_LEN, CMOS_PORT, CMOS_PORT_LEN, COM1_IRQ, COM1_PORT, EXIT_PORT, I8042,
+    I8042_DATA_PORT, I8042_PORT_LEN, KEYBOARD_IRQ,
 };
+use innkeep_core::input::Input;
 use innkeep_core::pci::PciBus;
 use innkeep_core::{
     virtio, Accelerator, CpuEntry, GuestMemory, PioBus, RealModeEntry, RunOutcome, Shared, Vcpu,
@@ -363,6 +364,12 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     } else {
         None
     };
+    // Host keyboard and pointer: the PS/2 keyboard (connected below) and,
+    // with a screen, a tablet for absolute pointer positions.
+    let input = Input::new();
+    if display.is_some() {
+        input.connect(devices.add_tablet()?);
+    }
     let mut cmdline = args.cmdline.clone();
     cmdline.push_str(&devices.cmdline);
     if !devices.uses_pci() && !cmdline.contains("pci=") {
@@ -457,7 +464,10 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     );
     let mut pio = PioBus::new();
     pio.insert(COM1_PORT, 8, Box::new(serial_dev));
-    pio.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(I8042::new()));
+    let (keyboard_dev, keyboard) =
+        Shared::new(I8042::new().with_irq(Arc::clone(&irq_line), KEYBOARD_IRQ));
+    pio.insert(I8042_DATA_PORT, I8042_PORT_LEN, Box::new(keyboard_dev));
+    input.connect(Arc::new(I8042Keyboard(keyboard)));
     pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
     pio.insert(EXIT_PORT, 1, Box::new(ExitDevice));
     pio.insert(
@@ -486,7 +496,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
 
     if let Some(display) = &display {
         if let Some(addr) = &args.vnc {
-            vnc::start(addr, display.clone())?;
+            vnc::start(addr, display.clone(), input.clone())?;
         }
         if let Some(path) = &args.screenshot {
             start_screenshots(path.clone(), display.clone());

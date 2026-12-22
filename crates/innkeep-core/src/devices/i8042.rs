@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! An i8042 keyboard controller with a keyboard that answers commands but
-//! has no keys yet. It is here so that:
-//! - Linux's i8042 and atkbd drivers probe successfully and quickly;
-//! - the "pulse reset line" command resets the machine, which is how Linux
+//! An i8042 keyboard controller with a PS/2 keyboard (no mouse port).
+//! - Keys from the host ([`I8042Keyboard`]) arrive as scancode set 1, which
+//!   is what the guest sees with the controller's translation on (the
+//!   default that Linux, Windows and firmware keep).
+//! - Data waiting for the guest raises IRQ 1 when the guest has enabled the
+//!   keyboard interrupt.
+//! - The "pulse reset line" command resets the machine, which is how Linux
 //!   reboots with `reboot=k` (and after a panic).
-//!
-//! The guest reads responses by polling the status register; the keyboard
-//! interrupt (IRQ 1) and real key input arrive with the graphical console.
 
 use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
+use crate::backend::IrqLine;
 use crate::bus::{DeviceAction, PioDevice};
+use crate::input::{set1_scancode, InputSink};
+
+/// ISA interrupt of the keyboard.
+pub const KEYBOARD_IRQ: u32 = 1;
+/// Key bytes held for the guest at most (a real keyboard holds 16 keys).
+const MAX_KEY_BYTES: usize = 64;
 
 /// Data port; the command/status port is at `I8042_DATA_PORT + 4`.
 pub const I8042_DATA_PORT: u16 = 0x60;
@@ -53,12 +61,16 @@ const KBD_CMD_RESET: u8 = 0xFF;
 const KBD_CMD_SET_LEDS: u8 = 0xED;
 const KBD_CMD_SET_RATE: u8 = 0xF3;
 const KBD_CMD_SET_SCANCODE: u8 = 0xF0;
+const KBD_CMD_ENABLE: u8 = 0xF4;
+const KBD_CMD_DISABLE: u8 = 0xF5;
+const KBD_CMD_SET_DEFAULT: u8 = 0xF6;
 /// MF2 keyboard ID.
 const KBD_ID: [u8; 2] = [0xAB, 0x83];
 
 /// Controller configuration byte at reset: keyboard interrupt on, system
 /// flag set, scancode translation on.
 const CTR_DEFAULT: u8 = 0x45;
+const CTR_KBD_INTERRUPT: u8 = 0x01;
 const CTR_KBD_DISABLED: u8 = 0x10;
 const CTR_AUX_DISABLED: u8 = 0x20;
 
@@ -73,12 +85,15 @@ enum Expect {
     KeyboardArgument,
 }
 
-#[derive(Debug)]
 pub struct I8042 {
     output: VecDeque<u8>,
     ctr: u8,
     expect: Expect,
     last_was_command: bool,
+    /// The keyboard sends keys (commands F4/F5 turn this on and off).
+    scanning: bool,
+    irq: Option<(Arc<dyn IrqLine>, u32)>,
+    irq_raised: bool,
 }
 
 impl Default for I8042 {
@@ -88,6 +103,9 @@ impl Default for I8042 {
             ctr: CTR_DEFAULT,
             expect: Expect::KeyboardCommand,
             last_was_command: false,
+            scanning: true,
+            irq: None,
+            irq_raised: false,
         }
     }
 }
@@ -95,6 +113,49 @@ impl Default for I8042 {
 impl I8042 {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Connects the keyboard interrupt to line `irq` (normally IRQ 1).
+    pub fn with_irq(mut self, line: Arc<dyn IrqLine>, irq: u32) -> Self {
+        self.irq = Some((line, irq));
+        self
+    }
+
+    /// A key went down or up on the host keyboard.
+    pub fn key(&mut self, key: u16, down: bool) {
+        if !self.scanning || self.ctr & CTR_KBD_DISABLED != 0 {
+            return;
+        }
+        let Some(bytes) = set1_scancode(key, down) else {
+            return;
+        };
+        if self.output.len() + bytes.len() <= MAX_KEY_BYTES {
+            self.output.extend(bytes);
+            self.update_irq();
+        }
+    }
+
+    fn update_irq(&mut self) {
+        let Some((line, irq)) = &self.irq else { return };
+        let want = !self.output.is_empty() && self.ctr & CTR_KBD_INTERRUPT != 0;
+        if want != self.irq_raised {
+            line.set_level(*irq, want);
+            self.irq_raised = want;
+        }
+    }
+
+    fn pop_output(&mut self) -> u8 {
+        let byte = self.output.pop_front().unwrap_or(0);
+        // The ISA interrupt is edge-triggered: drop the line so that the
+        // next byte, if any, raises a fresh interrupt.
+        if self.irq_raised {
+            if let Some((line, irq)) = &self.irq {
+                line.set_level(*irq, false);
+            }
+            self.irq_raised = false;
+        }
+        self.update_irq();
+        byte
     }
 
     fn status(&self) -> u8 {
@@ -109,6 +170,12 @@ impl I8042 {
     }
 
     fn command(&mut self, cmd: u8) -> DeviceAction {
+        let action = self.handle_command(cmd);
+        self.update_irq();
+        action
+    }
+
+    fn handle_command(&mut self, cmd: u8) -> DeviceAction {
         self.last_was_command = true;
         match cmd {
             CMD_READ_CTR => self.output.push_back(self.ctr),
@@ -133,6 +200,12 @@ impl I8042 {
     }
 
     fn data(&mut self, byte: u8) -> DeviceAction {
+        let action = self.handle_data(byte);
+        self.update_irq();
+        action
+    }
+
+    fn handle_data(&mut self, byte: u8) -> DeviceAction {
         self.last_was_command = false;
         match std::mem::replace(&mut self.expect, Expect::KeyboardCommand) {
             Expect::Ctr => self.ctr = byte,
@@ -147,7 +220,12 @@ impl I8042 {
             Expect::KeyboardCommand => {
                 self.output.push_back(KBD_ACK);
                 match byte {
-                    KBD_CMD_RESET => self.output.push_back(KBD_SELF_TEST_PASSED),
+                    KBD_CMD_RESET => {
+                        self.scanning = true;
+                        self.output.push_back(KBD_SELF_TEST_PASSED);
+                    }
+                    KBD_CMD_ENABLE | KBD_CMD_SET_DEFAULT => self.scanning = true,
+                    KBD_CMD_DISABLE => self.scanning = false,
                     KBD_CMD_IDENTIFY => self.output.extend(KBD_ID),
                     KBD_CMD_SET_LEDS | KBD_CMD_SET_RATE | KBD_CMD_SET_SCANCODE => {
                         self.expect = Expect::KeyboardArgument;
@@ -163,7 +241,7 @@ impl I8042 {
 impl PioDevice for I8042 {
     fn read(&mut self, offset: u16, _size: u8) -> u32 {
         match offset {
-            DATA_OFFSET => u32::from(self.output.pop_front().unwrap_or(0)),
+            DATA_OFFSET => u32::from(self.pop_output()),
             STATUS_OFFSET => u32::from(self.status()),
             _ => 0xFF,
         }
@@ -175,6 +253,15 @@ impl PioDevice for I8042 {
             STATUS_OFFSET => self.command(value as u8),
             _ => DeviceAction::Continue,
         }
+    }
+}
+
+/// Feeds host keys to a shared [`I8042`].
+pub struct I8042Keyboard(pub Arc<Mutex<I8042>>);
+
+impl InputSink for I8042Keyboard {
+    fn key(&self, key: u16, down: bool) {
+        self.0.lock().expect("i8042 lock").key(key, down);
     }
 }
 
@@ -236,6 +323,43 @@ mod tests {
         kbd.write(STATUS_OFFSET, 1, u32::from(CMD_READ_CTR));
         assert_eq!(read_data(&mut kbd).unwrap() & CTR_AUX_DISABLED, 0);
         assert_ne!(kbd.read(STATUS_OFFSET, 1) as u8 & STATUS_NOT_INHIBITED, 0);
+    }
+
+    struct RecordingIrq(Mutex<Vec<bool>>);
+    impl IrqLine for RecordingIrq {
+        fn set_level(&self, _irq: u32, high: bool) {
+            self.0.lock().unwrap().push(high);
+        }
+    }
+
+    #[test]
+    fn keys_arrive_as_set1_with_interrupts() {
+        let irq = Arc::new(RecordingIrq(Mutex::new(vec![])));
+        let mut kbd = I8042::new().with_irq(irq.clone(), KEYBOARD_IRQ);
+        kbd.key(30, true); // A
+        kbd.key(103, false); // Up released
+        assert_eq!(read_data(&mut kbd), Some(0x1E));
+        assert_eq!(read_data(&mut kbd), Some(0xE0));
+        assert_eq!(read_data(&mut kbd), Some(0xC8));
+        assert_eq!(read_data(&mut kbd), None);
+        // Raised for the first byte, then a fresh edge for each later one.
+        assert_eq!(
+            *irq.0.lock().unwrap(),
+            vec![true, false, true, false, true, false]
+        );
+    }
+
+    #[test]
+    fn disabled_keyboard_drops_keys() {
+        let mut kbd = I8042::new();
+        kbd.write(DATA_OFFSET, 1, u32::from(KBD_CMD_DISABLE));
+        assert_eq!(read_data(&mut kbd), Some(KBD_ACK));
+        kbd.key(30, true);
+        assert_eq!(read_data(&mut kbd), None);
+        kbd.write(DATA_OFFSET, 1, u32::from(KBD_CMD_ENABLE));
+        assert_eq!(read_data(&mut kbd), Some(KBD_ACK));
+        kbd.key(30, true);
+        assert_eq!(read_data(&mut kbd), Some(0x1E));
     }
 
     #[test]
