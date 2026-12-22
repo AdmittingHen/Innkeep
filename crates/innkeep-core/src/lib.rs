@@ -14,6 +14,7 @@ pub mod disk;
 pub mod display;
 pub mod error;
 pub mod input;
+pub mod irqchip;
 pub mod memory;
 pub mod pci;
 pub mod storage;

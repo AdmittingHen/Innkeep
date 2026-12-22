@@ -163,6 +163,24 @@ jobs:
           grep -q "INNKEEP-TEST: vnc tablet: x=12812 y=12816 left=1" /tmp/boot2.log
           python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
           python3 tools/ppm2png.py /tmp/direct.ppm /tmp/direct-display.png
+      - name: The same with the I/O APIC in userspace (split irqchip, as on Windows)
+        run: |
+          set -o pipefail
+          truncate -s 8M /tmp/disk3.img
+          printf 'INNKEEP-DISK-SECTOR0' | dd of=/tmp/disk3.img conv=notrunc status=none
+          (sleep 8; printf 'hello-from-host\n'; sleep 60) | timeout 90 ./target/release/innkeep boot \
+            --kernel /tmp/vmlinuz --initrd /tmp/test.cpio --irqchip split \
+            --cpus 2 --memory-mib 1024 --disk /tmp/disk3.img --sata-disk /tmp/sata.img --cdrom /tmp/test.iso \
+            --share hostshare=/tmp/share --audio file:/tmp/sound3.wav 2>&1 | tee /tmp/split.log
+          grep -a "IO-APIC\|IOAPIC\|ioapic" /tmp/split.log | head -5 || true
+          grep -q "INNKEEP-TEST: cpus online: 2" /tmp/split.log
+          grep -q "INNKEEP-TEST: disk write ok" /tmp/split.log
+          grep -q "INNKEEP-TEST: sata disk sector 0: INNKEEP-SATA-SECTOR0" /tmp/split.log
+          grep -q "INNKEEP-TEST: virtiofs read: HELLO-FROM-THE-HOST" /tmp/split.log
+          grep -q "INNKEEP-TEST: sound played frames: 24000" /tmp/split.log
+          grep -q "INNKEEP-TEST: got input: hello-from-host" /tmp/split.log
+          grep -q "guest powered off with exit code 0" /tmp/split.log
+          python3 tools/check-tone.py /tmp/sound3.wav 1000
       - name: Guest agent (clipboard both ways) with the real agent in the guest
         run: |
           rustup target add x86_64-unknown-linux-musl
@@ -262,6 +280,13 @@ jobs:
           sudo apt-get install -y -q qemu-utils
           curl -sSfL -o /tmp/noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
           qemu-img info /tmp/noble.img
+      - name: Ubuntu boots through UEFI with the I/O APIC in userspace (split irqchip)
+        run: |
+          ./target/release/innkeep disk create /tmp/noble-split.qcow2 --backing /tmp/noble.img
+          timeout 300 ./target/release/innkeep boot --firmware /tmp/CLOUDHV.fd --irqchip split \
+            --cpus 2 --memory-mib 2048 --disk /tmp/noble-split.qcow2 < /dev/null > /tmp/ubuntu-split.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu-split.log | tr -d '\000' | grep -av "^\s*$" | tail -15
+          grep -aq "login:" /tmp/ubuntu-split.log
       - name: Ubuntu boots through UEFI to a login prompt (qcow2 overlay on the compressed cloud image)
         run: |
           ./target/release/innkeep disk create /tmp/noble-top.qcow2 --backing /tmp/noble.img

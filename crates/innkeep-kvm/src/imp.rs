@@ -64,7 +64,17 @@ impl Accelerator for KvmAccelerator {
         vm.set_tss_address(TSS_ADDRESS)
             .map_err(|e| kvm_err("KVM_SET_TSS_ADDR", e))?;
 
-        if config.interrupt_controller {
+        if config.split_irqchip {
+            // Only the local APICs in the kernel; Innkeep emulates the I/O
+            // APIC (and there's no PIC or PIT). Must precede vCPU creation.
+            let mut cap = kvm_bindings::kvm_enable_cap {
+                cap: kvm_bindings::KVM_CAP_SPLIT_IRQCHIP,
+                ..Default::default()
+            };
+            cap.args[0] = innkeep_core::irqchip::PINS as u64;
+            vm.enable_cap(&cap)
+                .map_err(|e| kvm_err("KVM_ENABLE_CAP(SPLIT_IRQCHIP)", e))?;
+        } else if config.interrupt_controller {
             // PIC + IOAPIC + local APICs and the PIT, emulated in the kernel.
             // Must exist before any vCPU is created.
             vm.create_irq_chip()
@@ -409,9 +419,70 @@ impl Vm for KvmVm {
     }
 
     fn irq_line(&self) -> Option<Arc<dyn IrqLine>> {
-        self.config
-            .interrupt_controller
+        (self.config.interrupt_controller && !self.config.split_irqchip)
             .then(|| Arc::new(KvmIrqLine(Arc::clone(&self.vm))) as Arc<dyn IrqLine>)
+    }
+
+    fn ioapic_output(&self) -> Option<Arc<dyn innkeep_core::irqchip::IoapicOutput>> {
+        self.config.split_irqchip.then(|| {
+            Arc::new(KvmIoapicOutput {
+                vm: Arc::clone(&self.vm),
+                routes: std::sync::Mutex::new([None; innkeep_core::irqchip::PINS]),
+            }) as Arc<dyn innkeep_core::irqchip::IoapicOutput>
+        })
+    }
+}
+
+/// The userspace I/O APIC's way into KVM's local APICs. Interrupts go as
+/// MSIs; the routes are also registered as GSI routes 0-23 because that's
+/// how KVM learns which vectors are level-triggered and must exit to
+/// userspace on EOI.
+struct KvmIoapicOutput {
+    vm: Arc<VmFd>,
+    routes: std::sync::Mutex<[Option<(u64, u32)>; innkeep_core::irqchip::PINS]>,
+}
+
+impl innkeep_core::irqchip::IoapicOutput for KvmIoapicOutput {
+    fn deliver(&self, address: u64, data: u32) {
+        let msi = kvm_bindings::kvm_msi {
+            address_lo: address as u32,
+            address_hi: (address >> 32) as u32,
+            data,
+            ..Default::default()
+        };
+        let _ = self.vm.signal_msi(msi);
+    }
+
+    fn reprogrammed(&self, pin: usize, msi: Option<(u64, u32)>) {
+        let mut routes = self.routes.lock().expect("routes lock");
+        if pin >= routes.len() || routes[pin] == msi {
+            return;
+        }
+        routes[pin] = msi;
+        let entries: Vec<kvm_bindings::kvm_irq_routing_entry> = routes
+            .iter()
+            .enumerate()
+            .filter_map(|(gsi, r)| {
+                let (address, data) = (*r)?;
+                let mut e = kvm_bindings::kvm_irq_routing_entry {
+                    gsi: gsi as u32,
+                    type_: kvm_bindings::KVM_IRQ_ROUTING_MSI,
+                    ..Default::default()
+                };
+                e.u.msi = kvm_bindings::kvm_irq_routing_msi {
+                    address_lo: address as u32,
+                    address_hi: (address >> 32) as u32,
+                    data,
+                    ..Default::default()
+                };
+                Some(e)
+            })
+            .collect();
+        let Ok(mut table) = kvm_bindings::KvmIrqRouting::new(entries.len()) else {
+            return;
+        };
+        table.as_mut_slice().copy_from_slice(&entries);
+        let _ = self.vm.set_gsi_routing(&table);
     }
 }
 
@@ -492,6 +563,7 @@ impl Vcpu for KvmVcpu {
                 },
             }),
             KvmExit::Hlt => Ok(VcpuExit::Halt),
+            KvmExit::IoapicEoi(vector) => Ok(VcpuExit::IoapicEoi { vector }),
             KvmExit::Shutdown => Ok(VcpuExit::Shutdown(
                 "guest shut down or triple-faulted".into(),
             )),

@@ -33,6 +33,8 @@ pub struct Vmm {
     pub mmio: Arc<Mutex<MmioBus>>,
     /// Stop after this many vCPU exits; `None` means no limit.
     pub max_exits: Option<u64>,
+    /// The userspace I/O APIC, if the backend splits the irqchip.
+    pub ioapic: Option<crate::irqchip::SharedIoapic>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -49,6 +51,7 @@ impl Vmm {
             pio: Arc::new(Mutex::new(pio)),
             mmio: Arc::new(Mutex::new(mmio)),
             max_exits: None,
+            ioapic: None,
         }
     }
 
@@ -78,6 +81,12 @@ impl Vmm {
                     lock(&self.mmio).write(addr, &bytes[..usize::from(size).min(8)])
                 }
                 VcpuExit::Yield => DeviceAction::Continue,
+                VcpuExit::IoapicEoi { vector } => {
+                    if let Some(io) = &self.ioapic {
+                        io.eoi(vector);
+                    }
+                    DeviceAction::Continue
+                }
                 VcpuExit::Halt => return Ok(RunOutcome::Halted),
                 VcpuExit::Shutdown(reason) => return Ok(RunOutcome::Shutdown(reason)),
             };

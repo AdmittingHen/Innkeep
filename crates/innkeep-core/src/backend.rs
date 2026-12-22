@@ -31,6 +31,10 @@ pub struct VmConfig {
     /// bare test guests don't. With it, `HLT` waits for an interrupt
     /// instead of exiting to the VMM.
     pub interrupt_controller: bool,
+    /// With `interrupt_controller`: only the local APICs in the
+    /// hypervisor; the I/O APIC is emulated in userspace (see
+    /// [`crate::irqchip`]) and fed through `Vm::ioapic_output`.
+    pub split_irqchip: bool,
 }
 
 /// One virtual machine on a backend.
@@ -45,6 +49,12 @@ pub trait Vm {
     /// A handle devices use to map host memory (e.g. a framebuffer) into
     /// guest-physical address space, if the backend supports it.
     fn memory_mapper(&self) -> Option<Arc<dyn MemoryMapper>> {
+        None
+    }
+
+    /// With a split irqchip: how the userspace I/O APIC reaches the
+    /// local APICs.
+    fn ioapic_output(&self) -> Option<Arc<dyn crate::irqchip::IoapicOutput>> {
         None
     }
 }
@@ -169,6 +179,9 @@ pub enum VcpuExit {
     MmioWrite { addr: u64, size: u8, value: u64 },
     /// `HLT` instruction.
     Halt,
+    /// The local APIC finished a level-triggered interrupt from the
+    /// userspace I/O APIC.
+    IoapicEoi { vector: u8 },
     /// The guest shut down or triple-faulted.
     Shutdown(String),
     /// The backend's time slice ended with nothing for the VMM to do. The

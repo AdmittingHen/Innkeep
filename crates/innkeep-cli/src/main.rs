@@ -733,6 +733,12 @@ struct BootArgs {
     #[arg(long, default_value = "both", value_name = "MODE")]
     clipboard: String,
 
+    /// Where the interrupt controller runs: `kernel` (all of it in KVM) or
+    /// `split` (local APICs in KVM, the I/O APIC in Innkeep, as on the
+    /// Windows Hypervisor Platform; no PIC or PIT).
+    #[arg(long, default_value = "kernel", value_name = "kernel|split")]
+    irqchip: String,
+
     /// Attach the disks read-only.
     #[arg(long)]
     read_only: bool,
@@ -947,15 +953,39 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         GuestMemory::new_ram(args.memory_mib.max(64) * 1024 * 1024).map_err(|e| e.to_string())?,
     );
 
+    let split = match args.irqchip.as_str() {
+        "kernel" => false,
+        "split" => true,
+        other => return Err(format!("--irqchip {other}: use kernel or split")),
+    };
     let config = VmConfig {
         interrupt_controller: true,
+        split_irqchip: split,
     };
     let mut vm = backend
         .create_vm(Arc::clone(&memory), &config)
         .map_err(|e| e.to_string())?;
-    let irq_line = vm
-        .irq_line()
-        .ok_or("the kvm backend did not provide an interrupt controller")?;
+    // With a split irqchip, Innkeep's own I/O APIC takes the device lines.
+    let ioapic = if split {
+        let out = vm
+            .ioapic_output()
+            .ok_or("the backend can't split the interrupt controller")?;
+        Some((
+            innkeep_core::irqchip::SharedIoapic::new(Arc::clone(&out)),
+            out,
+        ))
+    } else {
+        None
+    };
+    let irq_line: Arc<dyn innkeep_core::IrqLine> = match &ioapic {
+        Some((io, out)) => Arc::new(innkeep_core::irqchip::IoapicIrqLine {
+            ioapic: io.clone(),
+            out: Arc::clone(out),
+        }),
+        None => vm
+            .irq_line()
+            .ok_or("the kvm backend did not provide an interrupt controller")?,
+    };
 
     // Virtio devices, on PCI or MMIO.
     let mut devices = DeviceSetup::new(args.virtio, Arc::clone(&memory), Arc::clone(&irq_line));
@@ -1220,7 +1250,17 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
 
     let net_starters = std::mem::take(&mut devices.starters);
+    if let Some((io, _)) = &ioapic {
+        devices.mmio.insert(
+            innkeep_core::irqchip::IOAPIC_ADDR,
+            innkeep_core::irqchip::IOAPIC_SIZE,
+            Box::new(io.clone()),
+        );
+        pio.insert(0x20, 2, Box::new(innkeep_core::irqchip::NoPic));
+        pio.insert(0xA0, 2, Box::new(innkeep_core::irqchip::NoPic));
+    }
     let mut vmm = Vmm::with_buses(pio, devices.mmio);
+    vmm.ioapic = ioapic.map(|(io, _)| io);
     vmm.max_exits = args.common.max_exits;
 
     // The first vCPU (or the console) to finish decides the outcome.
