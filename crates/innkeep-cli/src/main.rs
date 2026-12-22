@@ -4,6 +4,8 @@
 mod console;
 mod devices;
 mod vnc;
+#[cfg(feature = "window")]
+mod window;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -141,6 +143,11 @@ struct BootArgs {
     /// Implies --display.
     #[arg(long, value_name = "ADDR")]
     vnc: Option<String>,
+
+    /// Show the display in a native window, with keyboard and mouse going to
+    /// the guest. Closing the window stops the VM. Implies --display.
+    #[arg(long)]
+    window: bool,
 
     /// Save the display to this file (PPM image) every two seconds and when
     /// the VM stops. Implies --display.
@@ -356,7 +363,8 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     if let Some(spec) = &args.net {
         attach_net(spec, &mut devices)?;
     }
-    let display = if args.display || args.vnc.is_some() || args.screenshot.is_some() {
+    let display = if args.display || args.window || args.vnc.is_some() || args.screenshot.is_some()
+    {
         let display =
             innkeep_core::display::Display::new(DISPLAY_VRAM_BYTES).map_err(|e| e.to_string())?;
         devices.add_display(display.clone(), vm.memory_mapper())?;
@@ -529,24 +537,70 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             })
             .map_err(|e| format!("cannot start vCPU thread: {e}"))?;
     }
+    let window_quit = done_tx.clone();
     drop(done_tx);
 
-    let outcome = done_rx
-        .recv()
-        .unwrap_or_else(|_| Err("all vCPUs stopped".into()));
-    console::restore_terminal();
-    if let (Some(display), Some(path)) = (&display, &args.screenshot) {
-        save_screenshot(path, display);
-    }
-    let code = report_outcome(outcome.map_err(|e| format!("VM stopped with an error: {e}")));
-    // Other vCPU threads may still be inside the hypervisor; end the process.
-    std::process::exit(match code {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("innkeep: {e}");
-            125
+    let screenshot = args.screenshot.clone();
+    let finish_display = display.clone();
+    let finish = move || -> ! {
+        let outcome = done_rx
+            .recv()
+            .unwrap_or_else(|_| Err("all vCPUs stopped".into()));
+        console::restore_terminal();
+        if let (Some(display), Some(path)) = (&finish_display, &screenshot) {
+            save_screenshot(path, display);
         }
-    });
+        let code = report_outcome(outcome.map_err(|e| format!("VM stopped with an error: {e}")));
+        // Other vCPU threads may still be inside the hypervisor; end the process.
+        std::process::exit(match code {
+            Ok(c) => c,
+            Err(e) => {
+                eprintln!("innkeep: {e}");
+                125
+            }
+        });
+    };
+
+    if args.window {
+        // The window owns the main thread (macOS requires it); the VM's end
+        // is handled on another thread.
+        std::thread::Builder::new()
+            .name("vm-wait".into())
+            .spawn(finish)
+            .map_err(|e| e.to_string())?;
+        let display = display.expect("--window turns the display on");
+        let on_fail = window_quit.clone();
+        if let Err(e) = run_window(display, input, move || {
+            let _ = window_quit.send(Ok(RunOutcome::Shutdown("window closed".into())));
+        }) {
+            let _ = on_fail.send(Err(e));
+        }
+        // The window failed to open or was closed: wait for the VM thread to
+        // finish the process.
+        loop {
+            std::thread::park();
+        }
+    }
+    drop(window_quit);
+    finish()
+}
+
+#[cfg(feature = "window")]
+fn run_window(
+    display: innkeep_core::display::Display,
+    input: Input,
+    on_close: impl FnMut() + 'static,
+) -> Result<(), String> {
+    window::run(display, input, on_close)
+}
+
+#[cfg(not(feature = "window"))]
+fn run_window(
+    _display: innkeep_core::display::Display,
+    _input: Input,
+    _on_close: impl FnMut() + 'static,
+) -> Result<(), String> {
+    Err("this innkeep was built without window support (use --vnc)".into())
 }
 
 /// Video memory for the display adapter.

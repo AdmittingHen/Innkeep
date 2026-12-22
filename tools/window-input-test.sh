@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# CI helper, run inside an X server (xvfb-run): once the guest is ready,
+# types "innkeep" + Enter into Innkeep's window, clicks at (400, 300) and
+# saves a screenshot of the screen.
+#
+#   window-input-test.sh <guest-log> <screenshot.png>
+set -u
+log="$1"; shot="$2"
+for _ in $(seq 1 360); do
+    grep -q "ready for vnc input" "$log" 2>/dev/null && break
+    sleep 0.5
+done
+win=$(xdotool search --sync --name "Innkeep VM" | head -1)
+echo "window-input-test: window $win, geometry:"; xdotool getwindowgeometry "$win"
+xdotool windowfocus --sync "$win"
+sleep 0.5
+xdotool type --delay 80 innkeep
+xdotool key Return
+sleep 1
+xdotool mousemove --window "$win" 400 300
+sleep 0.3
+xdotool click 1
+sleep 1
+import -window root "$shot" && echo "window-input-test: saved $shot"

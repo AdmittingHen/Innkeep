@@ -16,6 +16,13 @@ innkeep-emu.workspace = true
 innkeep-kvm.workspace = true
 innkeep-boot.workspace = true
 clap = { version = "4.5", features = ["derive"] }
+winit = { version = "0.30", optional = true }
+softbuffer = { version = "0.4", optional = true }
+
+[features]
+default = ["window"]
+# The native window (--window). Off: VNC and screenshots only.
+window = ["dep:winit", "dep:softbuffer"]
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

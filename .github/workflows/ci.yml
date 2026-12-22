@@ -123,11 +123,29 @@ jobs:
           grep -q "INNKEEP-TEST: vnc tablet: x=12812 y=12816 left=1" /tmp/boot2.log
           python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
           python3 tools/ppm2png.py /tmp/direct.ppm /tmp/direct-display.png
+      - name: Boot in a native window, typing and clicking into it (Xvfb)
+        run: |
+          sudo apt-get install -y -q xvfb xdotool imagemagick
+          xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
+            tools/window-input-test.sh /tmp/boot-window.log /tmp/window-screen.png > /tmp/window-client.log 2>&1 &
+            timeout 150 ./target/release/innkeep boot \
+              --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
+              --cmdline "console=ttyS0 panic=-1 innkeep_vnc_test" \
+              --memory-mib 1024 --window < /dev/null > /tmp/boot-window.log 2>&1
+            wait
+          ' || true
+          cat /tmp/window-client.log
+          grep -a "INNKEEP-TEST\|innkeep\]" /tmp/boot-window.log
+          grep -q "INNKEEP-TEST: vnc keyboard: innkeep" /tmp/boot-window.log
+          grep -q "INNKEEP-TEST: vnc tablet: x=12812 y=12816 left=1" /tmp/boot-window.log
+          grep -q "guest powered off with exit code 0" /tmp/boot-window.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: direct-boot-display-screenshot
-          path: /tmp/direct-display.png
+          path: |
+            /tmp/direct-display.png
+            /tmp/window-screen.png
           if-no-files-found: ignore
       - name: Same devices over virtio-mmio
         run: |
