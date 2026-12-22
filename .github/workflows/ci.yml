@@ -222,11 +222,12 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q build-essential uuid-dev nasm acpica-tools python3
-          tools/firmware/build-ovmf.sh /tmp/fw
+          WORK=/tmp/edk2work tools/firmware/build-ovmf.sh /tmp/fw
+          WORK=/tmp/edk2work BUILD_TYPE=DEBUG tools/firmware/build-ovmf.sh /tmp/fw
       - uses: actions/upload-artifact@v4
         with:
           name: innkeep-uefi-firmware
-          path: /tmp/fw/CLOUDHV.fd
+          path: /tmp/fw/CLOUDHV*.fd
 
   uefi-video:
     name: UEFI boot on the virtual screen
@@ -267,6 +268,15 @@ jobs:
           sudo apt-get install -y -q qemu-utils
           curl -sSfL -o /tmp/noble.img https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
           qemu-img convert -O raw /tmp/noble.img /tmp/noble.raw
+      - name: (diagnostic) debug firmware with a TPM and variable flash
+        run: |
+          sudo apt-get install -y -q swtpm
+          timeout 120 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd \
+            --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw --tpm /tmp/tpmstate-dbg \
+            --efi-vars /tmp/dbg-vars.fd --no-reboot --firmware-log /tmp/fw-debug.log < /dev/null > /tmp/dbg.log 2>&1 || true
+          tail -5 /tmp/dbg.log | cut -c1-200
+          grep -aiE "flash|variable|fvb|exception|assert|tpm|tcg" /tmp/fw-debug.log | head -80 | cut -c1-200
+          echo ----- tail; tail -60 /tmp/fw-debug.log | cut -c1-200
       - name: Ubuntu boots on the virtual screen (with a TPM)
         run: |
           sudo apt-get install -y -q swtpm

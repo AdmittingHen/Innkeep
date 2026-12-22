@@ -151,6 +151,10 @@ struct BootArgs {
     #[arg(long, value_name = "FILE")]
     efi_vars: Option<PathBuf>,
 
+    /// Write the firmware's debug log (I/O port 0x402) to this file.
+    #[arg(long, value_name = "FILE")]
+    firmware_log: Option<PathBuf>,
+
     /// Stop when the guest reboots, instead of restarting it.
     #[arg(long)]
     no_reboot: bool,
@@ -556,6 +560,20 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         None => input.connect(Arc::new(I8042Keyboard(keyboard))),
     }
     pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
+    if let Some(path) = &args.firmware_log {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+        pio.insert(
+            innkeep_core::devices::DEBUGCON_PORT,
+            1,
+            Box::new(innkeep_core::devices::DebugCon::new(Box::new(
+                std::io::BufWriter::new(file),
+            ))),
+        );
+    }
     pio.insert(EXIT_PORT, 1, Box::new(ExitDevice));
     pio.insert(
         ACPI_TIMER_PORT,

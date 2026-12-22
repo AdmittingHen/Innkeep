@@ -15,6 +15,9 @@
 set -euo pipefail
 
 EDK2_TAG="${EDK2_TAG:-edk2-stable202611}"
+# RELEASE, or DEBUG for a firmware that logs to port 0x402 (innkeep
+# --firmware-log); the DEBUG build is written as CLOUDHV-DEBUG.fd.
+BUILD_TYPE="${BUILD_TYPE:-RELEASE}"
 OUT="$(realpath "${1:-.}")"
 WORK="${WORK:-$(mktemp -d)}"
 
@@ -64,9 +67,11 @@ set --  # edksetup.sh reads the caller's arguments as its own options
 set -u
 TOOLCHAIN=GCC
 grep -q "^\*_GCC5_" Conf/tools_def.txt 2>/dev/null && ! grep -q "^\*_GCC_X64_CC_PATH" Conf/tools_def.txt && TOOLCHAIN=GCC5
-build -q -a X64 -t "$TOOLCHAIN" -b RELEASE -n "$(nproc)" -p OvmfPkg/CloudHv/CloudHvX64.dsc \
+build -q -a X64 -t "$TOOLCHAIN" -b "$BUILD_TYPE" -n "$(nproc)" -p OvmfPkg/CloudHv/CloudHvX64.dsc \
     -D TPM2_ENABLE=TRUE
 
 mkdir -p "$OUT"
-cp "Build/CloudHvX64/RELEASE_$TOOLCHAIN/FV/CLOUDHV.fd" "$OUT/CLOUDHV.fd"
-echo "firmware: $OUT/CLOUDHV.fd"
+NAME=CLOUDHV.fd
+[ "$BUILD_TYPE" = DEBUG ] && NAME=CLOUDHV-DEBUG.fd
+cp "Build/CloudHvX64/${BUILD_TYPE}_$TOOLCHAIN/FV/CLOUDHV.fd" "$OUT/$NAME"
+echo "firmware: $OUT/$NAME"
