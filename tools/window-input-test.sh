@@ -10,9 +10,20 @@ for _ in $(seq 1 360); do
     grep -q "ready for vnc input" "$log" 2>/dev/null && break
     sleep 0.5
 done
-win=$(xdotool search --sync --name "Innkeep VM" | head -1)
+win=""
+for _ in $(seq 1 20); do
+    win=$(xdotool search --name "Innkeep VM" 2>/dev/null | head -1)
+    [ -n "$win" ] && break
+    sleep 0.5
+done
+if [ -z "$win" ]; then
+    echo "window-input-test: no Innkeep window found; windows on screen:"
+    xdotool search --name "." getwindowname %@ 2>&1 | head
+    import -window root "$shot"
+    exit 1
+fi
 echo "window-input-test: window $win, geometry:"; xdotool getwindowgeometry "$win"
-xdotool windowfocus --sync "$win"
+timeout 5 xdotool windowfocus --sync "$win" || xdotool windowfocus "$win"
 sleep 0.5
 xdotool type --delay 80 innkeep
 xdotool key Return

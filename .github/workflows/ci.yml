@@ -126,7 +126,7 @@ jobs:
       - name: Boot in a native window, typing and clicking into it (Xvfb)
         run: |
           sudo apt-get install -y -q xvfb xdotool imagemagick
-          xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
+          timeout 240 xvfb-run -a -s "-screen 0 1280x1024x24" bash -c '
             tools/window-input-test.sh /tmp/boot-window.log /tmp/window-screen.png > /tmp/window-client.log 2>&1 &
             timeout 150 ./target/release/innkeep boot \
               --kernel /tmp/vmlinuz --initrd /tmp/test.cpio \
