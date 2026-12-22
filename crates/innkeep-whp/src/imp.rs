@@ -187,7 +187,9 @@ fn enable_enlightenments(part: WHV_PARTITION_HANDLE) {
     let have = unsafe { supported.Anonymous.AsUINT64[0] };
     let mut banks: WHV_SYNTHETIC_PROCESSOR_FEATURES_BANKS = unsafe { std::mem::zeroed() };
     banks.BanksCount = 1;
-    banks.Anonymous.AsUINT64[0] = have & ENLIGHTENMENTS;
+    banks.Anonymous = WHV_SYNTHETIC_PROCESSOR_FEATURES_BANKS_0 {
+        AsUINT64: [have & ENLIGHTENMENTS],
+    };
     // SAFETY: as above.
     let hr = unsafe {
         WHvSetPartitionProperty(
