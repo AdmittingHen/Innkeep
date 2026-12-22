@@ -222,12 +222,13 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q build-essential uuid-dev nasm acpica-tools python3
+          pip install --break-system-packages -q virt-firmware || pip install -q virt-firmware
           WORK=/tmp/edk2work tools/firmware/build-ovmf.sh /tmp/fw
           WORK=/tmp/edk2work BUILD_TYPE=DEBUG tools/firmware/build-ovmf.sh /tmp/fw
       - uses: actions/upload-artifact@v4
         with:
           name: innkeep-uefi-firmware
-          path: /tmp/fw/CLOUDHV*.fd
+          path: /tmp/fw/*.fd
 
   uefi-video:
     name: UEFI boot on the virtual screen
@@ -273,7 +274,7 @@ jobs:
           sudo apt-get install -y -q swtpm
           timeout 240 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd \
             --cpus 2 --memory-mib 2048 --disk /tmp/noble.raw --tpm /tmp/tpmstate \
-            --efi-vars /tmp/ubuntu-vars.fd \
+            --efi-vars /tmp/ubuntu-vars.fd --efi-vars-template /tmp/fw/VARS-secureboot.fd \
             --screenshot /tmp/ubuntu.ppm < /dev/null > /tmp/ubuntu.log 2>&1 || true
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu.log | tr -d '\000' | grep -av "^\s*$" | tail -30
           grep -aE "simpledrm|efifb|fb0|drm|TPM|tpm" /tmp/ubuntu.log | head -20 || true
@@ -285,7 +286,11 @@ jobs:
           grep -a "BdsDxe: starting\|restarting the VM" /tmp/ubuntu.log
           grep -aq "restarting the VM" /tmp/ubuntu.log
           grep -aiq 'BdsDxe: starting Boot.... "ubuntu"' /tmp/ubuntu.log
-          python3 -c "assert 'ubuntu'.encode('utf-16-le') in open('/tmp/ubuntu-vars.fd','rb').read()" 
+          python3 -c "assert 'ubuntu'.encode('utf-16-le') in open('/tmp/ubuntu-vars.fd','rb').read()"
+          # Booted with Secure Boot on: firmware checked shim (Microsoft UEFI
+          # CA), shim checked GRUB and the kernel.
+          grep -a "Secure boot\|secureboot" /tmp/ubuntu.log | head -5
+          grep -aq "Secure boot enabled" /tmp/ubuntu.log
           python3 tools/ppm2png.py /tmp/ubuntu.ppm /tmp/ubuntu-screen.png
           python3 -c "d=open('/tmp/ubuntu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
       - name: Boot the Alpine installer ISO from the CD drive

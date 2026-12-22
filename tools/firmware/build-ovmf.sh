@@ -3,7 +3,7 @@
 # drivers added for Innkeep's devices:
 #   - QemuVideoDxe: firmware screens on the Bochs display;
 #   - VirtioInputDxe: keyboard (and tablet) in firmware menus;
-# TPM 2.0 support (measured boot) switched on; and UEFI variables kept in a
+# TPM 2.0 support (measured boot) and Secure Boot switched on; and UEFI variables kept in a
 # CFI flash chip at 0xFFC00000 (Innkeep's --efi-vars file), so boot entries
 # and settings survive restarts. Without --efi-vars the firmware falls back
 # to variables in RAM, as before.
@@ -19,6 +19,7 @@ EDK2_TAG="${EDK2_TAG:-edk2-stable202611}"
 # --firmware-log); the DEBUG build is written as CLOUDHV-DEBUG.fd.
 BUILD_TYPE="${BUILD_TYPE:-RELEASE}"
 OUT="$(realpath "${1:-.}")"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK:-$(mktemp -d)}"
 
 if [ ! -d "$WORK/edk2" ]; then
@@ -68,10 +69,11 @@ set -u
 TOOLCHAIN=GCC
 grep -q "^\*_GCC5_" Conf/tools_def.txt 2>/dev/null && ! grep -q "^\*_GCC_X64_CC_PATH" Conf/tools_def.txt && TOOLCHAIN=GCC5
 build -q -a X64 -t "$TOOLCHAIN" -b "$BUILD_TYPE" -n "$(nproc)" -p OvmfPkg/CloudHv/CloudHvX64.dsc \
-    -D TPM2_ENABLE=TRUE
+    -D TPM2_ENABLE=TRUE -D SECURE_BOOT_ENABLE=TRUE
 
 mkdir -p "$OUT"
 NAME=CLOUDHV.fd
 [ "$BUILD_TYPE" = DEBUG ] && NAME=CLOUDHV-DEBUG.fd
 cp "Build/CloudHvX64/${BUILD_TYPE}_$TOOLCHAIN/FV/CLOUDHV.fd" "$OUT/$NAME"
 echo "firmware: $OUT/$NAME"
+"$SCRIPT_DIR/make-vars.sh" "$OUT"

@@ -151,6 +151,12 @@ struct BootArgs {
     #[arg(long, value_name = "FILE")]
     efi_vars: Option<PathBuf>,
 
+    /// When the --efi-vars file doesn't exist yet, start it as a copy of
+    /// this template (e.g. VARS-secureboot.fd from
+    /// tools/firmware/build-ovmf.sh, for Secure Boot with Microsoft's keys).
+    #[arg(long, value_name = "FILE", requires = "efi_vars")]
+    efi_vars_template: Option<PathBuf>,
+
     /// Write the firmware's debug log (I/O port 0x402) to this file.
     #[arg(long, value_name = "FILE")]
     firmware_log: Option<PathBuf>,
@@ -421,6 +427,22 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     if let Some(path) = &args.efi_vars {
         if args.firmware.is_none() {
             return Err("--efi-vars only applies with --firmware".into());
+        }
+        if let Some(template) = &args.efi_vars_template {
+            if !path.exists() {
+                std::fs::copy(template, path).map_err(|e| {
+                    format!(
+                        "cannot copy {} to {}: {e}",
+                        template.display(),
+                        path.display()
+                    )
+                })?;
+                eprintln!(
+                    "[innkeep] UEFI variables: new {} from {}",
+                    path.display(),
+                    template.display()
+                );
+            }
         }
         let flash = innkeep_core::devices::CfiFlash::open(path)
             .map_err(|e| format!("cannot open UEFI variables {}: {e}", path.display()))?;
