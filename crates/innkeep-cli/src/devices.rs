@@ -147,6 +147,11 @@ impl DeviceSetup {
     }
 
     pub fn add_disk(&mut self, disk: VirtioBlock) -> Result<(), String> {
+        self.add_virtio(disk)
+    }
+
+    /// Adds a virtio device that needs no host-side feeding.
+    pub fn add_virtio(&mut self, disk: impl virtio::VirtioDevice + 'static) -> Result<(), String> {
         match self.transport {
             Transport::Mmio => {
                 let (base, irq) = self.next_mmio_slot()?;

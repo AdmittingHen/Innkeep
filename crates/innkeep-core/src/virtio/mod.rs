@@ -7,6 +7,7 @@
 //! arrives with the PCI bus.
 
 pub mod block;
+pub mod fs;
 pub mod input;
 pub mod mmio;
 pub mod net;
@@ -15,6 +16,7 @@ pub mod queue;
 pub mod tap;
 
 pub use block::VirtioBlock;
+pub use fs::VirtioFs;
 pub use input::{VirtioInput, VirtioTablet};
 pub use mmio::{cmdline_entry, VirtioMmio, MMIO_REGION_SIZE};
 pub use net::{mac_from_seed, NetBackend, VirtioNet};

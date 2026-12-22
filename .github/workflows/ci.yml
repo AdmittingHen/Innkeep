@@ -66,10 +66,12 @@ jobs:
           zstd -dc $(find m -name 'virtio_input.ko.zst') > /tmp/virtio_input.ko
           zstd -dc $(find m -name 'libahci.ko.zst') > /tmp/libahci.ko
           zstd -dc $(find m -name 'ahci.ko.zst' -path '*/ata/*') > /tmp/ahci.ko
+          zstd -dc $(find m -name 'virtiofs.ko.zst') > /tmp/virtiofs.ko
+          f=$(find m -name 'fuse.ko.zst' | head -1); if [ -n "$f" ]; then zstd -dc "$f" > /tmp/fuse.ko; fi
       - name: Build the test initramfs
         run: |
           gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c
-          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko /tmp/virtiofs.ko $(ls /tmp/fuse.ko 2>/dev/null)
       - run: cargo build --release
       - name: Boot Linux into the test init
         run: |
@@ -82,6 +84,7 @@ jobs:
           truncate -s 8M /tmp/disk.img
           printf 'INNKEEP-DISK-SECTOR0' | dd of=/tmp/disk.img conv=notrunc status=none
           truncate -s 4M /tmp/sata.img
+          mkdir -p /tmp/share && echo "HELLO-FROM-THE-HOST" > /tmp/share/hello.txt
           printf 'INNKEEP-SATA-SECTOR0' | dd of=/tmp/sata.img conv=notrunc status=none
           sudo apt-get install -y -q xorriso swtpm
           mkdir -p /tmp/isodir && echo hello > /tmp/isodir/hello.txt
@@ -108,11 +111,16 @@ jobs:
             --cmdline "console=ttyS0 panic=-1 innkeep_vnc_test" \
             --cpus 4 --memory-mib 5120 --disk /tmp/disk.img --net tap:innkeep0 \
             --sata-disk /tmp/sata.img --cdrom /tmp/test.iso --tpm /tmp/tpmstate \
+            --share hostshare=/tmp/share \
             --screenshot /tmp/direct.ppm --vnc 127.0.0.1:5900 2>&1 | tee /tmp/boot2.log
           cat /tmp/vnc-client.log
           grep -q "INNKEEP-TEST: cpus online: 4" /tmp/boot2.log
           grep -q "INNKEEP-TEST: disk sector 0: INNKEEP-DISK-SECTOR0" /tmp/boot2.log
           grep -q "INNKEEP-TEST: disk write ok" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: virtiofs read: HELLO-FROM-THE-HOST" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: virtiofs write: ok" /tmp/boot2.log
+          grep -q "INNKEEP-TEST: virtiofs entries: 4" /tmp/boot2.log
+          grep -q "GUEST-WROTE-THIS-FILE" /tmp/share/guestdir/from-guest.txt
           dd if=/tmp/disk.img bs=512 skip=1 count=1 status=none | grep -q "GUEST-WROTE-THIS"
           grep -q "INNKEEP-TEST: net reply: HOST-REPLY" /tmp/boot2.log
           grep -q "INNKEEP-NET-OK" /tmp/net-received

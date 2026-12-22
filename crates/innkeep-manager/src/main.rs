@@ -53,8 +53,26 @@ struct Vm {
     tpm: bool,
     #[serde(default)]
     secure_boot: bool,
+    #[serde(default, rename = "share")]
+    shares: Vec<Share>,
     #[serde(default)]
     error: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Default, PartialEq)]
+struct Share {
+    tag: String,
+    path: String,
+    #[serde(default)]
+    read_only: bool,
+}
+
+/// The "add a shared folder" fields.
+#[derive(Default)]
+struct NewShare {
+    tag: String,
+    path: String,
+    read_only: bool,
 }
 
 #[derive(Deserialize, Clone)]
@@ -191,6 +209,7 @@ struct App {
     snapshots: HashMap<String, Result<Vec<Snapshot>, String>>,
     snap_name: String,
     snap_desc: String,
+    new_share: NewShare,
     tab: Tab,
     status: String,
     error: Option<String>,
@@ -280,6 +299,7 @@ impl App {
             snapshots: HashMap::new(),
             snap_name: String::new(),
             snap_desc: String::new(),
+            new_share: NewShare::default(),
             tab: args.tab,
             status: String::new(),
             error: None,
@@ -816,6 +836,70 @@ impl App {
             {
                 self.edit = None;
             }
+        });
+        ui.add_space(12.0);
+        ui.separator();
+        self.shares(ui, vm);
+    }
+
+    fn shares(&mut self, ui: &mut egui::Ui, vm: &Vm) {
+        ui.label(RichText::new("Shared folders").strong());
+        ui.label(
+            RichText::new("In a Linux guest: sudo mount -t virtiofs TAG /mnt. Windows guests need the virtio-win virtiofs driver and WinFsp.")
+                .small()
+                .weak(),
+        );
+        ui.add_enabled_ui(!vm.running, |ui| {
+            let mut remove = None;
+            for sh in &vm.shares {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&sh.tag).monospace());
+                    ui.label("=");
+                    ui.label(&sh.path);
+                    if sh.read_only {
+                        ui.label(RichText::new("read-only").weak());
+                    }
+                    if ui.small_button("Remove").clicked() {
+                        remove = Some(sh.tag.clone());
+                    }
+                });
+            }
+            if let Some(tag) = remove {
+                let args = vec![
+                    "modify".into(),
+                    vm.name.clone(),
+                    "--unshare".into(),
+                    tag.clone(),
+                ];
+                self.command(&format!("Stop sharing {tag}"), args, None);
+            }
+            ui.horizontal(|ui| {
+                let n = &mut self.new_share;
+                ui.add(
+                    egui::TextEdit::singleline(&mut n.tag)
+                        .hint_text("tag")
+                        .desired_width(90.0),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut n.path)
+                        .hint_text("host folder (full path)")
+                        .desired_width(260.0),
+                );
+                ui.checkbox(&mut n.read_only, "read-only");
+                let ready = !n.tag.trim().is_empty() && !n.path.trim().is_empty();
+                if ui.add_enabled(ready, egui::Button::new("Add")).clicked() {
+                    let spec = format!(
+                        "{}={}{}",
+                        n.tag.trim(),
+                        n.path.trim(),
+                        if n.read_only { ",ro" } else { "" }
+                    );
+                    let what = format!("Share {}", n.tag.trim());
+                    self.new_share = NewShare::default();
+                    let args = vec!["modify".into(), vm.name.clone(), "--share".into(), spec];
+                    self.command(&what, args, None);
+                }
+            });
         });
     }
 

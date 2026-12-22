@@ -23,5 +23,5 @@ heapless = "0.8"
 miniz_oxide = "0.8"
 thiserror.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc.workspace = true

@@ -110,6 +110,13 @@ struct ModifyArgs {
     /// TPM 2.0: `on` or `off`.
     #[arg(long, value_name = "on|off")]
     tpm: Option<String>,
+    /// Share a host folder: `TAG=FOLDER` or `TAG=FOLDER,ro` (repeatable;
+    /// replaces a share with the same tag).
+    #[arg(long, value_name = "TAG=FOLDER[,ro]")]
+    share: Vec<String>,
+    /// Stop sharing the folder with this tag (repeatable).
+    #[arg(long, value_name = "TAG")]
+    unshare: Vec<String>,
 }
 
 #[derive(Args)]
@@ -386,6 +393,28 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
     if let Some(t) = &a.tpm {
         cfg.tpm = on_off(t)?;
     }
+    for tag in &a.unshare {
+        let before = cfg.shares.len();
+        cfg.shares.retain(|s| &s.tag != tag);
+        if cfg.shares.len() == before {
+            return Err(format!("no shared folder tagged `{tag}`"));
+        }
+    }
+    for spec in &a.share {
+        let (tag, folder, read_only) = parse_share(spec)?;
+        let folder = folder
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", folder.display()))?;
+        if !folder.is_dir() {
+            return Err(format!("{} isn't a folder", folder.display()));
+        }
+        cfg.shares.retain(|s| s.tag != tag);
+        cfg.shares.push(vm::Share {
+            tag,
+            path: folder.display().to_string(),
+            read_only,
+        });
+    }
     cfg.save(&dir)?;
     println!("Updated VM `{}`.", a.name);
     Ok(ExitCode::SUCCESS)
@@ -589,6 +618,12 @@ struct BootArgs {
     /// `innkeep stop` and the manager (power button, power off, reset).
     #[arg(long, value_name = "FILE")]
     control: Option<PathBuf>,
+
+    /// Share a host folder with the guest: `TAG=FOLDER`, or
+    /// `TAG=FOLDER,ro` for read-only (repeatable). In a Linux guest:
+    /// `mount -t virtiofs TAG /mnt`.
+    #[arg(long, value_name = "TAG=FOLDER[,ro]")]
+    share: Vec<String>,
 
     /// Attach the disks read-only.
     #[arg(long)]
@@ -826,6 +861,17 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             if args.read_only { ", read-only" } else { "" }
         );
         devices.add_disk(disk)?;
+    }
+    for spec in &args.share {
+        let (tag, folder, ro) = parse_share(spec)?;
+        let fs = virtio::VirtioFs::new(&tag, &folder, ro)
+            .map_err(|e| format!("cannot share {}: {e}", folder.display()))?;
+        eprintln!(
+            "[innkeep] shared folder: {} as `{tag}`{} (Linux guest: mount -t virtiofs {tag} /mnt)",
+            folder.display(),
+            if ro { ", read-only" } else { "" }
+        );
+        devices.add_virtio(fs)?;
     }
     if !args.sata_disk.is_empty() || args.cdrom.is_some() {
         let mut drives = Vec::new();
@@ -1272,6 +1318,24 @@ fn restart_self() -> ! {
             });
         std::process::exit(code);
     }
+}
+
+/// Parses `TAG=FOLDER[,ro]`.
+fn parse_share(spec: &str) -> Result<(String, PathBuf, bool), String> {
+    let (tag, rest) = spec
+        .split_once('=')
+        .ok_or_else(|| format!("share `{spec}`: use TAG=FOLDER or TAG=FOLDER,ro"))?;
+    let (folder, ro) = match rest.strip_suffix(",ro") {
+        Some(f) => (f, true),
+        None => (rest, false),
+    };
+    if tag.is_empty() || tag.len() > virtio::fs::MAX_TAG || tag.contains(char::is_whitespace) {
+        return Err(format!(
+            "share tag `{tag}`: 1-{} characters, no spaces",
+            virtio::fs::MAX_TAG
+        ));
+    }
+    Ok((tag.to_string(), PathBuf::from(folder), ro))
 }
 
 /// The GSI of the ACPI Generic Event Device (the power button). IRQ 9 is

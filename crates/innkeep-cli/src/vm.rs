@@ -39,6 +39,19 @@ pub struct VmConfig {
     /// `window`, `vnc:ADDR`, or `none`.
     #[serde(default = "default_display")]
     pub display: String,
+    /// Host folders shared with the guest.
+    #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
+    pub shares: Vec<Share>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Share {
+    /// The name the guest mounts (`mount -t virtiofs TAG DIR`).
+    pub tag: String,
+    pub path: String,
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -235,6 +248,17 @@ impl VmConfig {
         if self.tpm {
             a.extend(["--tpm".into(), dir.join("tpm").display().to_string()]);
         }
+        for sh in &self.shares {
+            a.extend([
+                "--share".into(),
+                format!(
+                    "{}={}{}",
+                    sh.tag,
+                    file(&sh.path),
+                    if sh.read_only { ",ro" } else { "" }
+                ),
+            ]);
+        }
         let display = if overrides.headless {
             "none".to_string()
         } else if let Some(v) = &overrides.vnc {
@@ -269,6 +293,7 @@ impl VmConfig {
             tpm: false,
             secure_boot: true,
             display: default_display(),
+            shares: Vec::new(),
         };
         match os {
             // Windows 11 needs TPM 2.0 and Secure Boot, and its installer

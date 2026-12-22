@@ -13,6 +13,7 @@
 //   - SATA (if /ahci.ko is present): reads /dev/sda sector 0 and the ISO
 //     volume descriptor from the CD drive (/dev/sr0)
 //   - TPM (if /dev/tpm0 exists): version, and TPM2_GetRandom answers
+//   - shared folder (if /virtiofs.ko is present): mounts tag hostshare
 //   - user networking (with innkeep_usernet_test): UDP and TCP to the host
 //     through the gateway, DNS through 10.0.2.3, an HTTP request to the
 //     internet, and a port forward from the host
@@ -369,6 +370,46 @@ static void test_sata(void) {
     if (fd >= 0) close(fd);
 }
 
+// Shared folder (if /virtiofs.ko is present): mounts the share tagged
+// "hostshare", reads hello.txt, writes, renames and lists files.
+static void test_virtiofs(void) {
+    if (access("/virtiofs.ko", R_OK) != 0) return;
+    if (access("/fuse.ko", R_OK) == 0) load_module("/fuse.ko");
+    say("INNKEEP-TEST: virtiofs driver load: %s\n", load_module("/virtiofs.ko") == 0 ? "ok" : "failed", 0);
+    mkdir("/mnt", 0755);
+    int rc = -1;
+    for (int i = 0; i < 30 && rc != 0; i++) {
+        rc = mount("hostshare", "/mnt", "virtiofs", 0, NULL);
+        if (rc != 0) usleep(100000);
+    }
+    if (rc != 0) {
+        say("INNKEEP-TEST: virtiofs mount: failed\n", 0, 0);
+        return;
+    }
+    char buf[256];
+    first_line("/mnt/hello.txt", buf, sizeof buf);
+    say("INNKEEP-TEST: virtiofs read: %s\n", buf, 0);
+    int fd = open("/mnt/tmp.txt", O_CREAT | O_WRONLY | O_TRUNC, 0644);
+    const char msg[] = "GUEST-WROTE-THIS-FILE\n";
+    int ok = fd >= 0 && write(fd, msg, sizeof msg - 1) == (ssize_t)sizeof msg - 1;
+    if (fd >= 0) ok = close(fd) == 0 && ok;
+    ok = ok && mkdir("/mnt/guestdir", 0755) == 0;
+    ok = ok && rename("/mnt/tmp.txt", "/mnt/guestdir/from-guest.txt") == 0;
+    say("INNKEEP-TEST: virtiofs write: %s\n", ok ? "ok" : "failed", 0);
+    int n = 0;
+    DIR *d = opendir("/mnt");
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d))) n++;
+        closedir(d);
+    }
+    char count[16];
+    snprintf(count, sizeof count, "%d", n);
+    say("INNKEEP-TEST: virtiofs entries: %s\n", count, 0);
+    sync();
+    umount("/mnt");
+}
+
 // Reports how much RAM the kernel sees.
 static void test_memory(void) {
     char line[128];
@@ -480,6 +521,7 @@ int main(void) {
     test_pci();
     test_display();
     test_sata();
+    test_virtiofs();
     test_memory();
     test_tpm();
     test_disk();
