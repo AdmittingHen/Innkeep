@@ -49,13 +49,6 @@ def dsc(text):
         count=1,
     )
     assert n == 1, "dsc [PcdsFeatureFlag] not found"
-    # The SMM-only copy of the runtime cache flag would now be a duplicate.
-    text = re.sub(
-        r"(!if \$\(SMM_REQUIRE\) == TRUE\r?\n(?:.*\r?\n)*?)  gEfiMdeModulePkgTokenSpaceGuid\.PcdEnableVariableRuntimeCache\|FALSE\r?\n",
-        r"\1",
-        text,
-        count=1,
-    )
     return text
 
 
