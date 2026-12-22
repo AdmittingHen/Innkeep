@@ -105,6 +105,19 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 - Virtio devices sit on a PCI bus by default, like on other hypervisors (`lspci` in the guest shows them). `--virtio mmio` uses the simpler memory-mapped transport instead.
 - The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
 
+### Install an OS from an ISO
+
+```sh
+truncate -s 32G disk.img
+innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
+  --cdrom alpine-virt-x86_64.iso --sata-disk disk.img --window
+```
+
+- `--cdrom ISO` puts the image in a SATA CD/DVD drive. UEFI firmware boots installer ISOs from it (tested in CI with Alpine Linux's installer).
+- `--sata-disk FILE` attaches a raw disk on the same SATA controller. Every OS sees SATA disks without extra drivers, the Windows installer included, unlike `--disk` (virtio, which is faster under Linux). Up to six SATA drives in all.
+- After installing, drop `--cdrom` and boot from the disk.
+- Use the firmware built by `tools/firmware/build-ovmf.sh` (below) to see the installer on screen. The firmware has no keyboard driver yet, so pick boot menu entries on the serial console (or let the default boot).
+
 ### Graphics: the virtual screen
 
 `--display` gives the VM a display adapter compatible with the Bochs/QEMU "standard VGA" (PCI `1234:1111`, 16 MiB of video memory, up to 2560x1600). Linux drives it with its `bochs` driver, and the console appears on the screen. `--window`, `--vnc` and `--screenshot` turn it on too.
@@ -142,7 +155,7 @@ If KVM is missing, `--backend auto` (the default) falls back to the emulator.
 
 | Crate | What it is |
 | --- | --- |
-| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, the Bochs-compatible display adapter, keyboard and tablet input, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
+| `innkeep-core` | Guest memory, the CPU backend traits (`Accelerator`, `Vm`, `Vcpu`), the I/O-port bus, device models (16550 UART, CMOS clock, i8042 keyboard controller, exit device), the PCI bus, the Bochs-compatible display adapter, keyboard and tablet input, an AHCI SATA controller with disks and CD/DVD drives, virtio-pci and virtio-mmio transports with virtio-blk and virtio-net, and the Linux TAP backend and the run loop. No backend-specific code. |
 | `innkeep-boot` | Linux loader (bzImage, initramfs, command line, 64-bit start state), PVH loader for UEFI firmware, ACPI tables (with a small AML encoder) and the MP table. |
 | `innkeep-emu` | Software backend. Interprets 16-bit x86 real mode today; it is the start of the cross-architecture engine. |
 | `innkeep-kvm` | KVM backend for Linux x86-64 hosts. Compiles to an "unavailable" stub elsewhere. |
@@ -157,7 +170,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input and a native window (done). Still to do: a CD/ISO drive (for installers), TPM 2.0 and Secure Boot for Windows 11.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Still to do: a keyboard driver in the firmware, TPM 2.0 and Secure Boot for Windows 11.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
