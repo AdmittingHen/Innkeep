@@ -198,7 +198,10 @@ fn enable_enlightenments(part: WHV_PARTITION_HANDLE) {
         )
     };
     if hr < 0 {
-        eprintln!("[innkeep] whp: cannot enable Hyper-V enlightenments: {:#010x}", hr as u32);
+        eprintln!(
+            "[innkeep] whp: cannot enable Hyper-V enlightenments: {:#010x}",
+            hr as u32
+        );
     }
 }
 
