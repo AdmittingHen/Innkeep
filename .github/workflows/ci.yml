@@ -71,13 +71,17 @@ jobs:
           zstd -dc $(find m -name 'virtiofs.ko.zst') > /tmp/virtiofs.ko
           f=$(find m -name 'fuse.ko.zst' | head -1); if [ -n "$f" ]; then zstd -dc "$f" > /tmp/fuse.ko; fi
           # The HD Audio driver and everything it needs, in load order.
-          ver=$(ls m/lib/modules)
-          depmod -b /tmp/m "$ver"
-          python3 $GITHUB_WORKSPACE/tools/test-initramfs/moddeps.py m/lib/modules/$ver snd-hda-intel snd-hda-codec-generic > /tmp/snd.list
+          moddir=$(dirname "$(find /tmp/m -name modules.order | head -1)")
+          ver=$(basename "$moddir")
+          mkdir -p /tmp/mb/lib/modules /tmp/mb/usr/lib/modules
+          ln -sfn "$moddir" /tmp/mb/lib/modules/$ver
+          ln -sfn "$moddir" /tmp/mb/usr/lib/modules/$ver
+          depmod -b /tmp/mb "$ver"
+          python3 $GITHUB_WORKSPACE/tools/test-initramfs/moddeps.py "$moddir" snd-hda-intel snd-hda-codec-generic > /tmp/snd.list
           cat /tmp/snd.list
           mkdir -p /tmp/snd && : > /tmp/snd/snd.order
           while read -r f; do
-            b=$(basename "$f" .zst); zstd -qdc "m/lib/modules/$ver/$f" > "/tmp/snd/$b"; echo "$b" >> /tmp/snd/snd.order
+            b=$(basename "$f" .zst); zstd -qdc "$moddir/$f" > "/tmp/snd/$b"; echo "$b" >> /tmp/snd/snd.order
           done < /tmp/snd.list
       - name: Build the test initramfs
         run: |
