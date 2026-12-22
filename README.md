@@ -116,7 +116,7 @@ innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
 - `--cdrom ISO` puts the image in a SATA CD/DVD drive. UEFI firmware boots installer ISOs from it (tested in CI with Alpine Linux's installer).
 - `--sata-disk FILE` attaches a raw disk on the same SATA controller. Every OS sees SATA disks without extra drivers, the Windows installer included, unlike `--disk` (virtio, which is faster under Linux). Up to six SATA drives in all.
 - After installing, drop `--cdrom` and boot from the disk. Firmware settings (including boot entries) aren't saved between runs yet, so the disk needs the standard fallback boot loader `\EFI\BOOT\BOOTX64.EFI`. Windows always installs it; for Linux, pick the installer's "removable media" / fallback option if it asks (e.g. GRUB's `--removable`).
-- Use the firmware built by `tools/firmware/build-ovmf.sh` (below) to see the installer on screen. The firmware has no keyboard driver yet, so pick boot menu entries on the serial console (or let the default boot).
+- Use the firmware built by `tools/firmware/build-ovmf.sh` (below) to see the installer on screen. The keyboard works in firmware menus and boot loaders.
 
 ### Graphics: the virtual screen
 
@@ -124,7 +124,7 @@ innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
 
 - `--window` opens the screen in a native window (Linux, Windows, macOS). Keyboard and mouse go to the guest, the picture scales to fit when you resize the window, and closing the window stops the VM. Keys go in as physical keys, so set the guest to the same keyboard layout as your computer. On Linux the window needs X11 or Wayland and `libxkbcommon-x11`, which desktops already have.
 - `--vnc 127.0.0.1:5900` serves the screen over VNC. Connect with any VNC viewer (TigerVNC, RealVNC, Remmina, macOS Screen Sharing). There's no password yet, so keep it on `127.0.0.1` or a trusted network.
-- Keyboard and mouse work over VNC. The keyboard is a PS/2 keyboard, which every OS supports. Viewers that send physical keys (TigerVNC, Remmina, virt-viewer) work with any keyboard layout; others are read as a US layout. The mouse is a virtio tablet, so the guest pointer follows yours exactly. Linux needs the `virtio_input` module, which distros ship. The firmware screens have no keyboard driver yet, so firmware menus only take keys on the serial console.
+- Keyboard and mouse work over VNC. The keyboard is a PS/2 keyboard, which every OS supports. Viewers that send physical keys (TigerVNC, Remmina, virt-viewer) work with any keyboard layout; others are read as a US layout. The mouse is a virtio tablet, so the guest pointer follows yours exactly. Linux needs the `virtio_input` module, which distros ship. The firmware gets a virtio keyboard too (via the window or VNC). Each key goes to exactly one keyboard: the virtio one while a driver is using it (firmware, Linux), the PS/2 one otherwise (Windows), so keys never arrive twice.
 - `--screenshot screen.ppm` saves the screen every 2 seconds and when the VM stops. `python3 tools/ppm2png.py screen.ppm screen.png` converts it to PNG.
 
 For firmware screens (and a screen for any UEFI guest, even one without the `bochs` driver), build the firmware with a video driver:
@@ -135,7 +135,7 @@ tools/firmware/build-ovmf.sh ~/innkeep-fw     # about 2-10 minutes
 innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --disk ubuntu.raw --vnc 127.0.0.1:5900
 ```
 
-This is edk2's Cloud Hypervisor firmware with the QEMU video driver added. The firmware draws its screens at 800x600, and Linux keeps using that screen through its built-in `simpledrm` driver. The prebuilt Cloud Hypervisor firmware only uses the serial console. CI builds this firmware on every run (the `innkeep-uefi-firmware` artifact).
+This is edk2's Cloud Hypervisor firmware with the QEMU video and virtio keyboard drivers added. The firmware draws its screens at 800x600, and Linux keeps using that screen through its built-in `simpledrm` driver. The prebuilt Cloud Hypervisor firmware only uses the serial console. CI builds this firmware on every run (the `innkeep-uefi-firmware` artifact).
 
 ### Raw test images
 
@@ -170,7 +170,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Still to do: a keyboard driver in the firmware, TPM 2.0 and Secure Boot for Windows 11.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard (done). Still to do: saving firmware settings, TPM 2.0 and Secure Boot for Windows 11.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
