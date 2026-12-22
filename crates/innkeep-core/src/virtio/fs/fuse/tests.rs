@@ -196,7 +196,14 @@ fn create_write_read_list_rename_delete() {
     ga[0] = 0;
     let r = t.call(GETATTR, f, &ga).unwrap();
     assert_eq!(size_of(&r[16..]), 200_000);
-    // Renaming the folder moves nodes inside it too.
+    // Renaming the folder moves nodes inside it too. (Close the file
+    // first: Windows won't rename a folder holding an open file.)
+    t.call(
+        RELEASE,
+        f,
+        &[fh.to_le_bytes().to_vec(), vec![0; 16]].concat(),
+    )
+    .unwrap();
     let mut rn = ROOT.to_le_bytes().to_vec();
     rn.extend(cstr("sub"));
     rn.extend(cstr("sub2"));
