@@ -1196,7 +1196,13 @@ fn main() -> std::process::ExitCode {
     };
     // Window libraries panic when a system library is missing (e.g.
     // libxkbcommon-x11 on Linux): report that plainly.
-    std::panic::set_hook(Box::new(|_| {}));
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        // The main thread's panics are reported below; others as usual.
+        if std::thread::current().name() != Some("main") {
+            default_hook(info);
+        }
+    }));
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         eframe::run_native(
             "Innkeep",
