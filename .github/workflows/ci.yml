@@ -327,6 +327,18 @@ jobs:
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/alpine.log | tr -d '\000' | grep -av "^\s*$" | tail -40
           python3 tools/ppm2png.py /tmp/alpine.ppm /tmp/alpine-screen.png || true
           grep -aq "login:" /tmp/alpine.log
+      - name: (diagnostic) Alpine ISO at 3 GiB, 4 GiB, and 4 GiB with debug firmware
+        run: |
+          for mem in 3072 4096; do
+            timeout 90 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib $mem \
+              --cdrom /tmp/alpine.iso --no-reboot < /dev/null > /tmp/a$mem.log 2>&1 || true
+            echo "== $mem MiB: $(grep -ac 'login:' /tmp/a$mem.log) login prompts; last lines:"
+            sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/a$mem.log | tr -d '\000' | grep -av "^\s*$" | tail -4 | cut -c1-160
+          done
+          timeout 90 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd --memory-mib 4096 \
+            --cdrom /tmp/alpine.iso --no-reboot --firmware-log /tmp/a-dbg.log < /dev/null > /tmp/a-dbg-out.log 2>&1 || true
+          grep -aiE "exception|assert|memory|hob|above|4G|0x1000000" /tmp/a-dbg.log | head -30 | cut -c1-160
+          echo ----- tail; tail -25 /tmp/a-dbg.log | cut -c1-160
       - name: A saved VM (innkeep create / start) with 4 GiB
         run: |
           export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw

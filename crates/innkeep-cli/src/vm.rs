@@ -338,19 +338,23 @@ mod tests {
 
     #[test]
     fn config_round_trips_and_makes_boot_options() {
+        let root = std::env::temp_dir();
+        let fw = root.join("fw").join("CLOUDHV.fd");
+        let iso = root.join("isos").join("win.iso");
         let mut cfg = VmConfig::preset("windows").unwrap();
-        cfg.firmware = "/fw/CLOUDHV.fd".into();
+        cfg.firmware = fw.display().to_string();
         cfg.secure_boot = false;
-        cfg.cdrom = "/isos/win.iso".into();
+        cfg.cdrom = iso.display().to_string();
         let text = toml::to_string_pretty(&cfg).unwrap();
         assert_eq!(toml::from_str::<VmConfig>(&text).unwrap(), cfg);
-        let dir = Path::new("/vms/w");
-        let a = cfg.boot_args(dir, &StartOverrides::default()).unwrap();
+        let dir = root.join("vms").join("w");
+        let a = cfg.boot_args(&dir, &StartOverrides::default()).unwrap();
         let s = a.join(" ");
-        assert!(s.contains("--firmware /fw/CLOUDHV.fd"));
-        assert!(s.contains("--sata-disk /vms/w/disk.img"));
-        assert!(s.contains("--cdrom /isos/win.iso"));
-        assert!(s.contains("--tpm /vms/w/tpm"));
+        let has = |flag: &str, p: &Path| s.contains(&format!("{flag} {}", p.display()));
+        assert!(has("--firmware", &fw));
+        assert!(has("--sata-disk", &dir.join("disk.img")));
+        assert!(has("--cdrom", &iso));
+        assert!(has("--tpm", &dir.join("tpm")));
         assert!(s.contains("--net user"));
         assert!(s.contains("--window"));
         let headless = StartOverrides {
@@ -358,7 +362,7 @@ mod tests {
             no_cdrom: true,
             ..Default::default()
         };
-        let s = cfg.boot_args(dir, &headless).unwrap().join(" ");
+        let s = cfg.boot_args(&dir, &headless).unwrap().join(" ");
         assert!(!s.contains("--window") && !s.contains("--cdrom"));
     }
 
