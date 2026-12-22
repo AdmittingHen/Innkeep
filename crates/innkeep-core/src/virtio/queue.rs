@@ -105,9 +105,9 @@ impl Queue {
             && self.size > 0
             && self.size <= self.max_size
             && self.size.is_power_of_two()
-            && self.desc_table + 16 * size <= mem.size() as u64
-            && self.avail_ring + 6 + 2 * size <= mem.size() as u64
-            && self.used_ring + 6 + 8 * size <= mem.size() as u64
+            && mem.contains(self.desc_table, 16 * size)
+            && mem.contains(self.avail_ring, 6 + 2 * size)
+            && mem.contains(self.used_ring, 6 + 8 * size)
     }
 
     /// Takes the next request the driver made available, if any.

@@ -327,21 +327,6 @@ jobs:
           sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/alpine.log | tr -d '\000' | grep -av "^\s*$" | tail -40
           python3 tools/ppm2png.py /tmp/alpine.ppm /tmp/alpine-screen.png || true
           grep -aq "login:" /tmp/alpine.log
-      - name: (diagnostic) which device stalls the Alpine ISO after GRUB
-        run: |
-          truncate -s 2G /tmp/blank.img
-          run() {
-            name=$1; shift
-            timeout 60 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd \
-              --cdrom /tmp/alpine.iso --no-reboot "$@" < /dev/null > /tmp/v-$name.log 2>&1 || true
-            echo "== $name: $(grep -ac 'login:' /tmp/v-$name.log) login prompts, $(grep -ac 'Linux version' /tmp/v-$name.log) kernel starts"
-          }
-          run all-2g --memory-mib 2048 --cpus 2 --disk /tmp/blank.img --net user
-          run 4g-cpus2 --memory-mib 4096 --cpus 2
-          run 4g-disk --memory-mib 4096 --disk /tmp/blank.img
-          run 4g-net --memory-mib 4096 --net user
-          run 2g-vars --memory-mib 2048 --efi-vars /tmp/diag-vars.json
-          run all-4g --memory-mib 4096 --cpus 2 --disk /tmp/blank.img --net user
       - name: A saved VM (innkeep create / start) with 4 GiB
         run: |
           export INNKEEP_HOME=/tmp/ikhome INNKEEP_FIRMWARE=/tmp/fw

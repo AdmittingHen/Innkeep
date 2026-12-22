@@ -117,6 +117,11 @@ impl GuestMemory {
         Err(Error::MemoryOutOfRange { addr, len })
     }
 
+    /// Whether `len` bytes at guest address `addr` are RAM (within one region).
+    pub fn contains(&self, addr: u64, len: u64) -> bool {
+        usize::try_from(len).is_ok_and(|len| self.check(addr, len).is_ok())
+    }
+
     pub fn read(&self, addr: u64, buf: &mut [u8]) -> Result<()> {
         let start = self.check(addr, buf.len())?;
         // SAFETY: range checked above; source and destination cannot overlap
@@ -197,6 +202,9 @@ mod tests {
         m.write_u8(HIGH_RAM_START + (1 << 30) - 1, 0xCD).unwrap();
         assert!(m.write_u8(HIGH_RAM_START + (1 << 30), 0).is_err());
         assert_eq!(m.read_u8(HIGH_RAM_START).unwrap(), 0xAB);
+        // Virtio rings may live in high RAM (the bound isn't the RAM size).
+        assert!(m.contains(HIGH_RAM_START + (1 << 30) - 4096, 4096));
+        assert!(!m.contains(HIGH_RAM_START + (1 << 30) - 4096, 4097));
         // A small VM is all low RAM.
         let small = GuestMemory::new_ram(1 << 30).unwrap();
         assert_eq!(small.regions().len(), 1);
@@ -206,6 +214,8 @@ mod tests {
     fn rounds_up_and_is_page_aligned() {
         let mem = GuestMemory::new(5000).unwrap();
         assert_eq!(mem.size(), 8192);
+        assert!(mem.contains(0, 8192));
+        assert!(!mem.contains(8000, 200));
         assert_eq!(mem.host_address() as usize % PAGE_SIZE, 0);
     }
 

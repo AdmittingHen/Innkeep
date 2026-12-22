@@ -106,7 +106,28 @@ innkeep boot --kernel /tmp/vmlinuz --initrd my-initramfs.cpio \
 - Virtio devices sit on a PCI bus by default, like on other hypervisors (`lspci` in the guest shows them). `--virtio mmio` uses the simpler memory-mapped transport instead.
 - The console is interactive: what you type goes to the guest's serial console. Press **Ctrl-A** then **X** to stop the VM.
 
+### Saved VMs: create, start, list, delete
+
+The easy way to make a VM you'll keep. Build the firmware once into Innkeep's data folder:
+
+```sh
+tools/firmware/build-ovmf.sh ~/.local/share/innkeep/firmware    # Linux; see below for other hosts
+innkeep create alpine --os linux --iso alpine-virt-x86_64.iso --disk-size 16G
+innkeep start alpine          # opens a window; --headless or --vnc 127.0.0.1:5900 instead
+innkeep list
+innkeep start alpine --no-cdrom   # after installing
+innkeep delete alpine --yes
+```
+
+- Each VM is a folder holding `vm.toml` (its settings, plain text you can edit), the disk, the UEFI variables and the TPM state. The data folder is `~/.local/share/innkeep` on Linux, `~/Library/Application Support/Innkeep` on macOS and `%APPDATA%\Innkeep` on Windows; set `INNKEEP_HOME` to use another. `INNKEEP_FIRMWARE` points at a firmware file or folder elsewhere.
+- `--os windows` sets up what Windows 11 expects: 4 GiB, 4 CPUs, a SATA disk, a TPM and Secure Boot with Microsoft's keys. `--os linux` gives 2 GiB, 2 CPUs and a virtio disk with Secure Boot; `--os other` a SATA disk without Secure Boot. `--memory-mib`, `--cpus`, `--net` and `--no-secure-boot` change the defaults.
+- Disks are sparse files: a 64G disk only takes the space the guest has written.
+- Options after `--` go straight to `innkeep boot` (e.g. `innkeep start alpine -- --no-reboot`).
+- VMs can have more than 3 GiB of memory (up to 1 TiB); as on a PC, memory past 3 GiB appears above 4 GiB.
+
 ### Install an OS from an ISO
+
+The same thing by hand, with `innkeep boot`:
 
 ```sh
 truncate -s 32G disk.img
@@ -179,7 +200,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform and macOS Hypervisor.framework backends (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Still to do: trying a Windows 11 install, VM settings files, growable disk images and snapshots.
+5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Still to do: trying a Windows 11 install, growable disk images and snapshots.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
 7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
 
