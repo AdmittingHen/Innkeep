@@ -250,6 +250,13 @@ jobs:
         with:
           name: innkeep-uefi-firmware
           path: /tmp/fw
+      - name: (diagnostic) debug firmware with the variable service
+        run: |
+          timeout 40 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd --memory-mib 512 \
+            --firmware-log /tmp/fwdbg.log < /dev/null > /tmp/fwdbg-out.log 2>&1 || echo "exit: $?"
+          tail -5 /tmp/fwdbg-out.log | cut -c1-200
+          grep -aiE "VirtMm|uefi vars|variable|Magic|ASSERT|Exception|error" /tmp/fwdbg.log | head -40 | cut -c1-200
+          echo ----- tail; tail -30 /tmp/fwdbg.log | cut -c1-200
       - name: Firmware draws on the screen (no disk)
         run: |
           timeout 30 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
