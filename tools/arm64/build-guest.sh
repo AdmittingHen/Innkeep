@@ -28,7 +28,7 @@ make -s -C "$KSRC" ARCH=arm64 CROSS_COMPILE=$cross O="$build" olddefconfig
 make -s -C "$KSRC" ARCH=arm64 CROSS_COMPILE=$cross O="$build" -j"$(nproc)" Image
 cp "$build/arch/arm64/boot/Image" "$out/Image"
 nolibc="$KSRC/tools/include/nolibc"
-${cross}gcc -static -nostdlib -fno-stack-protector -mgeneral-regs-only -Os \
+${cross}gcc -static -nostdlib -fno-stack-protector -mgeneral-regs-only -mno-outline-atomics -Os \
     -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/init" "$here/init.c" -lgcc
 ${cross}gcc -static -nostdlib -fno-stack-protector -mgeneral-regs-only -mno-outline-atomics -O2 \
     -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/cputest" "$here/cputest.c" -lgcc

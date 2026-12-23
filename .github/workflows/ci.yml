@@ -63,8 +63,19 @@ jobs:
           grep -q "INNKEEP-TEST: arithmetic: 1" /tmp/arm64.log
           grep -q "INNKEEP-TEST: disk sector 0: INNKEEP-ARM64-DISK00" /tmp/arm64.log
           grep -q "INNKEEP-TEST: slept" /tmp/arm64.log
+          grep -q "INNKEEP-TEST: smp atomic counter: 800000" /tmp/arm64.log
+          grep -q "INNKEEP-TEST: smp locked counter: 800000" /tmp/arm64.log
           grep -q "guest powered off with exit code 0" /tmp/arm64.log
           [ "$(dd if=/tmp/a64disk.img bs=1 skip=512 count=16 status=none)" = "ARM64-WROTE-THIS" ]
+      - name: The same with four CPUs (four host threads)
+        run: |
+          set -o pipefail
+          timeout 300 ./target/release/innkeep boot --arch arm64 --cpus 4 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/arm64-guest/initramfs.cpio --memory-mib 256 < /dev/null 2>&1 | tee /tmp/arm64-smp.log
+          grep -q "SMP: Total of 4 processors activated" /tmp/arm64-smp.log
+          grep -q "INNKEEP-TEST: smp atomic counter: 800000" /tmp/arm64-smp.log
+          grep -q "INNKEEP-TEST: smp locked counter: 800000" /tmp/arm64-smp.log
+          grep -q "guest powered off with exit code 0" /tmp/arm64-smp.log
       - name: Compare the CPU test with QEMU's
         run: |
           sudo apt-get install -y -q qemu-user > /dev/null
@@ -76,9 +87,10 @@ jobs:
         run: |
           set -o pipefail
           tools/arm64/fetch-ubuntu.sh /tmp/ubuntu-arm64
-          timeout 600 ./target/release/innkeep boot --arch arm64 --kernel /tmp/ubuntu-arm64/vmlinuz \
+          timeout 600 ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/ubuntu-arm64/vmlinuz \
             --initrd /tmp/ubuntu-arm64/initramfs.cpio --memory-mib 1024 < /dev/null 2>&1 | tee /tmp/ubuntu.log
           grep -q "UBUNTU-TEST: busybox shell is up" /tmp/ubuntu.log
+          grep -q "UBUNTU-TEST: 2 cpu" /tmp/ubuntu.log
           grep -q "UBUNTU-TEST: sum 500500" /tmp/ubuntu.log
           grep -q "UBUNTU-TEST: sha256 $(echo hello | sha256sum)" /tmp/ubuntu.log
           grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/ubuntu.log

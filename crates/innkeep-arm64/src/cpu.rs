@@ -156,8 +156,11 @@ pub struct Cpu {
     pub fpsr: u64,
     vtimer: Timer,
     ptimer: Timer,
-    /// Address of the exclusive monitor, if armed.
-    exclusive: Option<(u64, u64, u64)>,
+    /// The exclusive monitor, if armed: physical address, size and the
+    /// value loaded (store-exclusive is a compare-and-swap against it).
+    exclusive: Option<(u64, usize, u128)>,
+    /// The TLB flush generation this CPU has seen (see Bus::tlb_flush).
+    tlb_seen: u64,
     pub tlb: Tlb,
     pub bus: Arc<Bus>,
     irq: Arc<dyn CpuIrq>,
@@ -330,6 +333,7 @@ impl Cpu {
             vtimer: Timer::default(),
             ptimer: Timer::default(),
             exclusive: None,
+            tlb_seen: 0,
             tlb: Tlb::new(),
             bus,
             irq,
@@ -618,6 +622,16 @@ impl Cpu {
         self.fetch_page = None;
     }
 
+    /// Catches up with TLB flushes other CPUs broadcast.
+    #[inline]
+    fn check_tlb(&mut self) {
+        let g = self.bus.tlb_generation();
+        if g != self.tlb_seen {
+            self.tlb_seen = g;
+            self.flush_tlb();
+        }
+    }
+
     // ---- running ----
 
     /// Runs up to `n` instructions; stops early for WFI, firmware calls and
@@ -627,6 +641,9 @@ impl Cpu {
             self.steps += 1;
             if self.steps & 0x3FF == 0 {
                 self.update_timers();
+            }
+            if self.bus.smp {
+                self.check_tlb();
             }
             if self.daif & (1 << 7) == 0
                 && (self.kick.swap(false, Ordering::Relaxed) || self.steps & 0x3F == 0)
@@ -941,10 +958,17 @@ impl Cpu {
                     return Ok(());
                 }
                 3 if rt == 31 => {
-                    if op2 == 2 {
-                        self.exclusive = None; // CLREX
+                    match op2 {
+                        2 => self.exclusive = None, // CLREX
+                        4 | 5 if self.bus.smp => {
+                            std::sync::atomic::fence(Ordering::SeqCst); // DSB, DMB
+                        }
+                        _ => {} // ISB, SB
                     }
-                    return Ok(()); // DSB, DMB, ISB, SB
+                    if op2 == 4 {
+                        self.check_tlb();
+                    }
+                    return Ok(());
                 }
                 4 => {
                     // MSR (immediate) to PSTATE fields.
@@ -1029,7 +1053,11 @@ impl Cpu {
                 }
                 _ => {} // cache maintenance: nothing to do
             },
-            8 => self.flush_tlb(), // TLBI: every variant flushes all
+            8 => {
+                // TLBI: every variant flushes everything, on every CPU.
+                self.bus.tlb_flush();
+                self.check_tlb();
+            }
             _ => {}
         }
         Ok(())
@@ -1368,49 +1396,55 @@ impl Cpu {
         let addr = self.xsp(rn);
         let bytes = 1usize << size;
         match (o2, o1) {
-            (0, 0) => {
-                // LDXR/LDAXR, STXR/STLXR
-                if l {
-                    let pa = self.translate(addr, Access::Read)?;
-                    let v = self.read(addr, bytes)?;
-                    self.exclusive = Some((pa, pa + bytes as u64, self.bus.store_generation()));
-                    self.set_x(rt, v, true);
-                } else {
-                    let pa = self.translate(addr, Access::Write)?;
-                    let ok = match self.exclusive.take() {
-                        Some((lo, _, gen)) => lo == pa && self.bus.exclusive_still_valid(pa, gen),
-                        None => false,
-                    };
-                    if ok {
-                        let v = self.xr(rt);
-                        self.write(addr, bytes, v)?;
-                    }
-                    self.set_x(rs, (!ok) as u64, false);
-                }
-            }
-            (0, 1) => {
-                // LDXP/LDAXP, STXP/STLXP (32- or 64-bit elements)
-                if size < 2 {
+            (0, 0) | (0, 1) => {
+                // LDXR/LDAXR, STXR/STLXR; LDXP/STXP for pairs.
+                let pair = o1 == 1;
+                if pair && size < 2 {
                     return Err(Exception::undefined());
                 }
+                let total = if pair { 2 * bytes } else { bytes };
+                if addr & (total as u64 - 1) != 0 {
+                    // Exclusives must be aligned.
+                    return Err(Exception {
+                        ec: ec::DABORT_SAME,
+                        iss: 0x21 | if l { 0 } else { 1 << 6 },
+                        far: Some(addr),
+                        next: false,
+                    });
+                }
                 if l {
                     let pa = self.translate(addr, Access::Read)?;
-                    let a = self.read(addr, bytes)?;
-                    let b = self.read(addr.wrapping_add(bytes as u64), bytes)?;
-                    self.exclusive = Some((pa, pa + 2 * bytes as u64, self.bus.store_generation()));
-                    self.set_x(rt, a, true);
-                    self.set_x(rt2, b, true);
+                    let v = if total == 16 {
+                        u128::from(self.read(addr, 8)?)
+                            | (u128::from(self.read(addr + 8, 8)?) << 64)
+                    } else {
+                        u128::from(self.read(addr, total)?)
+                    };
+                    self.exclusive = Some((pa, total, v));
+                    if pair {
+                        self.set_x(rt, (v as u64) & ones(8 * bytes as u32), true);
+                        self.set_x(
+                            rt2,
+                            ((v >> (8 * bytes)) as u64) & ones(8 * bytes as u32),
+                            true,
+                        );
+                    } else {
+                        self.set_x(rt, v as u64, true);
+                    }
                 } else {
                     let pa = self.translate(addr, Access::Write)?;
-                    let ok = match self.exclusive.take() {
-                        Some((lo, _, gen)) => lo == pa && self.bus.exclusive_still_valid(pa, gen),
-                        None => false,
+                    let new = if pair {
+                        u128::from(self.xr(rt) & ones(8 * bytes as u32))
+                            | (u128::from(self.xr(rt2) & ones(8 * bytes as u32)) << (8 * bytes))
+                    } else {
+                        u128::from(self.xr(rt))
                     };
-                    if ok {
-                        let (a, b) = (self.xr(rt), self.xr(rt2));
-                        self.write(addr, bytes, a)?;
-                        self.write(addr.wrapping_add(bytes as u64), bytes, b)?;
-                    }
+                    let ok = match self.exclusive.take() {
+                        Some((epa, esize, old)) if epa == pa && esize == total => {
+                            self.bus.compare_exchange(pa, total, old, new)
+                        }
+                        _ => false,
+                    };
                     self.set_x(rs, (!ok) as u64, false);
                 }
             }

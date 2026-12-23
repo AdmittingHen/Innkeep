@@ -13,9 +13,6 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         Some(k) => read_file(k)?,
         None => return Err("ARM64 guests boot a kernel Image: give --kernel".into()),
     };
-    if args.cpus != 1 {
-        return Err("ARM64 guests have one CPU so far".into());
-    }
     let initrd = args.initrd.as_ref().map(read_file).transpose()?;
     let cmdline = if args.cmdline == DEFAULT_CMDLINE {
         format!("console=ttyAMA0 earlycon=pl011,{UART_BASE:#x} panic=-1")
@@ -24,6 +21,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
     };
     let config = Config {
         memory: (args.memory_mib as u64) << 20,
+        cpus: args.cpus as usize,
         kernel,
         initrd,
         cmdline,

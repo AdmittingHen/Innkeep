@@ -50,8 +50,12 @@ pub struct Bus {
     ram_size: u64,
     memory: Arc<GuestMemory>,
     mmio: Mutex<MmioBus>,
-    /// Bumped by stores, so exclusive monitors notice other CPUs' writes.
-    generation: AtomicU64,
+    /// Bumped by TLB invalidations; every CPU flushes when it changes.
+    tlb_gen: AtomicU64,
+    /// More than one CPU: barriers need real fences.
+    pub smp: bool,
+    /// Serialises 128-bit store-exclusives.
+    pair_lock: Mutex<()>,
 }
 
 // SAFETY: `ram` points into `memory`, which the Bus keeps alive; guest
@@ -60,13 +64,15 @@ unsafe impl Send for Bus {}
 unsafe impl Sync for Bus {}
 
 impl Bus {
-    fn new(memory: Arc<GuestMemory>, mmio: MmioBus) -> Self {
+    fn new(memory: Arc<GuestMemory>, mmio: MmioBus, smp: bool) -> Self {
         Self {
             ram: memory.host_address() as *mut u8,
             ram_size: memory.size() as u64,
             memory,
             mmio: Mutex::new(mmio),
-            generation: AtomicU64::new(0),
+            tlb_gen: AtomicU64::new(0),
+            smp,
+            pair_lock: Mutex::new(()),
         }
     }
 
@@ -129,13 +135,57 @@ impl Bus {
         self.read(pa, 4) as u32
     }
 
-    pub fn store_generation(&self) -> u64 {
-        self.generation.load(Ordering::Relaxed)
+    pub fn tlb_flush(&self) {
+        self.tlb_gen.fetch_add(1, Ordering::SeqCst);
     }
 
-    /// With one CPU nothing else can break an exclusive reservation.
-    pub fn exclusive_still_valid(&self, _pa: u64, _generation: u64) -> bool {
-        true
+    #[inline]
+    pub fn tlb_generation(&self) -> u64 {
+        self.tlb_gen.load(Ordering::Relaxed)
+    }
+
+    /// Store-exclusive: writes `new` if memory still holds `old`.
+    pub fn compare_exchange(&self, pa: u64, size: usize, old: u128, new: u128) -> bool {
+        use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU8};
+        let in_ram = pa
+            .checked_add(size as u64)
+            .is_some_and(|e| e <= self.ram_size);
+        if !in_ram {
+            // Devices: no reservation to lose.
+            let _ = self.write(pa, size.min(8), new as u64);
+            return true;
+        }
+        // SAFETY: in bounds of guest RAM and naturally aligned (checked by
+        // the caller), as the atomic types need.
+        unsafe {
+            let p = self.ram.add(pa as usize);
+            let sc = Ordering::SeqCst;
+            match size {
+                1 => AtomicU8::from_ptr(p)
+                    .compare_exchange(old as u8, new as u8, sc, sc)
+                    .is_ok(),
+                2 => AtomicU16::from_ptr(p as *mut u16)
+                    .compare_exchange(old as u16, new as u16, sc, sc)
+                    .is_ok(),
+                4 => AtomicU32::from_ptr(p as *mut u32)
+                    .compare_exchange(old as u32, new as u32, sc, sc)
+                    .is_ok(),
+                8 => AtomicU64::from_ptr(p as *mut u64)
+                    .compare_exchange(old as u64, new as u64, sc, sc)
+                    .is_ok(),
+                _ => {
+                    let _g = self.pair_lock.lock().expect("pair lock");
+                    let lo = AtomicU64::from_ptr(p as *mut u64);
+                    let hi = AtomicU64::from_ptr(p.add(8) as *mut u64);
+                    if lo.load(sc) != old as u64 || hi.load(sc) != (old >> 64) as u64 {
+                        return false;
+                    }
+                    lo.store(new as u64, sc);
+                    hi.store((new >> 64) as u64, sc);
+                    true
+                }
+            }
+        }
     }
 }
 
@@ -148,6 +198,7 @@ pub enum Exit {
 
 pub struct Config {
     pub memory: u64,
+    pub cpus: usize,
     pub kernel: Vec<u8>,
     pub initrd: Option<Vec<u8>>,
     pub cmdline: String,
@@ -176,7 +227,10 @@ impl Machine {
             ));
         }
         let memory = Arc::new(GuestMemory::new(config.memory as usize).map_err(|e| e.to_string())?);
-        let gic = Gic::new(1);
+        if config.cpus == 0 || config.cpus > 8 {
+            return Err("ARM64 guests take 1 to 8 CPUs".into());
+        }
+        let gic = Gic::new(config.cpus);
         let mut mmio = MmioBus::new();
         mmio.insert(
             GICD_BASE,
@@ -251,12 +305,14 @@ impl Machine {
         f.begin("cpus");
         f.prop_u32("#address-cells", 1);
         f.prop_u32("#size-cells", 0);
-        f.begin("cpu@0");
-        f.prop_str("device_type", "cpu");
-        f.prop_str("compatible", "arm,armv8");
-        f.prop_u32("reg", 0);
-        f.prop_str("enable-method", "psci");
-        f.end();
+        for c in 0..self.config.cpus {
+            f.begin(&format!("cpu@{c}"));
+            f.prop_str("device_type", "cpu");
+            f.prop_str("compatible", "arm,armv8");
+            f.prop_u32("reg", c as u32);
+            f.prop_str("enable-method", "psci");
+            f.end();
+        }
         f.end();
 
         f.begin("psci");
@@ -284,8 +340,8 @@ impl Machine {
         f.prop_u32("phandle", GIC);
         f.end();
 
-        // PPIs on CPU 0, level-high: secure, non-secure, virtual, hyp.
-        let ppi_flags = (1 << 8) | 4;
+        // PPIs on every CPU, level-high: secure, non-secure, virtual, hyp.
+        let ppi_flags = (((1u32 << self.config.cpus) - 1) << 8) | 4;
         f.begin("timer");
         f.prop_str("compatible", "arm,armv8-timer");
         f.prop_cells(
@@ -369,39 +425,158 @@ impl Machine {
     /// Boots the guest and runs it until it powers off or resets.
     pub fn run(mut self) -> Result<Exit, String> {
         let (entry, dtb) = self.load()?;
+        let ncpu = self.config.cpus;
         let bus = Arc::new(Bus::new(
             Arc::clone(&self.memory),
             std::mem::take(&mut self.mmio),
+            ncpu > 1,
         ));
-        let gic = Arc::clone(&self.gic);
-        let mut cpu = Cpu::new(0, bus, gic.clone(), Instant::now());
-        cpu.kick = Arc::clone(&gic.kicks[0]);
+        let power = Arc::new(Power {
+            exit: Mutex::new(None),
+            cpus: (0..ncpu).map(|_| CpuSlot::default()).collect(),
+            start: Instant::now(),
+        });
+        *power.cpus[0].state.lock().expect("cpu state") = CpuState::On;
+        let mut threads = Vec::new();
+        for id in 1..ncpu {
+            let (bus, gic, power) = (Arc::clone(&bus), Arc::clone(&self.gic), Arc::clone(&power));
+            threads.push(
+                std::thread::Builder::new()
+                    .name(format!("cpu{id}"))
+                    .spawn(move || secondary(id, bus, gic, power))
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        let mut cpu = Cpu::new(0, bus, self.gic.clone(), power.start);
         cpu.pc = entry;
         cpu.x[0] = dtb;
-        gic::CURRENT_CPU.with(|c| c.set(0));
-        let wake = Arc::clone(&gic.wakes[0]);
-        loop {
-            match cpu.run(200_000) {
-                None => {}
-                Some(Stop::Wfi) => {
-                    let next = cpu.update_timers();
-                    if !cpu.irq_signalled() {
-                        let timeout =
-                            Duration::from_nanos(next.unwrap_or(10_000_000).min(10_000_000));
-                        let mut woke = wake.lock.lock().expect("wake lock");
-                        if !*woke {
-                            woke = wake.cond.wait_timeout(woke, timeout).expect("wake lock").0;
-                        }
-                        *woke = false;
-                    }
+        run_cpu(&mut cpu, &self.gic, &power);
+        let exit = power
+            .exit
+            .lock()
+            .expect("exit")
+            .unwrap_or(Exit::PowerOff(0));
+        for t in threads {
+            let _ = t.join();
+        }
+        Ok(exit)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum CpuState {
+    #[default]
+    Off,
+    /// CPU_ON was called: start here with this context ID in x0.
+    Starting(u64, u64),
+    On,
+}
+
+#[derive(Default)]
+struct CpuSlot {
+    state: Mutex<CpuState>,
+    cond: std::sync::Condvar,
+}
+
+struct Power {
+    exit: Mutex<Option<Exit>>,
+    cpus: Vec<CpuSlot>,
+    start: Instant,
+}
+
+impl Power {
+    fn finish(&self, exit: Exit) {
+        let mut e = self.exit.lock().expect("exit");
+        if e.is_none() {
+            *e = Some(exit);
+        }
+        drop(e);
+        for c in &self.cpus {
+            c.cond.notify_all();
+        }
+    }
+
+    fn done(&self) -> bool {
+        self.exit.lock().expect("exit").is_some()
+    }
+}
+
+/// A secondary CPU: waits for PSCI CPU_ON, runs, and waits again after
+/// CPU_OFF.
+fn secondary(id: usize, bus: Arc<Bus>, gic: Arc<Gic>, power: Arc<Power>) {
+    gic::CURRENT_CPU.with(|c| c.set(id));
+    let mut cpu = Cpu::new(id, bus, gic.clone(), power.start);
+    loop {
+        let (entry, ctx) = {
+            let slot = &power.cpus[id];
+            let mut st = slot.state.lock().expect("cpu state");
+            loop {
+                if power.done() {
+                    return;
                 }
-                Some(Stop::FirmwareCall) => {
-                    if let Some(exit) = psci(&mut cpu) {
-                        return Ok(exit);
-                    }
+                if let CpuState::Starting(e, c) = *st {
+                    *st = CpuState::On;
+                    break (e, c);
                 }
-                Some(Stop::PowerOff(code)) => return Ok(Exit::PowerOff(code)),
-                Some(Stop::Reset) => return Ok(Exit::Reset),
+                st = slot
+                    .cond
+                    .wait_timeout(st, Duration::from_millis(50))
+                    .expect("cpu state")
+                    .0;
+            }
+        };
+        // A fresh CPU, MMU off, as PSCI promises.
+        cpu = Cpu::new(id, Arc::clone(&cpu.bus), gic.clone(), power.start);
+        cpu.pc = entry;
+        cpu.x[0] = ctx;
+        if !run_cpu(&mut cpu, &gic, &power) {
+            return;
+        }
+    }
+}
+
+/// Runs a CPU until the machine stops (false) or the CPU turns itself off
+/// (true).
+fn run_cpu(cpu: &mut Cpu, gic: &Arc<Gic>, power: &Power) -> bool {
+    let id = cpu.id;
+    gic::CURRENT_CPU.with(|c| c.set(id));
+    cpu.kick = Arc::clone(&gic.kicks[id]);
+    let wake = Arc::clone(&gic.wakes[id]);
+    loop {
+        if power.done() {
+            return false;
+        }
+        match cpu.run(100_000) {
+            None => {}
+            Some(Stop::Wfi) => {
+                let next = cpu.update_timers();
+                if !cpu.irq_signalled() {
+                    let timeout = Duration::from_nanos(next.unwrap_or(10_000_000).min(10_000_000));
+                    let mut woke = wake.lock.lock().expect("wake lock");
+                    if !*woke {
+                        woke = wake.cond.wait_timeout(woke, timeout).expect("wake lock").0;
+                    }
+                    *woke = false;
+                }
+            }
+            Some(Stop::FirmwareCall) => match psci(cpu, power) {
+                Psci::Continue => {}
+                Psci::Off => {
+                    *power.cpus[id].state.lock().expect("cpu state") = CpuState::Off;
+                    return true;
+                }
+                Psci::Exit(e) => {
+                    power.finish(e);
+                    return false;
+                }
+            },
+            Some(Stop::PowerOff(code)) => {
+                power.finish(Exit::PowerOff(code));
+                return false;
+            }
+            Some(Stop::Reset) => {
+                power.finish(Exit::Reset);
+                return false;
             }
         }
     }
@@ -412,38 +587,64 @@ const PSCI_NOT_SUPPORTED: u64 = -1i64 as u64;
 const PSCI_INVALID: u64 = -2i64 as u64;
 const PSCI_ALREADY_ON: u64 = -4i64 as u64;
 
-/// The firmware's PSCI interface (power control); `Some` ends the VM.
-fn psci(cpu: &mut Cpu) -> Option<Exit> {
+enum Psci {
+    Continue,
+    Off,
+    Exit(Exit),
+}
+
+/// The firmware's PSCI interface (power control).
+fn psci(cpu: &mut Cpu, power: &Power) -> Psci {
     let f = cpu.x[0] as u32;
+    let target = |mpidr: u64| -> Option<usize> {
+        let id = (mpidr & 0xFF_FFFF) as usize;
+        (id < power.cpus.len()).then_some(id)
+    };
     let r = match f {
         0x8400_0000 => 0x0001_0000,                // PSCI 1.0
         0x8400_0001 | 0xC400_0001 => PSCI_SUCCESS, // CPU_SUSPEND: back at once
-        0x8400_0003 | 0xC400_0003 => {
-            if cpu.x[1] & 0xFF_FFFF == 0 {
-                PSCI_ALREADY_ON
-            } else {
-                PSCI_INVALID
+        0x8400_0002 => return Psci::Off,
+        0x8400_0003 | 0xC400_0003 => match target(cpu.x[1]) {
+            Some(id) => {
+                let slot = &power.cpus[id];
+                let mut st = slot.state.lock().expect("cpu state");
+                if *st == CpuState::Off {
+                    let entry = if f & 0x4000_0000 != 0 {
+                        cpu.x[2]
+                    } else {
+                        cpu.x[2] as u32 as u64
+                    };
+                    *st = CpuState::Starting(entry, cpu.x[3]);
+                    slot.cond.notify_all();
+                    PSCI_SUCCESS
+                } else {
+                    PSCI_ALREADY_ON
+                }
             }
-        }
-        0x8400_0004 | 0xC400_0004 => {
-            if cpu.x[1] & 0xFF_FFFF == 0 {
-                0
-            } else {
-                PSCI_INVALID
-            }
-        }
+            None => PSCI_INVALID,
+        },
+        0x8400_0004 | 0xC400_0004 => match target(cpu.x[1]) {
+            Some(id) => match *power.cpus[id].state.lock().expect("cpu state") {
+                CpuState::On => 0,
+                CpuState::Off => 1,
+                CpuState::Starting(..) => 2,
+            },
+            None => PSCI_INVALID,
+        },
         0x8400_0006 => 2, // MIGRATE_INFO_TYPE: no trusted OS
-        0x8400_0008 => return Some(Exit::PowerOff(0)),
-        0x8400_0009 => return Some(Exit::Reset),
+        0x8400_0008 => return Psci::Exit(Exit::PowerOff(0)),
+        0x8400_0009 => return Psci::Exit(Exit::Reset),
         0x8400_000A => match cpu.x[1] as u32 {
-            0x8400_0000 | 0x8400_0001 | 0xC400_0001 | 0x8400_0003 | 0xC400_0003 | 0x8400_0004
-            | 0xC400_0004 | 0x8400_0006 | 0x8400_0008 | 0x8400_0009 | 0x8400_000A => PSCI_SUCCESS,
+            0x8400_0000 | 0x8400_0001 | 0xC400_0001 | 0x8400_0002 | 0x8400_0003 | 0xC400_0003
+            | 0x8400_0004 | 0xC400_0004 | 0x8400_0006 | 0x8400_0008 | 0x8400_0009 | 0x8400_000A => {
+                PSCI_SUCCESS
+            }
             _ => PSCI_NOT_SUPPORTED,
         },
         _ => PSCI_NOT_SUPPORTED,
     };
     cpu.x[0] = r;
-    None
+    Psci::Continue
 }
 
 /// Kernels often come gzip-compressed (`vmlinuz`).

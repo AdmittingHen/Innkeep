@@ -71,6 +71,32 @@ int main(void) {
         say_num(" exit: ", WEXITSTATUS(status));
     }
 
+    // SMP stress: four processes (on as many CPUs as there are) add to a
+    // shared atomic counter and to a counter under a spinlock built from
+    // exclusive loads/stores. Lost updates would show.
+    struct shared { volatile unsigned long atomic, locked; volatile int lock; };
+    struct shared *sh = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    if (sh != MAP_FAILED) {
+        sh->atomic = 0;
+        sh->locked = 0;
+        sh->lock = 0;
+        for (int k = 0; k < 4; k++) {
+            if (fork() == 0) {
+                for (int n = 0; n < 200000; n++) {
+                    __atomic_fetch_add(&sh->atomic, 1, __ATOMIC_RELAXED);
+                    while (__atomic_exchange_n(&sh->lock, 1, __ATOMIC_ACQUIRE))
+                        ;
+                    sh->locked = sh->locked + 1;
+                    __atomic_store_n(&sh->lock, 0, __ATOMIC_RELEASE);
+                }
+                exit(0);
+            }
+        }
+        for (int k = 0; k < 4; k++) wait(&status);
+        say_num("INNKEEP-TEST: smp atomic counter: ", (long)sh->atomic);
+        say_num("INNKEEP-TEST: smp locked counter: ", (long)sh->locked);
+    }
+
     // Some arithmetic the compiler can't fold away.
     volatile unsigned long a = 1234567, b = 7654321;
     unsigned long p = a * b, q = p / 13, r = p % 13;
