@@ -548,7 +548,7 @@ impl Cpu {
                 (0b11011, _, false) => fp.to_int(x, dbl, 2, !u, dbl, 0),
                 (0b11011, _, true) => fp.to_int(x, dbl, 3, !u, dbl, 0),
                 (0b11100, _, false) => fp.to_int(x, dbl, 4, !u, dbl, 0),
-                (0b11101, _, false) => Fp::from_int(x, !u, dbl, dbl, 0),
+                (0b11101, _, false) => fp.int_to_fp(x, !u, dbl, dbl, 0),
                 (0b11101, false, true) => {
                     // FRECPE: an estimate; exact 1/x is within its error.
                     let one = if dbl {
@@ -856,7 +856,7 @@ impl Cpu {
                     if esize < 32 {
                         return undef();
                     }
-                    Fp::from_int(v, !u, esize == 64, esize == 64, rshift)
+                    fp.int_to_fp(v, !u, esize == 64, esize == 64, rshift)
                 }
                 0b11111 => {
                     if esize < 32 {

@@ -64,9 +64,249 @@ fn quiet(x: u64, dbl: bool) -> u64 {
 struct Fp {
     dn: bool,
     rmode: u32,
+    /// Exception flags raised (FPSR's IOC, DZC, OFC, UFC, IXC bits).
+    flags: std::cell::Cell<u32>,
+}
+
+/// A finite f64's magnitude as an integer times a power of two.
+fn decompose(x: f64) -> (u128, i32) {
+    let b = x.to_bits();
+    let exp = ((b >> 52) & 0x7FF) as i32;
+    let frac = u128::from(b & 0x000F_FFFF_FFFF_FFFF);
+    if exp == 0 {
+        (frac, -1074)
+    } else {
+        (frac | 1 << 52, exp - 1075)
+    }
+}
+
+/// The sign (1.0, 0.0 or -1.0) of the exact sum of `terms`, summed into
+/// a nonoverlapping expansion (Shewchuk's grow-expansion).
+fn exact_sum_sign(terms: &[f64]) -> f64 {
+    let mut e: Vec<f64> = Vec::with_capacity(terms.len());
+    for &t in terms {
+        let mut q = t;
+        let mut h = Vec::with_capacity(e.len() + 1);
+        for &x in &e {
+            let s = q + x;
+            let bb = s - q;
+            let err = (q - (s - bb)) + (x - bb);
+            if err != 0.0 {
+                h.push(err);
+            }
+            q = s;
+        }
+        if q != 0.0 {
+            h.push(q);
+        }
+        e = h;
+    }
+    e.last().map_or(0.0, |x| x.signum())
+}
+
+/// Compares m1 * 2^e1 with m2 * 2^e2: 1.0, 0.0 or -1.0.
+fn cmp_scaled(m1: u128, e1: i32, m2: u128, e2: i32) -> f64 {
+    let len = |m: u128| 128 - m.leading_zeros() as i32;
+    match (m1 == 0, m2 == 0) {
+        (true, true) => return 0.0,
+        (true, false) => return -1.0,
+        (false, true) => return 1.0,
+        _ => {}
+    }
+    let (t1, t2) = (len(m1) + e1, len(m2) + e2);
+    if t1 != t2 {
+        return if t1 > t2 { 1.0 } else { -1.0 };
+    }
+    // Same top bit: line them up (the shift keeps them within 128 bits).
+    let (a, b) = if e1 >= e2 {
+        (m1 << (e1 - e2), m2)
+    } else {
+        (m1, m2 << (e2 - e1))
+    };
+    match a.cmp(&b) {
+        std::cmp::Ordering::Greater => 1.0,
+        std::cmp::Ordering::Less => -1.0,
+        std::cmp::Ordering::Equal => 0.0,
+    }
+}
+
+thread_local! {
+    /// Exception flags of the FP contexts dropped during an instruction
+    /// (vector instructions create theirs deep inside).
+    static FP_RAISED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+impl Drop for Fp {
+    fn drop(&mut self) {
+        let f = self.flags.get();
+        if f != 0 {
+            FP_RAISED.with(|r| r.set(r.get() | f));
+        }
+    }
+}
+
+const IOC: u32 = 1;
+const DZC: u32 = 2;
+const OFC: u32 = 4;
+const UFC: u32 = 8;
+const IXC: u32 = 16;
+const MIN_NORMAL64: f64 = f64::MIN_POSITIVE;
+const MIN_NORMAL32: f64 = f32::MIN_POSITIVE as f64;
+
+/// The kinds of arithmetic whose flags [`Fp::arith_flags`] works out.
+#[derive(Clone, Copy, PartialEq)]
+enum Op {
+    Add,
+    Mul,
+    Div,
+    Sqrt,
+    Fma,
 }
 
 impl Fp {
+    fn raise(&self, f: u32) {
+        self.flags.set(self.flags.get() | f);
+    }
+
+    /// The flags of an arithmetic result `r` from non-NaN operands, with
+    /// round to nearest: invalid (a NaN came out), divide by zero,
+    /// overflow, underflow (tiny before rounding, and inexact) and
+    /// inexact. `ops` are the operands as f64 (exact for singles); `r`
+    /// the result as f64. Exactness comes from error-free transformations
+    /// (TwoSum, FMA residuals).
+    fn arith_flags(&self, op: Op, ops: &[f64], r: f64, dbl: bool) {
+        if r.is_nan() {
+            self.raise(IOC);
+            return;
+        }
+        let finite = ops.iter().all(|x| x.is_finite());
+        if op == Op::Div && ops[1] == 0.0 && ops[0] != 0.0 && ops[0].is_finite() {
+            self.raise(DZC);
+            return;
+        }
+        if r.is_infinite() {
+            if finite {
+                self.raise(OFC | IXC);
+            }
+            return;
+        }
+        if !finite {
+            return;
+        }
+        // The exact result minus the rounded one: only its sign and
+        // whether it is zero matter. For singles the f64 computation is
+        // the reference (exact for +, -, *).
+        let two_sum = |x: f64, y: f64, s: f64| {
+            let bb = s - x;
+            (x - (s - bb)) + (y - bb)
+        };
+        // Products and quotients are checked in integers. Near the bottom
+        // of the range FMA residuals aren't exact, so square roots are
+        // checked 2^1000 higher and fused multiply-adds 2^600 higher.
+        const UP: f64 = 4.149_515_568_880_993e180; // 2^600
+        let exact_minus_r = if dbl {
+            match op {
+                Op::Add => two_sum(ops[0], ops[1], r),
+                Op::Mul => {
+                    // Exactly, in integers: |a|*|b| against |r|.
+                    let ((ma, ea), (mb, eb)) = (decompose(ops[0]), decompose(ops[1]));
+                    let (mr, er) = decompose(r);
+                    let sign = if (ops[0] < 0.0) != (ops[1] < 0.0) {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    sign * cmp_scaled(ma * mb, ea + eb, mr, er)
+                }
+                Op::Div => {
+                    // Exactly, in integers: |a|/|b| against |r|: |a| against |r|*|b|.
+                    let ((ma, ea), (mb, eb)) = (decompose(ops[0]), decompose(ops[1]));
+                    let (mr, er) = decompose(r);
+                    let sign = if (ops[0] < 0.0) != (ops[1] < 0.0) {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    sign * cmp_scaled(ma, ea, mr * mb, er + eb)
+                }
+                Op::Sqrt if ops[0] < 1e-250 => {
+                    let r2 = r * UP / 2f64.powi(100); // 2^500
+                    (-r2).mul_add(r2, ops[0] * UP * 2f64.powi(400)) // a * 2^1000
+                }
+                Op::Sqrt => (-r).mul_add(r, ops[0]),
+                Op::Fma => {
+                    // a*b = p + ep exactly (TwoProduct), then the exact
+                    // sign of p + ep + c - r from an expansion.
+                    // Near the bottom of the range the TwoProduct residual
+                    // isn't exact, so work 2^600 higher when that stays in
+                    // range; with a huge addend the tiny product only
+                    // breaks a tie.
+                    const TINY: f64 = 1.4916681462400413e-154; // 2^-510
+                    let (a, b, c, r) = (ops[0], ops[1], ops[2], r);
+                    let p = a * b;
+                    if p.abs() < TINY && a != 0.0 && b != 0.0 {
+                        if c.abs().max(r.abs()) < 1.0 / TINY && (p * UP).abs() >= TINY {
+                            let (a, c, r) = (a * UP, c * UP, r * UP);
+                            let p = a * b;
+                            let ep = a.mul_add(b, -p);
+                            exact_sum_sign(&[ep, p, c, -r])
+                        } else {
+                            let s = exact_sum_sign(&[c, -r]);
+                            if s != 0.0 {
+                                s
+                            } else {
+                                (a * b.signum()).signum()
+                            }
+                        }
+                    } else {
+                        let ep = a.mul_add(b, -p);
+                        exact_sum_sign(&[ep, p, c, -r])
+                    }
+                }
+            }
+        } else {
+            let (reference, residual) = match op {
+                Op::Add => {
+                    let s = ops[0] + ops[1];
+                    (s, two_sum(ops[0], ops[1], s))
+                }
+                Op::Mul => (ops[0] * ops[1], 0.0),
+                Op::Div => {
+                    let q = ops[0] / ops[1];
+                    (q, (-q).mul_add(ops[1], ops[0]) * ops[1].signum())
+                }
+                Op::Sqrt => {
+                    let q = ops[0].sqrt();
+                    (q, (-q).mul_add(q, ops[0]))
+                }
+                Op::Fma => (ops[0].mul_add(ops[1], ops[2]), 0.0),
+            };
+            let e = reference - r;
+            if e == 0.0 {
+                residual
+            } else {
+                e
+            }
+        };
+        if exact_minus_r == 0.0 {
+            return;
+        }
+        self.raise(IXC);
+        let min = if dbl { MIN_NORMAL64 } else { MIN_NORMAL32 };
+        // Tiny before rounding: the result is below the normal range, or
+        // was rounded up to its bottom.
+        if r.abs() < min || (r.abs() == min && exact_minus_r.signum() != r.signum()) {
+            self.raise(UFC);
+        }
+    }
+
+    /// Invalid operation for signalling NaN operands.
+    fn snan_flags(&self, ops: &[u64], dbl: bool) {
+        if ops.iter().any(|&x| is_snan(x, dbl)) {
+            self.raise(IOC);
+        }
+    }
+
     fn default_nan(&self, dbl: bool) -> u64 {
         if dbl {
             DEFAULT_NAN64
@@ -96,15 +336,19 @@ impl Fp {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn bin(
         &self,
         a: u64,
         b: u64,
         dbl: bool,
+        op: Op,
+        negate_b: bool,
         f32op: fn(f32, f32) -> f32,
         f64op: fn(f64, f64) -> f64,
     ) -> u64 {
         if let Some(n) = self.nans(&[a, b], dbl) {
+            self.snan_flags(&[a, b], dbl);
             return n;
         }
         let r = if dbl {
@@ -112,20 +356,25 @@ impl Fp {
         } else {
             u64::from(f32op(f32::from_bits(a as u32), f32::from_bits(b as u32)).to_bits())
         };
+        let (x, mut y) = (Self::to_f64(a, dbl), Self::to_f64(b, dbl));
+        if negate_b {
+            y = -y;
+        }
+        self.arith_flags(op, &[x, y], Self::to_f64(r, dbl), dbl);
         self.result(r, &[a, b], dbl)
     }
 
     fn add(&self, a: u64, b: u64, dbl: bool) -> u64 {
-        self.bin(a, b, dbl, |x, y| x + y, |x, y| x + y)
+        self.bin(a, b, dbl, Op::Add, false, |x, y| x + y, |x, y| x + y)
     }
     fn sub(&self, a: u64, b: u64, dbl: bool) -> u64 {
-        self.bin(a, b, dbl, |x, y| x - y, |x, y| x - y)
+        self.bin(a, b, dbl, Op::Add, true, |x, y| x - y, |x, y| x - y)
     }
     fn mul(&self, a: u64, b: u64, dbl: bool) -> u64 {
-        self.bin(a, b, dbl, |x, y| x * y, |x, y| x * y)
+        self.bin(a, b, dbl, Op::Mul, false, |x, y| x * y, |x, y| x * y)
     }
     fn div(&self, a: u64, b: u64, dbl: bool) -> u64 {
-        self.bin(a, b, dbl, |x, y| x / y, |x, y| x / y)
+        self.bin(a, b, dbl, Op::Div, false, |x, y| x / y, |x, y| x / y)
     }
 
     fn neg(&self, a: u64, dbl: bool) -> u64 {
@@ -139,6 +388,12 @@ impl Fp {
     /// a*b + c, fused.
     fn fma(&self, c: u64, a: u64, b: u64, dbl: bool) -> u64 {
         if let Some(n) = self.nans(&[c, a, b], dbl) {
+            self.snan_flags(&[c, a, b], dbl);
+            // inf * 0 is invalid even with a quiet NaN addend.
+            let (x, y) = (Self::to_f64(a, dbl), Self::to_f64(b, dbl));
+            if (x.is_infinite() && y == 0.0) || (x == 0.0 && y.is_infinite()) {
+                self.raise(IOC);
+            }
             return n;
         }
         let r = if dbl {
@@ -152,11 +407,18 @@ impl Fp {
                     .to_bits(),
             )
         };
+        let ops = [
+            Self::to_f64(a, dbl),
+            Self::to_f64(b, dbl),
+            Self::to_f64(c, dbl),
+        ];
+        self.arith_flags(Op::Fma, &ops, Self::to_f64(r, dbl), dbl);
         self.result(r, &[c, a, b], dbl)
     }
 
     fn sqrt(&self, a: u64, dbl: bool) -> u64 {
         if let Some(n) = self.nans(&[a], dbl) {
+            self.snan_flags(&[a], dbl);
             return n;
         }
         let r = if dbl {
@@ -164,6 +426,7 @@ impl Fp {
         } else {
             u64::from(f32::from_bits(a as u32).sqrt().to_bits())
         };
+        self.arith_flags(Op::Sqrt, &[Self::to_f64(a, dbl)], Self::to_f64(r, dbl), dbl);
         self.result(r, &[a], dbl)
     }
 
@@ -185,6 +448,7 @@ impl Fp {
 
     fn max_min(&self, a: u64, b: u64, dbl: bool, max: bool, num: bool) -> u64 {
         if num {
+            self.snan_flags(&[a, b], dbl);
             // maxNum/minNum: a quiet NaN loses to a number.
             let qa = is_nan(a, dbl) && !is_snan(a, dbl);
             let qb = is_nan(b, dbl) && !is_snan(b, dbl);
@@ -196,6 +460,7 @@ impl Fp {
             }
         }
         if let Some(n) = self.nans(&[a, b], dbl) {
+            self.snan_flags(&[a, b], dbl);
             return n;
         }
         let (x, y) = (Self::to_f64(a, dbl), Self::to_f64(b, dbl));
@@ -209,6 +474,16 @@ impl Fp {
         } else {
             b
         }
+    }
+
+    /// NZCV for FCMP (FCMPE when `signal`: any NaN is invalid), raising
+    /// the flags.
+    fn compare_flags(&self, a: u64, b: u64, dbl: bool, signal: bool) -> u32 {
+        let any_nan = is_nan(a, dbl) || is_nan(b, dbl);
+        if (signal && any_nan) || is_snan(a, dbl) || is_snan(b, dbl) {
+            self.raise(IOC);
+        }
+        Self::compare(a, b, dbl)
     }
 
     /// NZCV for FCMP.
@@ -229,6 +504,7 @@ impl Fp {
     /// 3 zero, 4 nearest-away.
     fn round_int(&self, a: u64, dbl: bool, rmode: u32) -> u64 {
         if let Some(n) = self.nans(&[a], dbl) {
+            self.snan_flags(&[a], dbl);
             return n;
         }
         fn r64(x: f64, m: u32) -> f64 {
@@ -264,6 +540,7 @@ impl Fp {
         }
         // Single-precision values are exact as f64, so rounding there is
         // the same.
+        let unrounded = x;
         let x = match rmode {
             0 => x.round_ties_even(),
             1 => x.ceil(),
@@ -271,12 +548,42 @@ impl Fp {
             3 => x.trunc(),
             _ => x.round(),
         };
+        // Out of range (or NaN): saturated, invalid; else inexact if
+        // rounding changed the value.
+        let (lo, hi) = match (signed, size64) {
+            (true, true) => (-9_223_372_036_854_775_808.0, 9_223_372_036_854_775_808.0),
+            (true, false) => (-2_147_483_648.0, 2_147_483_648.0),
+            (false, true) => (0.0, 18_446_744_073_709_551_616.0),
+            (false, false) => (0.0, 4_294_967_296.0),
+        };
+        if x.is_nan() || x < lo || x >= hi {
+            self.raise(IOC);
+        } else if x != unrounded {
+            self.raise(IXC);
+        }
         match (signed, size64) {
             (true, true) => x as i64 as u64,
             (true, false) => x as i32 as u32 as u64,
             (false, true) => x as u64,
             (false, false) => x as u32 as u64,
         }
+    }
+
+    /// Integer to FP, raising inexact when the value doesn't fit exactly.
+    fn int_to_fp(&self, v: u64, signed: bool, size64: bool, dbl: bool, fbits: u32) -> u64 {
+        let r = Self::from_int(v, signed, size64, dbl, fbits);
+        if fbits == 0 {
+            let exact: i128 = match (signed, size64) {
+                (true, true) => i128::from(v as i64),
+                (true, false) => i128::from(v as u32 as i32),
+                (false, true) => i128::from(v),
+                (false, false) => i128::from(v as u32),
+            };
+            if Self::to_f64(r, dbl) as i128 != exact {
+                self.raise(IXC);
+            }
+        }
+        r
     }
 
     fn from_int(v: u64, signed: bool, size64: bool, dbl: bool, fbits: u32) -> u64 {
@@ -399,7 +706,7 @@ fn expand_imm(op: u32, cmode: u32, imm8: u64) -> u64 {
 }
 
 /// VFPExpandImm: an 8-bit FP immediate.
-fn vfp_expand(imm8: u64, dbl: bool) -> u64 {
+pub(crate) fn vfp_expand(imm8: u64, dbl: bool) -> u64 {
     let sign = (imm8 >> 7) & 1;
     let b6 = (imm8 >> 6) & 1;
     let low = (imm8 >> 4) & 3;
@@ -417,6 +724,7 @@ impl Cpu {
         Fp {
             dn: (self.fpcr >> 25) & 1 == 1,
             rmode: ((self.fpcr >> 22) & 3) as u32,
+            flags: std::cell::Cell::new(0),
         }
     }
 
@@ -691,6 +999,13 @@ impl Cpu {
     // ---- data processing ----
 
     pub(crate) fn simd_dp(&mut self, i: u32) -> Exec {
+        FP_RAISED.with(|f| f.set(0));
+        let r = self.simd_dp_inner(i);
+        self.fpsr |= u64::from(FP_RAISED.with(|f| f.take()));
+        r
+    }
+
+    fn simd_dp_inner(&mut self, i: u32) -> Exec {
         // Scalar FP and FP/integer conversions: x0x11110 ...
         if i & 0x5F00_0000 == 0x1E00_0000 {
             return self.fp_scalar(i);
@@ -786,10 +1101,14 @@ impl Cpu {
     }
 
     fn fp_scalar(&mut self, i: u32) -> Exec {
+        let fp = self.fp();
+        self.fp_scalar_with(i, &fp)
+    }
+
+    fn fp_scalar_with(&mut self, i: u32, fp: &Fp) -> Exec {
         let rd = bits(i, 4, 0);
         let rn = bits(i, 9, 5);
         let rm = bits(i, 20, 16);
-        let fp = self.fp();
         if bit(i, 21) == 0 {
             // Conversion to/from fixed point.
             let dbl = Self::fp_type(i)?;
@@ -802,7 +1121,7 @@ impl Cpu {
             let esize = if dbl { 64 } else { 32 };
             match bits(i, 20, 16) {
                 0b00010 | 0b00011 => {
-                    let v = Fp::from_int(self.xr(rn), bits(i, 20, 16) == 2, sf, dbl, fbits);
+                    let v = fp.int_to_fp(self.xr(rn), bits(i, 20, 16) == 2, sf, dbl, fbits);
                     self.set_scalar(rd, v, esize);
                 }
                 0b11000 | 0b11001 => {
@@ -838,7 +1157,7 @@ impl Cpu {
                     } else {
                         self.scalar(rm, esize)
                     };
-                    self.nzcv = Fp::compare(a, b, dbl);
+                    self.nzcv = fp.compare_flags(a, b, dbl, bit(i, 4) == 1);
                     return Ok(());
                 }
                 if bits(i, 12, 10) == 0b100 {
@@ -855,7 +1174,12 @@ impl Cpu {
                 let dbl = Self::fp_type(i)?;
                 let esize = if dbl { 64 } else { 32 };
                 if self.cond(bits(i, 15, 12)) {
-                    self.nzcv = Fp::compare(self.scalar(rn, esize), self.scalar(rm, esize), dbl);
+                    self.nzcv = fp.compare_flags(
+                        self.scalar(rn, esize),
+                        self.scalar(rm, esize),
+                        dbl,
+                        bit(i, 4) == 1,
+                    );
                 } else {
                     self.nzcv = bits(i, 3, 0);
                 }
@@ -897,11 +1221,15 @@ impl Cpu {
     }
 
     fn fp_1src(&mut self, i: u32) -> Exec {
+        let fp = self.fp();
+        self.fp_1src_with(i, &fp)
+    }
+
+    fn fp_1src_with(&mut self, i: u32, fp: &Fp) -> Exec {
         let rd = bits(i, 4, 0);
         let rn = bits(i, 9, 5);
         let ty = bits(i, 23, 22);
         let opcode = bits(i, 20, 15);
-        let fp = self.fp();
         // FCVT between precisions (half included).
         if opcode & 0b111100 == 0b000100 {
             let to = opcode & 3;
@@ -919,6 +1247,17 @@ impl Cpu {
                 _ => f64::from(f16_to_f32(a as u16)),
             };
             let nan = x.is_nan();
+            let src_snan = match ty {
+                0 => is_snan(a, false),
+                1 => is_snan(a, true),
+                _ => (a & 0x7C00) == 0x7C00 && (a & 0x3FF) != 0 && (a & 0x200) == 0,
+            };
+            if src_snan {
+                fp.raise(IOC);
+            }
+            if to == 0 && !nan {
+                fp.arith_flags(Op::Add, &[x, 0.0], f64::from(x as f32), false);
+            }
             let (v, size) = match to {
                 0 => {
                     let r = if nan {
@@ -972,7 +1311,13 @@ impl Cpu {
             10 => fp.round_int(a, dbl, 2),
             11 => fp.round_int(a, dbl, 3),
             12 => fp.round_int(a, dbl, 4),
-            14 | 15 => fp.round_int(a, dbl, fp.rmode),
+            14 | 15 => {
+                let r = fp.round_int(a, dbl, fp.rmode);
+                if opcode == 14 && !is_nan(a, dbl) && r != a {
+                    fp.raise(IXC);
+                }
+                r
+            }
             _ => return undef(),
         };
         self.set_scalar(rd, r, esize);
@@ -980,13 +1325,17 @@ impl Cpu {
     }
 
     fn fp_int_conv(&mut self, i: u32) -> Exec {
+        let fp = self.fp();
+        self.fp_int_conv_with(i, &fp)
+    }
+
+    fn fp_int_conv_with(&mut self, i: u32, fp: &Fp) -> Exec {
         let rd = bits(i, 4, 0);
         let rn = bits(i, 9, 5);
         let sf = bit(i, 31) == 1;
         let ty = bits(i, 23, 22);
         let rmode = bits(i, 20, 19);
         let opcode = bits(i, 18, 16);
-        let fp = self.fp();
         // FMOV between general and FP registers.
         match (sf, ty, rmode, opcode) {
             (false, 0, 0, 6) => {
@@ -1034,7 +1383,7 @@ impl Cpu {
             (2, 0 | 1) => 2, // M
             (3, 0 | 1) => 3, // Z
             (0, 2 | 3) => {
-                let v = Fp::from_int(self.xr(rn), opcode == 2, sf, dbl, 0);
+                let v = fp.int_to_fp(self.xr(rn), opcode == 2, sf, dbl, 0);
                 self.set_scalar(rd, v, esize);
                 return Ok(());
             }
@@ -1047,9 +1396,13 @@ impl Cpu {
     }
 
     fn fp_3src(&mut self, i: u32) -> Exec {
+        let fp = self.fp();
+        self.fp_3src_with(i, &fp)
+    }
+
+    fn fp_3src_with(&mut self, i: u32, fp: &Fp) -> Exec {
         let dbl = Self::fp_type(i)?;
         let esize = if dbl { 64 } else { 32 };
-        let fp = self.fp();
         let a = self.scalar(bits(i, 14, 10), esize);
         let n = self.scalar(bits(i, 9, 5), esize);
         let m = self.scalar(bits(i, 20, 16), esize);
@@ -1222,3 +1575,24 @@ impl Cpu {
 }
 
 mod vector;
+
+#[cfg(test)]
+mod flag_tests {
+    use super::*;
+
+    fn fp() -> Fp {
+        Fp {
+            dn: false,
+            rmode: 0,
+            flags: std::cell::Cell::new(0),
+        }
+    }
+
+    #[test]
+    fn tiny_products_underflow() {
+        let f = fp();
+        let r = f.mul(1e-300f64.to_bits(), 1e-10f64.to_bits(), true);
+        eprintln!("r {:e} flags {:#x}", f64::from_bits(r), f.flags.get());
+        assert_eq!(f.flags.get() & (UFC | IXC), UFC | IXC);
+    }
+}

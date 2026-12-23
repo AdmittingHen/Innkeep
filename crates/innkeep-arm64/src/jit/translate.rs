@@ -68,6 +68,16 @@ struct Ctx {
     smp: bool,
     /// The virtual page of the block.
     page: u64,
+    /// Host address of guest physical address 0 (guest RAM is there plus
+    /// the physical address).
+    ram_host: u64,
+    /// The host has FMA3 (fused multiply-add).
+    fma: bool,
+    /// MXCSR has been set to its default (round to nearest, all
+    /// exceptions masked) with flags cleared, and nothing but native FP
+    /// operations has run since, so stale flags are ones already merged
+    /// into FPSR.
+    mx_clean: bool,
 }
 
 fn x_off(r: u32) -> i32 {
@@ -80,6 +90,14 @@ fn pc_off() -> i32 {
 
 fn nzcv_off() -> i32 {
     offset_of!(Cpu, nzcv) as i32
+}
+
+fn v_off(n: u32) -> i32 {
+    (offset_of!(Cpu, v) + 16 * n as usize) as i32
+}
+
+fn off(field: usize) -> i32 {
+    field as i32
 }
 
 impl Ctx {
@@ -231,7 +249,7 @@ impl Ctx {
         self.a.mov_imm(A3, pc | u64::from(size));
         self.a.mov(true, A1, RBX);
         self.a.call_abs(super::load as *const () as u64);
-        self.check_exit();
+        self.after_call();
         self.a.bind(done);
     }
 
@@ -250,8 +268,89 @@ impl Ctx {
         self.a.mov_imm(A4, pc | u64::from(size));
         self.a.mov(true, A1, RBX);
         self.a.call_abs(super::store as *const () as u64);
-        self.check_exit();
+        self.after_call();
         self.a.bind(done);
+    }
+
+    /// Finishes an instruction with a fast path: the `slow` jumps run the
+    /// interpreter on it instead (the fast path must not have changed any
+    /// guest state before jumping).
+    fn slow_path(&mut self, slow: Vec<Fixup>, pc: u64, insn: u32) {
+        let done = self.a.jmp();
+        for f in slow {
+            self.a.bind(f);
+        }
+        self.call_interp(pc, insn);
+        self.a.bind(done);
+    }
+
+    /// Jumps (to the returned fixup) unless `bytes - 1` low bits of RAX
+    /// are clear: unaligned accesses go to the interpreter.
+    fn check_aligned(&mut self, bytes: u32) -> Option<Fixup> {
+        if bytes == 1 {
+            return None;
+        }
+        self.a.mov(false, RCX, RAX);
+        self.a.alu_imm(Alu::And, false, RCX, bytes as i32 - 1);
+        Some(self.a.jcc(CC_NE))
+    }
+
+    /// Jumps when FP/SIMD instructions trap (CPACR_EL1.FPEN) at this EL.
+    fn fp_enabled(&mut self) -> Fixup {
+        self.a.load(false, RCX, RBX, off(offset_of!(Cpu, cpacr)));
+        self.a.alu_imm(Alu::And, false, RCX, 3 << 20);
+        let need = if self.el == 0 { 3 << 20 } else { 1 << 20 };
+        if self.el == 0 {
+            self.a.alu_imm(Alu::Cmp, false, RCX, need);
+        }
+        self.a.jcc(if self.el == 0 { CC_NE } else { CC_E })
+    }
+
+    /// Jumps unless FPCR is all defaults (round to nearest, no flush to
+    /// zero, no default NaN, no traps): only then does SSE match.
+    fn fpcr_default(&mut self) -> Fixup {
+        self.a.load(true, RCX, RBX, off(offset_of!(Cpu, fpcr)));
+        self.a.test(true, RCX, RCX);
+        self.a.jcc(CC_NE)
+    }
+
+    /// Clears the host's FP exception flags before an operation.
+    /// Readies MXCSR for native FP operations. Flags left over from
+    /// earlier operations in the block are already in FPSR (and an MSR to
+    /// FPSR runs in the interpreter, after which MXCSR is reset), so it is
+    /// only loaded once per block.
+    fn fp_begin(&mut self) {
+        if !self.mx_clean {
+            self.a.ldmxcsr(RBX, off(offset_of!(Cpu, mxcsr_default)));
+            self.mx_clean = true;
+        }
+    }
+
+    /// ORs the host's FP exception flags into FPSR (IOC, DZC, OFC, UFC,
+    /// IXC from IE, ZE, OE, UE, PE; DE has no counterpart).
+    fn fp_flags(&mut self) {
+        let tmp = off(offset_of!(Cpu, mxcsr_tmp));
+        self.a.stmxcsr(RBX, tmp);
+        self.a.load(false, RCX, RBX, tmp);
+        self.a.alu_imm(Alu::And, false, RCX, 0x3D);
+        let none = self.a.jcc(CC_E);
+        self.a.mov(false, RDX, RCX);
+        self.a.alu_imm(Alu::And, false, RDX, 1);
+        self.a.shift_imm(Shift::Shr, false, RCX, 1);
+        self.a.alu_imm(Alu::And, false, RCX, 0x1E);
+        self.a.alu(Alu::Or, false, RCX, RDX);
+        self.a.load(true, RDX, RBX, off(offset_of!(Cpu, fpsr)));
+        self.a.alu(Alu::Or, true, RDX, RCX);
+        self.a.store(true, RBX, off(offset_of!(Cpu, fpsr)), RDX);
+        self.a.bind(none);
+    }
+
+    /// Writes RAX to V[d] (low 64 bits; the rest cleared). For singles RAX
+    /// must hold the value zero-extended.
+    fn set_v(&mut self, d: u32) {
+        self.a.store(true, RBX, v_off(d), RAX);
+        self.a.alu(Alu::Xor, false, RCX, RCX);
+        self.a.store(true, RBX, v_off(d) + 8, RCX);
     }
 
     fn call_interp(&mut self, pc: u64, insn: u32) {
@@ -259,7 +358,18 @@ impl Ctx {
         self.a.mov_imm(A3, u64::from(insn));
         self.a.mov(true, A1, RBX);
         self.a.call_abs(super::interp as *const () as u64);
+        self.after_call();
+    }
+
+    /// After a call into Rust: leave the block if it asked to, and reset
+    /// MXCSR if native FP code relies on it, since Rust's floating point
+    /// (the interpreter's, a device's) can leave host flags set and the
+    /// interpreter may have cleared FPSR.
+    fn after_call(&mut self) {
         self.check_exit();
+        if self.mx_clean {
+            self.a.ldmxcsr(RBX, off(offset_of!(Cpu, mxcsr_default)));
+        }
     }
 }
 
@@ -279,6 +389,9 @@ pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32, usize) {
         el: cpu.el,
         smp: cpu.bus.smp,
         page: cpu.pc & !0xFFF,
+        ram_host: cpu.bus.ram_host(),
+        fma: std::is_x86_feature_detected!("fma"),
+        mx_clean: false,
     };
     c.a.push(RBX);
     c.a.push(R12);
@@ -341,6 +454,7 @@ fn native(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
         0b1010 | 0b1011 => branch(c, i, pc),
         0b0100 | 0b0110 | 0b1100 | 0b1110 => load_store(c, i, pc).map(|()| false),
         0b0101 | 0b1101 => dp_reg(c, i).map(|()| false),
+        0b0111 | 0b1111 => fp(c, i, pc).map(|()| false),
         _ => None,
     }
 }
@@ -629,6 +743,11 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
         c.ld(RAX, rt, true);
         if r == reg::FPSR {
             c.a.alu_imm(Alu::And, false, RAX, 0xF800_009Fu32 as i32);
+            // Host flags left by earlier native FP operations must not
+            // come back after FPSR is cleared.
+            if c.mx_clean {
+                c.a.ldmxcsr(RBX, off(offset_of!(Cpu, mxcsr_default)));
+            }
         }
         c.a.store(true, RBX, field, RAX);
     }
@@ -888,15 +1007,21 @@ fn dp_reg(c: &mut Ctx, i: u32) -> Option<()> {
 
 fn load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
     if bit(i, 26) == 1 {
-        return None; // FP/SIMD
+        return simd_load_store(c, i, pc);
     }
     let rt = bits(i, 4, 0);
     let rn = bits(i, 9, 5);
+    if bits(i, 29, 24) == 0b001000 {
+        return exclusive(c, i, pc);
+    }
     if bits(i, 29, 27) == 0b101 {
         return pair(c, i, pc);
     }
     if bits(i, 29, 27) != 0b111 {
         return None;
+    }
+    if bit(i, 24) == 0 && bit(i, 21) == 1 && bits(i, 11, 10) == 0 {
+        return atomic(c, i, pc);
     }
     let size = bits(i, 31, 30);
     let opc = bits(i, 23, 22);
@@ -1030,5 +1155,587 @@ fn pair(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
         3 => c.st_sp(R12, rn, true),
         _ => {}
     }
+    Some(())
+}
+
+/// Load/store exclusive, load-acquire/store-release and CAS. Pairs (and
+/// CASP) go to the interpreter.
+fn exclusive(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
+    let size = bits(i, 31, 30);
+    let bytes = 1u32 << size;
+    let o2 = bit(i, 23);
+    let l = bit(i, 22) == 1;
+    let o1 = bit(i, 21);
+    let rs = bits(i, 20, 16);
+    let rt2 = bits(i, 14, 10);
+    let rn = bits(i, 9, 5);
+    let rt = bits(i, 4, 0);
+    match (o2, o1) {
+        (0, 0) => {
+            let excl_pa = off(offset_of!(Cpu, excl_pa));
+            let excl_size = off(offset_of!(Cpu, excl_size));
+            let excl_val = off(offset_of!(Cpu, excl_val));
+            c.ld_sp(RAX, rn, true);
+            let mut slow: Vec<Fixup> = c.check_aligned(bytes).into_iter().collect();
+            if l {
+                // LDXR/LDAXR: load and arm the monitor.
+                slow.extend(c.fast_lookup(0, bytes));
+                c.a.load_sized(bytes, RDX, RAX);
+                c.a.mov_imm(RCX, c.ram_host);
+                c.a.alu(Alu::Sub, true, RAX, RCX);
+                c.a.store(true, RBX, excl_pa, RAX);
+                c.a.mov_imm(RCX, u64::from(bytes));
+                c.a.store(true, RBX, excl_size, RCX);
+                c.a.store(true, RBX, excl_val, RDX);
+                c.a.alu(Alu::Xor, false, RCX, RCX);
+                c.a.store(true, RBX, excl_val + 8, RCX);
+                c.st(RDX, rt, true);
+            } else {
+                // STXR/STLXR: compare-and-swap against the monitor.
+                slow.extend(c.fast_lookup(8, bytes));
+                c.a.mov(true, R9, RAX);
+                c.a.mov_imm(RCX, c.ram_host);
+                c.a.alu(Alu::Sub, true, RAX, RCX);
+                c.a.cmp_mem(RAX, RBX, excl_pa);
+                let wrong_pa = c.a.jcc(CC_NE);
+                c.a.load(true, RCX, RBX, excl_size);
+                c.a.alu_imm(Alu::Cmp, true, RCX, bytes as i32);
+                let wrong_size = c.a.jcc(CC_NE);
+                c.a.load(true, RAX, RBX, excl_val);
+                c.ld(RDX, rt, true);
+                c.a.lock_cmpxchg(bytes, R9, RDX);
+                c.a.setcc(CC_NE, R8);
+                c.a.extend(false, 8, false, R8, R8);
+                let stored = c.a.jmp();
+                c.a.bind(wrong_pa);
+                c.a.bind(wrong_size);
+                c.a.mov_imm(R8, 1);
+                c.a.bind(stored);
+                c.a.alu(Alu::Xor, false, RCX, RCX);
+                c.a.store(true, RBX, excl_size, RCX);
+                c.st(R8, rs, false);
+            }
+            c.slow_path(slow, pc, i);
+            Some(())
+        }
+        (1, 0) => {
+            // LDAR/STLR (and the LO forms): x86 loads acquire and stores
+            // release by themselves; a store-release is followed by a
+            // fence so a later load-acquire can't pass it.
+            c.ld_sp(RAX, rn, true);
+            if l {
+                c.emit_load(size, pc);
+                c.st(RAX, rt, size == 3);
+            } else {
+                c.emit_store(rt, size, pc);
+                if c.smp {
+                    c.a.mfence();
+                }
+            }
+            Some(())
+        }
+        (1, 1) if rt2 == 31 => {
+            // CAS: lock cmpxchg; Rs gets the old value.
+            c.ld_sp(RAX, rn, true);
+            let mut slow: Vec<Fixup> = c.check_aligned(bytes).into_iter().collect();
+            slow.extend(c.fast_lookup(8, bytes));
+            c.a.mov(true, R9, RAX);
+            c.ld(RAX, rs, true);
+            c.ld(RDX, rt, true);
+            c.a.lock_cmpxchg(bytes, R9, RDX);
+            if bytes < 4 {
+                c.a.extend(false, 8 * bytes, false, RAX, RAX);
+            }
+            c.st(RAX, rs, size == 3);
+            c.slow_path(slow, pc, i);
+            Some(())
+        }
+        _ => None,
+    }
+}
+
+/// LSE atomic memory operations (LDADD, LDCLR, LDEOR, LDSET, LD[SU]MAX,
+/// LD[SU]MIN, SWP, and the ST aliases), and LDAPR.
+fn atomic(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
+    let size = bits(i, 31, 30);
+    let bytes = 1u32 << size;
+    let width = 8 * bytes;
+    let rs = bits(i, 20, 16);
+    let rn = bits(i, 9, 5);
+    let rt = bits(i, 4, 0);
+    let o3 = bit(i, 15);
+    let opc = bits(i, 14, 12);
+    if o3 == 1 && opc == 4 && rs == 31 {
+        // LDAPR
+        c.ld_sp(RAX, rn, true);
+        c.emit_load(size, pc);
+        c.st(RAX, rt, size == 3);
+        return Some(());
+    }
+    if o3 == 1 && opc != 0 {
+        return None;
+    }
+    c.ld_sp(RAX, rn, true);
+    let mut slow: Vec<Fixup> = c.check_aligned(bytes).into_iter().collect();
+    slow.extend(c.fast_lookup(8, bytes));
+    c.a.mov(true, R9, RAX);
+    match (o3, opc) {
+        (1, 0) => {
+            // SWP
+            c.ld(RAX, rs, true);
+            c.a.xchg_mem(bytes, R9, RAX);
+        }
+        (0, 0) => {
+            // LDADD
+            c.ld(RAX, rs, true);
+            c.a.lock_xadd(bytes, R9, RAX);
+        }
+        _ => {
+            // Compare-and-swap loop: RAX old, RDX new, R10 the operand.
+            c.ld(R10, rs, true);
+            c.a.load_sized(bytes, RAX, R9);
+            let top = c.a.buf.len();
+            c.a.mov(true, RDX, RAX);
+            match opc {
+                1 => {
+                    c.a.mov(true, R11, R10);
+                    c.a.not(true, R11);
+                    c.a.alu(Alu::And, true, RDX, R11);
+                }
+                2 => c.a.alu(Alu::Xor, true, RDX, R10),
+                3 => c.a.alu(Alu::Or, true, RDX, R10),
+                _ => {
+                    let signed = opc < 6;
+                    c.a.mov(true, R11, RAX);
+                    c.a.mov(true, RCX, R10);
+                    if width < 64 {
+                        c.a.extend(signed, width, true, R11, R11);
+                        c.a.extend(signed, width, true, RCX, RCX);
+                    }
+                    c.a.alu(Alu::Cmp, true, R11, RCX);
+                    // Take the operand when it wins.
+                    let cc = match opc {
+                        4 => CC_L, // SMAX: old < operand
+                        5 => CC_G, // SMIN: old > operand
+                        6 => CC_B, // UMAX
+                        _ => CC_A, // UMIN
+                    };
+                    c.a.cmov(cc, true, RDX, R10);
+                }
+            }
+            c.a.lock_cmpxchg(bytes, R9, RDX);
+            let retry = c.a.jcc(CC_NE);
+            c.a.bind_to(retry, top);
+        }
+    }
+    if bytes < 4 {
+        c.a.extend(false, width, false, RAX, RAX);
+    }
+    c.st(RAX, rt, size == 3);
+    c.slow_path(slow, pc, i);
+    Some(())
+}
+
+/// FP/SIMD register loads and stores (B, H, S, D, Q; pairs of S, D, Q):
+/// moved through general registers.
+fn simd_load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
+    let rt = bits(i, 4, 0);
+    let rn = bits(i, 9, 5);
+    let pair = bits(i, 29, 27) == 0b101;
+    let (bytes, count, load, offset, wb_kind) = if pair {
+        let bytes = match bits(i, 31, 30) {
+            0 => 4u32,
+            1 => 8,
+            2 => 16,
+            _ => return None,
+        };
+        let off = (sext(u64::from(bits(i, 21, 15)), 7) as i64) * i64::from(bytes);
+        (bytes, 2, bit(i, 22) == 1, off, bits(i, 24, 23))
+    } else if bits(i, 29, 27) == 0b111 {
+        let size = bits(i, 31, 30);
+        let bytes = match (bit(i, 23), size) {
+            (0, s) => 1u32 << s,
+            (1, 0) => 16,
+            _ => return None,
+        };
+        let load = bit(i, 22) == 1;
+        if bit(i, 24) == 1 {
+            let off = i64::from(bits(i, 21, 10)) * i64::from(bytes);
+            (bytes, 1, load, off, 2)
+        } else if bit(i, 21) == 0 {
+            let imm = sext(u64::from(bits(i, 20, 12)), 9) as i64;
+            match bits(i, 11, 10) {
+                0 => (bytes, 1, load, imm, 2),
+                1 => (bytes, 1, load, imm, 1),
+                3 => (bytes, 1, load, imm, 3),
+                _ => return None,
+            }
+        } else {
+            return None; // register offset: rarer, the interpreter does it
+        }
+    } else {
+        return None;
+    };
+    let rt2 = if pair { bits(i, 14, 10) } else { rt };
+    let total = bytes * count;
+    let mut slow = vec![c.fp_enabled()];
+    // R12: the address (post-index: the base).
+    c.ld_sp(R12, rn, true);
+    if wb_kind != 1 {
+        c.a.alu_imm(Alu::Add, true, R12, offset as i32);
+    }
+    c.a.mov(true, RAX, R12);
+    slow.extend(c.fast_lookup(if load { 0 } else { 8 }, total));
+    // RAX: host address of the first element.
+    for (k, r) in [rt, rt2].into_iter().take(count as usize).enumerate() {
+        let at = (k as u32 * bytes) as i32;
+        let voff = v_off(r);
+        if load {
+            if bytes == 16 {
+                c.a.load(true, RDX, RAX, at);
+                c.a.load(true, RCX, RAX, at + 8);
+                c.a.store(true, RBX, voff, RDX);
+                c.a.store(true, RBX, voff + 8, RCX);
+            } else {
+                if at != 0 {
+                    c.a.alu_imm(Alu::Add, true, RAX, at);
+                }
+                c.a.load_sized(bytes, RDX, RAX);
+                if at != 0 {
+                    c.a.alu_imm(Alu::Sub, true, RAX, at);
+                }
+                c.a.store(true, RBX, voff, RDX);
+                c.a.alu(Alu::Xor, false, RDX, RDX);
+                c.a.store(true, RBX, voff + 8, RDX);
+            }
+        } else if bytes == 16 {
+            c.a.load(true, RDX, RBX, voff);
+            c.a.store(true, RAX, at, RDX);
+            c.a.load(true, RDX, RBX, voff + 8);
+            c.a.store(true, RAX, at + 8, RDX);
+        } else {
+            c.a.load(true, RDX, RBX, voff);
+            if at != 0 {
+                c.a.alu_imm(Alu::Add, true, RAX, at);
+            }
+            c.a.store_sized(bytes, RAX, RDX);
+            if at != 0 {
+                c.a.alu_imm(Alu::Sub, true, RAX, at);
+            }
+        }
+    }
+    match wb_kind {
+        1 => {
+            c.a.alu_imm(Alu::Add, true, R12, offset as i32);
+            c.st_sp(R12, rn, true);
+        }
+        3 => c.st_sp(R12, rn, true),
+        _ => {}
+    }
+    c.slow_path(slow, pc, i);
+    Some(())
+}
+
+/// The default NaN, and the smallest normal magnitude.
+fn fp_consts(double: bool) -> (u64, u64) {
+    if double {
+        (0x7FF8_0000_0000_0000, 0x0010_0000_0000_0000)
+    } else {
+        (0x7FC0_0000, 0x0080_0000)
+    }
+}
+
+/// Finishes an arithmetic result in xmm0: a NaN from non-NaN inputs
+/// becomes ARM's default NaN (x86's has the sign set); a result that is
+/// exactly the smallest normal number goes to the interpreter (ARM sees
+/// underflow before rounding, x86 after); the exception flags go to FPSR;
+/// V[d] gets the result (negated for FNMUL).
+fn fp_finish(c: &mut Ctx, slow: &mut Vec<Fixup>, d: u32, double: bool, negate: bool) {
+    let (dnan, min_normal) = fp_consts(double);
+    c.a.movq_from_xmm(RAX, 0);
+    if !double {
+        c.a.mov(false, RAX, RAX);
+    }
+    c.a.fp_cmp(double, false, 0, 0);
+    let ordered = c.a.jcc(CC_NP);
+    c.a.mov_imm(RAX, dnan);
+    c.a.bind(ordered);
+    c.a.mov(true, RCX, RAX);
+    if double {
+        c.a.shift_imm(Shift::Shl, true, RCX, 1);
+        c.a.shift_imm(Shift::Shr, true, RCX, 1);
+    } else {
+        c.a.alu_imm(Alu::And, false, RCX, 0x7FFF_FFFF);
+    }
+    c.a.mov_imm(RDX, min_normal);
+    c.a.alu(Alu::Cmp, true, RCX, RDX);
+    slow.push(c.a.jcc(CC_E));
+    if negate {
+        c.a.mov_imm(RCX, if double { 1 << 63 } else { 1 << 31 });
+        c.a.alu(Alu::Xor, true, RAX, RCX);
+    }
+    c.fp_flags();
+    c.set_v(d);
+}
+
+/// Scalar floating-point (single and double precision): arithmetic,
+/// square root, fused multiply-add (on hosts with FMA3), comparisons,
+/// conversions, moves and selects, on SSE. Inputs that are NaNs, and
+/// non-default FPCR settings, go to the interpreter.
+fn fp(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
+    if bit(i, 31) != 0 || bit(i, 30) != 0 || bit(i, 29) != 0 {
+        return None;
+    }
+    let double = match bits(i, 23, 22) {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    let rd = bits(i, 4, 0);
+    let rn = bits(i, 9, 5);
+    let rm = bits(i, 20, 16);
+    let sign: u64 = if double { 1 << 63 } else { 1 << 31 };
+    if bits(i, 28, 24) == 0b11111 {
+        // FMADD, FMSUB, FNMADD, FNMSUB.
+        if !c.fma {
+            return None;
+        }
+        let ra = bits(i, 14, 10);
+        let op = match (bit(i, 21), bit(i, 15)) {
+            (0, 0) => 0xB9, // a + n*m
+            (0, 1) => 0xBD, // a - n*m
+            (1, 0) => 0xBF, // -a - n*m
+            _ => 0xBB,      // -a + n*m
+        };
+        let mut slow = vec![c.fp_enabled(), c.fpcr_default()];
+        c.a.movs_load(double, 0, RBX, v_off(ra));
+        c.a.movs_load(double, 1, RBX, v_off(rn));
+        c.a.movs_load(double, 2, RBX, v_off(rm));
+        c.a.fp_cmp(double, false, 0, 1);
+        slow.push(c.a.jcc(CC_P));
+        c.a.fp_cmp(double, false, 2, 2);
+        slow.push(c.a.jcc(CC_P));
+        c.fp_begin();
+        c.a.fma231(double, op, 0, 1, 2);
+        fp_finish(c, &mut slow, rd, double, false);
+        c.slow_path(slow, pc, i);
+        return Some(());
+    }
+    if bits(i, 28, 24) != 0b11110 || bit(i, 21) != 1 {
+        return None;
+    }
+    match bits(i, 11, 10) {
+        0b10 => {
+            // Two-source arithmetic.
+            let (op, negate) = match bits(i, 15, 12) {
+                0 => (0x59, false), // FMUL
+                1 => (0x5E, false), // FDIV
+                2 => (0x58, false), // FADD
+                3 => (0x5C, false), // FSUB
+                8 => (0x59, true),  // FNMUL
+                _ => return None,
+            };
+            let mut slow = vec![c.fp_enabled(), c.fpcr_default()];
+            c.a.movs_load(double, 0, RBX, v_off(rn));
+            c.a.movs_load(double, 1, RBX, v_off(rm));
+            c.a.fp_cmp(double, false, 0, 1);
+            slow.push(c.a.jcc(CC_P));
+            c.fp_begin();
+            c.a.fp_op(double, op, 0, 1);
+            fp_finish(c, &mut slow, rd, double, negate);
+            c.slow_path(slow, pc, i);
+            Some(())
+        }
+        0b11 => {
+            // FCSEL
+            let slow = vec![c.fp_enabled()];
+            c.test_cond(bits(i, 15, 12));
+            c.a.load(double, RAX, RBX, v_off(rn));
+            c.a.load(double, RCX, RBX, v_off(rm));
+            c.a.cmov(CC_AE, true, RAX, RCX);
+            if !double {
+                c.a.mov(false, RAX, RAX);
+            }
+            c.set_v(rd);
+            c.slow_path(slow, pc, i);
+            Some(())
+        }
+        0b01 => None, // FCCMP, FCCMPE
+        _ => {
+            if bits(i, 15, 10) == 0 {
+                return fp_convert(c, i, pc, double);
+            }
+            if bits(i, 14, 10) == 0b10000 {
+                let mut slow = vec![c.fp_enabled()];
+                match bits(i, 20, 15) {
+                    0..=2 => {
+                        // FMOV, FABS, FNEG (no FP exceptions).
+                        c.a.load(double, RAX, RBX, v_off(rn));
+                        c.a.mov_imm(RCX, sign);
+                        match bits(i, 20, 15) {
+                            1 => {
+                                c.a.not(true, RCX);
+                                c.a.alu(Alu::And, true, RAX, RCX);
+                            }
+                            2 => c.a.alu(Alu::Xor, true, RAX, RCX),
+                            _ => {}
+                        }
+                        if !double {
+                            c.a.mov(false, RAX, RAX);
+                        }
+                        c.set_v(rd);
+                    }
+                    3..=5 => {
+                        let opcode = bits(i, 20, 15);
+                        // FCVT to single from double, or to double from single.
+                        if (opcode == 4 && !double) || (opcode == 5 && double) {
+                            return None;
+                        }
+                        slow.push(c.fpcr_default());
+                        c.a.movs_load(double, 0, RBX, v_off(rn));
+                        c.a.fp_cmp(double, false, 0, 0);
+                        slow.push(c.a.jcc(CC_P));
+                        c.fp_begin();
+                        let (op, out_double) = match opcode {
+                            3 => (0x51, double),
+                            _ => (0x5A, !double),
+                        };
+                        c.a.fp_op(double, op, 0, 0);
+                        fp_finish(c, &mut slow, rd, out_double, false);
+                    }
+                    _ => return None,
+                }
+                c.slow_path(slow, pc, i);
+                return Some(());
+            }
+            if bits(i, 13, 10) == 0b1000 && bits(i, 15, 14) == 0 && bits(i, 2, 0) == 0 {
+                // FCMP, FCMPE (with a register or with zero).
+                let signal = bit(i, 4) == 1;
+                let mut slow = vec![c.fp_enabled(), c.fpcr_default()];
+                c.a.movs_load(double, 0, RBX, v_off(rn));
+                if bit(i, 3) == 1 {
+                    c.a.xmm_zero(1);
+                } else {
+                    c.a.movs_load(double, 1, RBX, v_off(rm));
+                }
+                c.fp_begin();
+                c.a.fp_cmp(double, signal, 0, 1);
+                // ZF PF CF -> N Z C V: unordered 0011, less 1000, equal
+                // 0110, greater 0010.
+                c.a.setcc(CC_B, R8);
+                c.a.setcc(CC_P, R9);
+                c.a.setcc(CC_E, R10);
+                c.a.extend(false, 8, false, R8, R8);
+                c.a.extend(false, 8, false, R9, R9);
+                c.a.extend(false, 8, false, R10, R10);
+                c.a.mov(false, RCX, R9);
+                c.a.alu_imm(Alu::Xor, false, RCX, 1); // !PF
+                c.a.mov(false, RAX, R8);
+                c.a.alu(Alu::And, false, RAX, RCX); // N = CF & !PF
+                c.a.alu(Alu::And, false, R10, RCX); // Z = ZF & !PF
+                c.a.alu_imm(Alu::Xor, false, R8, 1);
+                c.a.alu(Alu::Or, false, R8, R9); // C = !CF | PF
+                c.a.mov(false, R11, R9); // V = PF
+                c.a.mov(false, R9, R10);
+                c.a.mov(false, R10, R8);
+                c.a.mov(false, R8, RAX);
+                c.pack_flags(true);
+                c.fp_flags();
+                c.slow_path(std::mem::take(&mut slow), pc, i);
+                return Some(());
+            }
+            if bits(i, 12, 10) == 0b100 && bits(i, 9, 5) == 0 {
+                // FMOV (immediate)
+                let slow = vec![c.fp_enabled()];
+                let v = crate::simd::vfp_expand(u64::from(bits(i, 20, 13)), double);
+                c.a.mov_imm(RAX, v);
+                c.set_v(rd);
+                c.slow_path(slow, pc, i);
+                return Some(());
+            }
+            None
+        }
+    }
+}
+
+/// Conversions between floating point and integers, and FMOV between
+/// general and FP registers.
+fn fp_convert(c: &mut Ctx, i: u32, pc: u64, double: bool) -> Option<()> {
+    let sf = bit(i, 31) == 1;
+    let rd = bits(i, 4, 0);
+    let rn = bits(i, 9, 5);
+    let mut slow = vec![c.fp_enabled()];
+    match (bits(i, 20, 19), bits(i, 18, 16)) {
+        (0, 6) | (0, 7) => {
+            // FMOV between W and S, or X and D.
+            if sf != double {
+                return None;
+            }
+            if bits(i, 18, 16) == 6 {
+                c.a.load(sf, RAX, RBX, v_off(rn));
+                c.st(RAX, rd, sf);
+            } else {
+                c.ld(RAX, rn, sf);
+                c.set_v(rd);
+            }
+        }
+        (0, 2) | (0, 3) => {
+            // SCVTF, UCVTF
+            let unsigned = bits(i, 18, 16) == 3;
+            slow.push(c.fpcr_default());
+            c.ld(RCX, rn, sf);
+            let wide = if unsigned {
+                if sf {
+                    c.a.test(true, RCX, RCX);
+                    slow.push(c.a.jcc(CC_S));
+                }
+                true
+            } else {
+                sf
+            };
+            c.fp_begin();
+            c.a.xmm_zero(0);
+            c.a.cvt_int_to_fp(double, wide, 0, RCX);
+            c.a.movq_from_xmm(RAX, 0);
+            if !double {
+                c.a.mov(false, RAX, RAX);
+            }
+            c.fp_flags();
+            c.set_v(rd);
+        }
+        (3, 0) | (3, 1) => {
+            // FCVTZS, FCVTZU: out-of-range values and NaNs (which x86
+            // turns into its "integer indefinite") go to the interpreter,
+            // which saturates.
+            let unsigned = bits(i, 18, 16) == 1;
+            slow.push(c.fpcr_default());
+            c.a.movs_load(double, 0, RBX, v_off(rn));
+            c.fp_begin();
+            if unsigned {
+                c.a.cvt_fp_to_int(double, true, RAX, 0);
+                if sf {
+                    c.a.test(true, RAX, RAX);
+                    slow.push(c.a.jcc(CC_S));
+                } else {
+                    c.a.mov(true, RCX, RAX);
+                    c.a.shift_imm(Shift::Shr, true, RCX, 32);
+                    slow.push(c.a.jcc(CC_NE));
+                }
+            } else {
+                c.a.cvt_fp_to_int(double, sf, RAX, 0);
+                if sf {
+                    c.a.mov_imm(RCX, 1 << 63);
+                    c.a.alu(Alu::Cmp, true, RAX, RCX);
+                } else {
+                    c.a.alu_imm(Alu::Cmp, false, RAX, i32::MIN);
+                }
+                slow.push(c.a.jcc(CC_E));
+            }
+            c.fp_flags();
+            c.st(RAX, rd, sf);
+        }
+        _ => return None,
+    }
+    c.slow_path(slow, pc, i);
     Some(())
 }

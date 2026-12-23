@@ -78,6 +78,27 @@ __attribute__((noinline)) static void scalar_float(float a, float b, float c) {
     __fp16 hp = (__fp16)a; mix(*(unsigned short *)&hp); mix(bits_f((float)hp));
 }
 
+// The cumulative exception flags (FPSR) each operation leaves.
+static u64 fpsr_get(void) { u64 v; __asm__ volatile("mrs %0, fpsr" : "=r"(v)); return v; }
+static void fpsr_clear(void) { __asm__ volatile("msr fpsr, xzr" ::: "memory"); }
+#define FLAGS(expr) do { fpsr_clear(); volatile double _r = (expr); (void)_r; mix(fpsr_get()); } while (0)
+#define FLAGSF(expr) do { fpsr_clear(); volatile float _r = (expr); (void)_r; mix(fpsr_get()); } while (0)
+#define FLAGSI(expr) do { fpsr_clear(); volatile long _r = (expr); mix((u64)_r ^ fpsr_get() << 32); } while (0)
+__attribute__((noinline)) static void flags(double a, double b, double c, float x, float y) {
+    FLAGS(a + b); FLAGS(a - b); FLAGS(a * b); FLAGS(a / b); FLAGS(__builtin_sqrt(a));
+    FLAGS(__builtin_fma(a, b, c)); FLAGS(-(a * b));
+    FLAGSF(x + y); FLAGSF(x * y); FLAGSF(x / y); FLAGSF((float)a);
+    FLAGS((double)x);
+    FLAGSI((long)a); FLAGSI((int)b); FLAGSI((long)(unsigned long)c); FLAGSI((unsigned)a);
+    FLAGS((double)(long)(a * 1e10)); FLAGSF((float)(long)(b * 1e12));
+    fpsr_clear(); volatile int lt = a < b; mix(fpsr_get() ^ (u64)lt);
+    fpsr_clear(); volatile int eq = a == b; mix(fpsr_get() ^ (u64)eq << 8);
+    // Results near the bottom of the normal range (underflow edge).
+    double tiny = from_bits_d(0x0010000000000000ul);
+    FLAGS(tiny * (1.0 - 1.0 / (double)(1ul << (rnd() & 63))));
+    FLAGS(a * 1e-300 * 1e-10);
+}
+
 // Loops the compiler turns into NEON.
 static float fa[256], fb[256], fc[256];
 static double da[128], db[128];
@@ -160,6 +181,9 @@ int main(void) {
     h = 0;
     for (int i = 0; i < 20000; i++) scalar_float(pick_f(), pick_f(), pick_f());
     hex("float ", h);
+    h = 0;
+    for (int i = 0; i < 20000; i++) flags(pick_d(), pick_d(), pick_d(), pick_f(), pick_f());
+    hex("fpsr ", h);
     h = 0;
     for (int k = 0; k < 20; k++) {
         for (int i = 0; i < 256; i++) {

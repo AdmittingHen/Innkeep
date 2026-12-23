@@ -156,11 +156,19 @@ pub struct Cpu {
     pub v: [u128; 32],
     pub fpcr: u64,
     pub fpsr: u64,
+    /// JIT scratch for MXCSR: the value it loads before an FP operation
+    /// (round to nearest, exceptions masked, flags clear) and where it
+    /// stores the flags after.
+    pub(crate) mxcsr_default: u32,
+    pub(crate) mxcsr_tmp: u32,
     vtimer: Timer,
     ptimer: Timer,
-    /// The exclusive monitor, if armed: physical address, size and the
-    /// value loaded (store-exclusive is a compare-and-swap against it).
-    exclusive: Option<(u64, usize, u128)>,
+    /// The exclusive monitor: armed when `excl_size` isn't 0, with the
+    /// physical address, size and value loaded (store-exclusive is a
+    /// compare-and-swap against it). Plain fields: JIT code uses them.
+    pub(crate) excl_size: u64,
+    pub(crate) excl_pa: u64,
+    pub(crate) excl_val: u128,
     /// The TLB flush generation this CPU has seen (see Bus::tlb_flush).
     tlb_seen: u64,
     pub tlb: Tlb,
@@ -371,7 +379,11 @@ impl Cpu {
             fpsr: 0,
             vtimer: Timer::default(),
             ptimer: Timer::default(),
-            exclusive: None,
+            mxcsr_default: 0x1F80,
+            mxcsr_tmp: 0,
+            excl_size: 0,
+            excl_pa: 0,
+            excl_val: 0,
             tlb_seen: 0,
             tlb: Tlb::new(),
             bus,
@@ -548,7 +560,7 @@ impl Cpu {
         self.el = 1;
         self.spsel = true;
         self.daif = 0xF << 6;
-        self.exclusive = None;
+        self.excl_size = 0;
         self.pc = self.vbar.wrapping_add(base + offset);
         self.fetch_page = None;
     }
@@ -575,7 +587,7 @@ impl Cpu {
         let spsr = self.spsr;
         self.pc = self.elr;
         self.set_pstate(spsr);
-        self.exclusive = None;
+        self.excl_size = 0;
     }
 
     // ---- timers ----
@@ -1090,7 +1102,7 @@ impl Cpu {
                 }
                 3 if rt == 31 => {
                     match op2 {
-                        2 => self.exclusive = None, // CLREX
+                        2 => self.excl_size = 0, // CLREX
                         4 | 5 if self.bus.smp => {
                             std::sync::atomic::fence(Ordering::SeqCst); // DSB, DMB
                         }
@@ -1570,7 +1582,9 @@ impl Cpu {
                     } else {
                         u128::from(self.read(addr, total)?)
                     };
-                    self.exclusive = Some((pa, total, v));
+                    self.excl_pa = pa;
+                    self.excl_size = total as u64;
+                    self.excl_val = v;
                     if pair {
                         self.set_x(rt, (v as u64) & ones(8 * bytes as u32), true);
                         self.set_x(
@@ -1583,18 +1597,16 @@ impl Cpu {
                     }
                 } else {
                     let pa = self.translate(addr, Access::Write)?;
+                    self.fill_fast(addr, pa, Access::Write);
                     let new = if pair {
                         u128::from(self.xr(rt) & ones(8 * bytes as u32))
                             | (u128::from(self.xr(rt2) & ones(8 * bytes as u32)) << (8 * bytes))
                     } else {
                         u128::from(self.xr(rt))
                     };
-                    let ok = match self.exclusive.take() {
-                        Some((epa, esize, old)) if epa == pa && esize == total => {
-                            self.bus.compare_exchange(pa, total, old, new)
-                        }
-                        _ => false,
-                    };
+                    let armed = self.excl_size == total as u64 && self.excl_pa == pa;
+                    self.excl_size = 0;
+                    let ok = armed && self.bus.compare_exchange(pa, total, self.excl_val, new);
                     self.set_x(rs, (!ok) as u64, false);
                 }
             }
@@ -1645,6 +1657,7 @@ impl Cpu {
             });
         }
         let pa = self.translate(addr, Access::Write)?;
+        self.fill_fast(addr, pa, Access::Write);
         let old = loop {
             let old = if total == 16 {
                 u128::from(self.bus.read(pa, 8)) | (u128::from(self.bus.read(pa + 8, 8)) << 64)
@@ -1677,6 +1690,7 @@ impl Cpu {
             });
         }
         let pa = self.translate(addr, Access::Write)?;
+        self.fill_fast(addr, pa, Access::Write);
         loop {
             let old = self.bus.read(pa, bytes);
             let Some(new) = f(old) else {

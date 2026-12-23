@@ -24,6 +24,10 @@ pub const CC_E: u8 = 0x4;
 pub const CC_A: u8 = 0x7;
 pub const CC_NE: u8 = 0x5;
 pub const CC_S: u8 = 0x8;
+pub const CC_P: u8 = 0xA;
+pub const CC_NP: u8 = 0xB;
+pub const CC_L: u8 = 0xC;
+pub const CC_G: u8 = 0xF;
 
 /// ALU operations (the /digit of the 0x81 group, and the r/m,r opcodes).
 #[derive(Clone, Copy)]
@@ -294,6 +298,12 @@ impl Asm {
         Fixup(at)
     }
 
+    /// Points a jump at an earlier position (a loop).
+    pub fn bind_to(&mut self, f: Fixup, target: usize) {
+        let rel = target as i64 - (f.0 as i64 + 4);
+        self.buf[f.0..f.0 + 4].copy_from_slice(&(rel as i32).to_le_bytes());
+    }
+
     /// Points a jump at the current position.
     pub fn bind(&mut self, f: Fixup) {
         let rel = (self.buf.len() - (f.0 + 4)) as i32;
@@ -430,6 +440,128 @@ impl Asm {
         self.b(n as u8);
     }
 
+    /// Sized read-modify-write on [base] (base not RSP/RBP/R12/R13):
+    /// `opcode8` is the 8-bit form's opcode bytes; the wider forms add 1.
+    fn rmw_sized(&mut self, lock: bool, bytes: u32, opcode8: &[u8], base: u8, src: u8) {
+        if lock {
+            self.b(0xF0);
+        }
+        if bytes == 2 {
+            self.b(0x66);
+        }
+        self.rex(bytes == 8, src, base, bytes == 1 && src >= 4);
+        let (last, head) = opcode8.split_last().expect("opcode");
+        self.buf.extend_from_slice(head);
+        self.b(if bytes == 1 { *last } else { last + 1 });
+        self.b(((src & 7) << 3) | (base & 7));
+    }
+
+    /// lock cmpxchg [base], src (compares with RAX; ZF on success).
+    pub fn lock_cmpxchg(&mut self, bytes: u32, base: u8, src: u8) {
+        self.rmw_sized(true, bytes, &[0x0F, 0xB0], base, src);
+    }
+
+    /// lock xadd [base], src (src gets the old value).
+    pub fn lock_xadd(&mut self, bytes: u32, base: u8, src: u8) {
+        self.rmw_sized(true, bytes, &[0x0F, 0xC0], base, src);
+    }
+
+    /// xchg [base], src (locked by itself).
+    pub fn xchg_mem(&mut self, bytes: u32, base: u8, src: u8) {
+        self.rmw_sized(false, bytes, &[0x86], base, src);
+    }
+
+    // ---- SSE (xmm0-xmm7 only) ----
+
+    /// prefix 0F op /r with xmm `reg` and [base+disp32].
+    fn sse_mem(&mut self, prefix: Option<u8>, op: u8, reg: u8, base: u8, disp: i32) {
+        if let Some(p) = prefix {
+            self.b(p);
+        }
+        self.rex(false, 0, base, false);
+        self.b(0x0F);
+        self.b(op);
+        self.modrm_mem(reg, base, disp);
+    }
+
+    /// prefix [REX.W] 0F op /r, register to register (reg, rm).
+    fn sse_rr(&mut self, prefix: Option<u8>, w: bool, op: u8, reg: u8, rm: u8) {
+        if let Some(p) = prefix {
+            self.b(p);
+        }
+        self.rex(w, reg, rm, false);
+        self.b(0x0F);
+        self.b(op);
+        self.modrm_rr(reg, rm);
+    }
+
+    fn sd_ss(double: bool) -> Option<u8> {
+        Some(if double { 0xF2 } else { 0xF3 })
+    }
+
+    /// movsd/movss xmm, [base+disp] (upper part zeroed).
+    pub fn movs_load(&mut self, double: bool, x: u8, base: u8, disp: i32) {
+        self.sse_mem(Self::sd_ss(double), 0x10, x, base, disp);
+    }
+
+    /// movq r64, xmm.
+    pub fn movq_from_xmm(&mut self, r: u8, x: u8) {
+        self.sse_rr(Some(0x66), true, 0x7E, x, r);
+    }
+
+    /// movq xmm, r64.
+    #[allow(dead_code)]
+    pub fn movq_to_xmm(&mut self, x: u8, r: u8) {
+        self.sse_rr(Some(0x66), true, 0x6E, x, r);
+    }
+
+    /// Scalar arithmetic: 0x58 add, 0x59 mul, 0x5C sub, 0x5E div, 0x51 sqrt,
+    /// 0x5A convert to the other precision.
+    pub fn fp_op(&mut self, double: bool, op: u8, dst: u8, src: u8) {
+        self.sse_rr(Self::sd_ss(double), false, op, dst, src);
+    }
+
+    /// ucomisd/ucomiss (or comisd/comiss when `signal`).
+    pub fn fp_cmp(&mut self, double: bool, signal: bool, a: u8, b: u8) {
+        let p = if double { Some(0x66) } else { None };
+        self.sse_rr(p, false, if signal { 0x2F } else { 0x2E }, a, b);
+    }
+
+    /// xorps x, x.
+    pub fn xmm_zero(&mut self, x: u8) {
+        self.sse_rr(None, false, 0x57, x, x);
+    }
+
+    /// cvtsi2sd/ss xmm, r32/r64.
+    pub fn cvt_int_to_fp(&mut self, double: bool, w: bool, x: u8, r: u8) {
+        self.sse_rr(Self::sd_ss(double), w, 0x2A, x, r);
+    }
+
+    /// cvttsd2si/cvttss2si r32/r64, xmm.
+    pub fn cvt_fp_to_int(&mut self, double: bool, w: bool, r: u8, x: u8) {
+        self.sse_rr(Self::sd_ss(double), w, 0x2C, r, x);
+    }
+
+    /// ldmxcsr [base+disp].
+    pub fn ldmxcsr(&mut self, base: u8, disp: i32) {
+        self.sse_mem(None, 0xAE, 2, base, disp);
+    }
+
+    /// stmxcsr [base+disp].
+    pub fn stmxcsr(&mut self, base: u8, disp: i32) {
+        self.sse_mem(None, 0xAE, 3, base, disp);
+    }
+
+    /// VEX FMA, 231 form: dst = op(src1 * src2, dst). `op`: 0xB9 vfmadd,
+    /// 0xBB vfmsub, 0xBD vfnmadd, 0xBF vfnmsub. xmm0-7 only.
+    pub fn fma231(&mut self, double: bool, op: u8, dst: u8, src1: u8, src2: u8) {
+        self.b(0xC4);
+        self.b(0xE2); // R, X, B clear (inverted); map 0F38
+        self.b((u8::from(double) << 7) | ((!src1 & 0xF) << 3) | 0x01); // W, vvvv, L=0, pp=66
+        self.b(op);
+        self.modrm_rr(dst, src2);
+    }
+
     pub fn sub_rsp(&mut self, n: i8) {
         self.b(0x48);
         self.b(0x83);
@@ -455,6 +587,41 @@ mod tests {
         a.extend(false, 8, false, RAX, RSI); // movzx eax, sil
         a.cmov(CC_AE, true, RAX, RCX); // cmovae rax, rcx
         a.mov_imm(RCX, 0x1234_5678_9ABC); // movabs rcx, ...
+        let base = a.buf.len();
+        a.lock_cmpxchg(4, R9, RDX); // lock cmpxchg [r9], edx
+        a.lock_cmpxchg(1, R9, RSI); // lock cmpxchg [r9], sil
+        a.lock_xadd(8, R9, RDX); // lock xadd [r9], rdx
+        a.xchg_mem(2, R9, RDX); // xchg [r9], dx
+        a.movs_load(true, 1, RBX, 0x10); // movsd xmm1, [rbx+0x10]
+        a.movq_from_xmm(RAX, 0); // movq rax, xmm0
+        a.movq_to_xmm(2, R10); // movq xmm2, r10
+        a.fp_op(false, 0x58, 0, 1); // addss xmm0, xmm1
+        a.fp_cmp(true, false, 0, 1); // ucomisd xmm0, xmm1
+        a.cvt_int_to_fp(true, true, 0, RCX); // cvtsi2sd xmm0, rcx
+        a.cvt_fp_to_int(false, false, RAX, 1); // cvttss2si eax, xmm1
+        a.stmxcsr(RBX, 0x40); // stmxcsr [rbx+0x40]
+        a.fma231(true, 0xB9, 0, 1, 2); // vfmadd231sd xmm0, xmm1, xmm2
+        a.fma231(false, 0xBF, 0, 1, 2); // vfnmsub231ss xmm0, xmm1, xmm2
+        assert_eq!(
+            a.buf[base..],
+            [
+                0xF0, 0x41, 0x0F, 0xB1, 0x11, //
+                0xF0, 0x41, 0x0F, 0xB0, 0x31, //
+                0xF0, 0x49, 0x0F, 0xC1, 0x11, //
+                0x66, 0x41, 0x87, 0x11, //
+                0xF2, 0x0F, 0x10, 0x8B, 0x10, 0, 0, 0, //
+                0x66, 0x48, 0x0F, 0x7E, 0xC0, //
+                0x66, 0x49, 0x0F, 0x6E, 0xD2, //
+                0xF3, 0x0F, 0x58, 0xC1, //
+                0x66, 0x0F, 0x2E, 0xC1, //
+                0xF2, 0x48, 0x0F, 0x2A, 0xC1, //
+                0xF3, 0x0F, 0x2C, 0xC1, //
+                0x0F, 0xAE, 0x9B, 0x40, 0, 0, 0, //
+                0xC4, 0xE2, 0xF1, 0xB9, 0xC2, //
+                0xC4, 0xE2, 0x71, 0xBF, 0xC2, //
+            ]
+        );
+        a.buf.truncate(base);
         assert_eq!(
             a.buf,
             [
