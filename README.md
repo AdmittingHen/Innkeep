@@ -250,6 +250,23 @@ innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --disk ubuntu.raw --vnc 127.0.0.
 
 This is edk2's Cloud Hypervisor firmware with the QEMU video and virtio keyboard drivers added, TPM 2.0 and Secure Boot support switched on, and its variables kept by Innkeep's variable service. `BUILD_TYPE=DEBUG tools/firmware/build-ovmf.sh` builds `CLOUDHV-DEBUG.fd`, which writes a detailed log to `--firmware-log FILE`. The firmware draws its screens at 800x600, and Linux keeps using that screen through its built-in `simpledrm` driver. The prebuilt Cloud Hypervisor firmware only uses the serial console. CI builds this firmware on every run (the `innkeep-uefi-firmware` artifact).
 
+### ARM64 guests on any computer
+
+Innkeep can run ARM64 (AArch64) Linux on an ordinary x86 PC, or anything else, by emulating the CPU in software:
+
+```sh
+innkeep boot --arch arm64 --kernel Image --initrd initrd.img --memory-mib 1024 --cpus 4
+innkeep boot --arch arm64 --kernel vmlinuz --disk rootfs.img --cmdline "console=ttyAMA0 root=/dev/vda rw"
+```
+
+The emulated machine is a simplified version of QEMU's `virt` board: up to 2 GiB of RAM, 1 to 8 CPUs (one host thread each), a GICv2 interrupt controller, the ARM generic timer, a PL011 serial console (`ttyAMA0`), PSCI firmware for power control, and virtio disks (`/dev/vda`...). Innkeep describes it to the kernel with a device tree and boots Linux `Image` kernels directly, gzip-compressed (`vmlinuz`) ones too. Distribution kernels work: CI boots Ubuntu 24.04's own ARM64 kernel with busybox, on two CPUs.
+
+The CPU emulates ARMv8.0 at EL0 and EL1: the whole integer instruction set, floating point and Advanced SIMD (NEON), the MMU (4 KiB pages), exceptions and the generic timer. It reports no optional extensions (no LSE atomics, PAN, crypto, SVE or pointer authentication), and Linux and its programs adapt to that. CI runs a differential test that checks thousands of results of integer, floating-point and NEON instructions against QEMU's.
+
+It's an interpreter for now: Ubuntu's kernel reaches a shell in about 15 seconds, and programs run perhaps 20 to 50 times slower than natively. A JIT comes next. ARM64 guests don't have networking, a screen, UEFI or saved-VM support yet; those come after the JIT. On an ARM64 computer you'll want a hypervisor backend instead (Hypervisor.framework on Macs, KVM on ARM64 Linux), which is also still to come.
+
+`tools/arm64/build-guest.sh` builds the small test kernel and init used in CI, and `tools/arm64/fetch-ubuntu.sh` fetches Ubuntu's ARM64 kernel and busybox.
+
 ### Raw test images
 
 `innkeep run <image.bin>` boots any raw 16-bit image, loaded and started at `0000:1000` by default (`--load-addr` changes this). The guest's COM1 serial port goes to stdout. Writing a byte to port `0x504` powers the VM off, and that byte becomes the process exit code.
@@ -294,7 +311,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform (done). Still to do: macOS Hypervisor.framework (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
 5. **Firmware and devices (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app, shared folders, sound and the guest agent with a shared clipboard (done). A USB 3 controller with a tablet, USB sticks and host USB passthrough, and 3D graphics through virglrenderer (done). Still to do: trying a Windows 11 install, USB passthrough on macOS and Windows hosts, isochronous USB.
-6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
+6. **Emulator:** ARM64 guests on any host, with SMP, FP and NEON (done: boots distribution kernels). Still to do: a JIT, networking and a screen for ARM64 guests, then x86-64 guests on ARM64 hosts.
 7. **Desktop features:** the manager app, snapshots, guest agent, shared folders, USB passthrough and 3D graphics (done). Still to do: a management daemon, and drag and drop.
 
 The full plan, with architecture, risks and team sizing, is in the project plan doc.
