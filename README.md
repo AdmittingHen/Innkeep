@@ -167,6 +167,22 @@ Inside a Linux guest (kernel 5.4 or newer): `sudo mount -t virtiofs docs /mnt`, 
 
 The share is virtio-fs: Innkeep answers the guest's file requests from the folder itself, so nothing else needs installing on the host. The guest can't reach outside the folder: it can make symlinks, but they're resolved inside the guest, and Innkeep never follows one on the host. Files the guest creates belong to the user running Innkeep. On Windows and macOS hosts, symlinks, owners and Unix permissions are limited to what the host file system offers, and on Windows a folder can't be renamed while the guest has a file in it open.
 
+### USB
+
+Saved VMs get a USB 3 controller (xHCI) with a USB tablet, which gives every guest, Windows included, a pointer that follows yours exactly. `innkeep modify VM --usb off` removes it; `innkeep boot --usb` adds it for one boot.
+
+```sh
+innkeep modify alpine --usb-disk stick.img           # a disk image as a USB stick
+innkeep modify alpine --remove-usb-disk stick.img
+innkeep boot ... --usb-disk stick.img,ro              # read-only, for one boot
+innkeep boot ... --usb-host 046d:c52b                 # pass a device on this computer through
+innkeep boot ... --usb-host 1-2                       # ... or name it by bus and port
+```
+
+The controller has eight ports: four USB 3 and four USB 2. Every current OS drives it with its built-in driver.
+
+Passing a device through (`--usb-host`, Linux hosts for now) takes it from the host's drivers while the VM runs, and gives it back when it stops. Name it by `VENDOR:PRODUCT` as `lsusb` shows it, or by its bus-port name from `/sys/bus/usb/devices` when two are alike. You need write access to its `/dev/bus/usb/...` node, for example through a udev rule such as `SUBSYSTEM=="usb", ATTR{idVendor}=="046d", MODE="0666"`. Keyboards, mice, sticks, serial adapters and other bulk and interrupt devices work. Isochronous devices (webcams, USB audio) aren't supported yet.
+
 ### Snapshots
 
 ```sh
@@ -217,6 +233,7 @@ innkeep boot --firmware ~/innkeep-fw/CLOUDHV.fd --memory-mib 3072 --cpus 2 \
 `--display` gives the VM a display adapter compatible with the Bochs/QEMU "standard VGA" (PCI `1234:1111`, 16 MiB of video memory, up to 2560x1600). Linux drives it with its `bochs` driver, and the console appears on the screen. `--window`, `--vnc` and `--screenshot` turn it on too.
 
 - `--display-device virtio-gpu` uses a virtio-gpu adapter instead: the guest's screen follows the window's size (drag the window, and the desktop resizes, in X11 or Wayland sessions alike), and the mouse pointer is drawn by Innkeep. Linux has the driver built in, and the firmware shows its screens on it; Windows needs the virtio-win `viogpudo` driver (until it's installed, use Bochs). New Linux VMs get virtio-gpu, Windows and other VMs Bochs; change it with `innkeep modify VM --graphics bochs|virtio-gpu`. `innkeep agent VM resize WIDTH HEIGHT` sets the size from the command line.
+- `--display-device virtio-gpu-gl` adds 3D acceleration: the guest's OpenGL (Mesa's virgl driver, in every desktop Linux) runs on your computer's GPU through virglrenderer, the same renderer QEMU and crosvm use. It needs a Linux host with virglrenderer installed (`apt install libvirglrenderer1`, `dnf install virglrenderer`) and working OpenGL. Innkeep loads virglrenderer when the VM starts, so building Innkeep doesn't need it. For saved VMs: `innkeep modify VM --graphics virtio-gpu-gl`. The picture is copied back from the GPU on each update, which is fine for desktops; very high frame rates will come later with a GPU-side path to the window. Windows guests don't have a virgl driver.
 - `--window` opens the screen in a native window (Linux, Windows, macOS). Keyboard and mouse go to the guest, the picture scales to fit when you resize the window, and closing the window stops the VM. Keys go in as physical keys, so set the guest to the same keyboard layout as your computer. On Linux the window needs X11 or Wayland and `libxkbcommon-x11`, which desktops already have.
 - `--vnc 127.0.0.1:5900` serves the screen over VNC. Connect with any VNC viewer (TigerVNC, RealVNC, Remmina, macOS Screen Sharing). There's no password yet, so keep it on `127.0.0.1` or a trusted network.
 - Keyboard and mouse work over VNC. The keyboard is a PS/2 keyboard, which every OS supports. Viewers that send physical keys (TigerVNC, Remmina, virt-viewer) work with any keyboard layout; others are read as a US layout. The mouse is a virtio tablet, so the guest pointer follows yours exactly. Linux needs the `virtio_input` module, which distros ship. The firmware gets a virtio keyboard too (via the window or VNC). Each key goes to exactly one keyboard: the virtio one while a driver is using it (firmware, Linux), the PS/2 one otherwise (Windows), so keys never arrive twice.
@@ -276,9 +293,9 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 2. **Boot Linux (done):** Linux x86-64 boot protocol, 64-bit CPU setup, interrupt controller and timer, serial interrupts, clock, keyboard controller.
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform (done). Still to do: macOS Hypervisor.framework (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
-5. **Firmware (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app, shared folders, sound and the guest agent with a shared clipboard (done). Still to do: trying a Windows 11 install.
+5. **Firmware and devices (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app, shared folders, sound and the guest agent with a shared clipboard (done). A USB 3 controller with a tablet, USB sticks and host USB passthrough, and 3D graphics through virglrenderer (done). Still to do: trying a Windows 11 install, USB passthrough on macOS and Windows hosts, isochronous USB.
 6. **Emulator:** protected and long mode, ARM64, then a JIT, for running x86 guests on ARM hosts and the reverse.
-7. **Desktop features:** management daemon, GUI, snapshots, guest additions (clipboard, shared folders), USB passthrough, 3D graphics.
+7. **Desktop features:** the manager app, snapshots, guest agent, shared folders, USB passthrough and 3D graphics (done). Still to do: a management daemon, and drag and drop.
 
 The full plan, with architecture, risks and team sizing, is in the project plan doc.
 
