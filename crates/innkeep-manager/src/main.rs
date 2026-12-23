@@ -62,6 +62,8 @@ struct Vm {
     #[serde(default)]
     clipboard: String,
     #[serde(default)]
+    graphics: String,
+    #[serde(default)]
     error: Option<String>,
 }
 
@@ -119,6 +121,7 @@ struct Edit {
     audio: String,
     agent: bool,
     clipboard: String,
+    graphics: String,
 }
 
 impl Edit {
@@ -141,6 +144,11 @@ impl Edit {
                 vm.audio.clone()
             },
             agent: vm.agent,
+            graphics: if vm.graphics.is_empty() {
+                "bochs".into()
+            } else {
+                vm.graphics.clone()
+            },
             clipboard: if vm.clipboard.is_empty() {
                 "both".into()
             } else {
@@ -799,6 +807,26 @@ impl App {
                         }
                     });
                     ui.end_row();
+                    ui.label("Graphics");
+                    egui::ComboBox::from_id_salt("graphics")
+                        .selected_text(if edit.graphics == "virtio-gpu" {
+                            "virtio-gpu (follows the window size)"
+                        } else {
+                            "Bochs (works with any OS)"
+                        })
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut edit.graphics,
+                                "bochs".into(),
+                                "Bochs (works with any OS)",
+                            );
+                            ui.selectable_value(
+                                &mut edit.graphics,
+                                "virtio-gpu".into(),
+                                "virtio-gpu (Linux; Windows with virtio-win)",
+                            );
+                        });
+                    ui.end_row();
                     ui.label("Sound");
                     egui::ComboBox::from_id_salt("audio")
                         .selected_text(match edit.audio.as_str() {
@@ -899,6 +927,9 @@ impl App {
                 }
                 if edit.display_setting() != original.display_setting() {
                     args.extend(["--display".into(), edit.display_setting()]);
+                }
+                if edit.graphics != original.graphics {
+                    args.extend(["--graphics".into(), edit.graphics.clone()]);
                 }
                 if edit.agent != original.agent {
                     args.extend([

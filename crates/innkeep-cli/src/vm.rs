@@ -39,6 +39,9 @@ pub struct VmConfig {
     /// `window`, `vnc:ADDR`, or `none`.
     #[serde(default = "default_display")]
     pub display: String,
+    /// The graphics adapter: `bochs` or `virtio-gpu`.
+    #[serde(default = "default_graphics")]
+    pub graphics: String,
     /// Sound: `host`, `none`, or `file:PATH`.
     #[serde(default = "default_audio")]
     pub audio: String,
@@ -80,6 +83,10 @@ fn default_network() -> String {
 
 fn default_display() -> String {
     "window".into()
+}
+
+fn default_graphics() -> String {
+    "bochs".into()
 }
 
 fn default_true() -> bool {
@@ -302,6 +309,9 @@ impl VmConfig {
         } else {
             self.display.clone()
         };
+        if display != "none" {
+            a.extend(["--display-device".into(), self.graphics.clone()]);
+        }
         match display.as_str() {
             "window" => a.push("--window".into()),
             "none" => {}
@@ -329,6 +339,7 @@ impl VmConfig {
             tpm: false,
             secure_boot: true,
             display: default_display(),
+            graphics: "virtio-gpu".into(),
             shares: Vec::new(),
             audio: default_audio(),
             agent: true,
@@ -338,6 +349,8 @@ impl VmConfig {
             // Windows 11 needs TPM 2.0 and Secure Boot, and its installer
             // has no virtio drivers.
             "windows" => Ok(Self {
+                // Windows has no virtio-gpu driver of its own.
+                graphics: default_graphics(),
                 memory_mib: 4096,
                 cpus: 4,
                 tpm: true,
@@ -349,6 +362,7 @@ impl VmConfig {
             }),
             "linux" => Ok(base),
             "other" => Ok(Self {
+                graphics: default_graphics(),
                 secure_boot: false,
                 disks: vec![Disk {
                     path: "disk.qcow2".into(),

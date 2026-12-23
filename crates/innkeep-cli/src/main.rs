@@ -142,6 +142,9 @@ struct ModifyArgs {
     /// The guest agent channel: `on` or `off`.
     #[arg(long, value_name = "on|off")]
     agent: Option<String>,
+    /// The graphics adapter: `bochs` or `virtio-gpu`.
+    #[arg(long, value_name = "bochs|virtio-gpu")]
+    graphics: Option<String>,
     /// Clipboard sharing: both, host-to-guest, guest-to-host or off.
     #[arg(long, value_name = "MODE")]
     clipboard: Option<String>,
@@ -476,6 +479,12 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
     }
     if let Some(v) = &a.agent {
         cfg.agent = on_off(v)?;
+    }
+    if let Some(g) = a.graphics {
+        if g != "bochs" && g != "virtio-gpu" {
+            return Err(format!("graphics `{g}`: use bochs or virtio-gpu"));
+        }
+        cfg.graphics = g;
     }
     if let Some(c) = a.clipboard {
         agent::ClipboardMode::parse(&c)?;
