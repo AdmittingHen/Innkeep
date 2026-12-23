@@ -252,20 +252,27 @@ This is edk2's Cloud Hypervisor firmware with the QEMU video and virtio keyboard
 
 ### ARM64 guests on any computer
 
-Innkeep can run ARM64 (AArch64) Linux on an ordinary x86 PC, or anything else, by emulating the CPU in software:
+Innkeep can run ARM64 (AArch64) Linux on an ordinary x86 PC, or anything else, by emulating the CPU in software. Boot an installer ISO or an installed disk through UEFI firmware, as on a real ARM server, or a kernel directly:
 
 ```sh
+# UEFI: edk2's ArmVirtQemu firmware (Debian/Ubuntu package qemu-efi-aarch64,
+# Fedora edk2-aarch64), here starting Alpine's installer
+innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+  --efi-vars vm-vars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.fd \
+  --cdrom alpine-virt-aarch64.iso --disk disk.img --memory-mib 2048 --cpus 4 --net user
+
+# A kernel directly
 innkeep boot --arch arm64 --kernel Image --initrd initrd.img --memory-mib 1024 --cpus 4
 innkeep boot --arch arm64 --kernel vmlinuz --disk rootfs.img --cmdline "console=ttyAMA0 root=/dev/vda rw"
 ```
 
-The emulated machine is a simplified version of QEMU's `virt` board: up to 2 GiB of RAM, 1 to 8 CPUs (one host thread each), a GICv2 interrupt controller, the ARM generic timer, a PL011 serial console (`ttyAMA0`), PSCI firmware for power control, virtio disks (`/dev/vda`...), virtio networking (`--net user` or `--net tap:NAME`, as for x86 guests, port forwarding included), and with `--window`, `--vnc` or `--screenshot` a virtio-gpu screen (`--display-device virtio-gpu-gl` for 3D on Linux hosts) with a virtio keyboard and tablet. Add `console=tty0` to the kernel command line to see the kernel's messages on the screen. Innkeep describes it to the kernel with a device tree and boots Linux `Image` kernels directly, gzip-compressed (`vmlinuz`) ones too. Distribution kernels work: CI boots Ubuntu 24.04's own ARM64 kernel with busybox, on two CPUs.
+The emulated machine follows QEMU's `virt` board, memory map included, so the same firmware runs unmodified: up to 16 GiB of RAM, 1 to 8 CPUs (one host thread each), two CFI flash chips (the firmware, and its variables, which `--efi-vars` keeps in a file), a GICv2 interrupt controller, the ARM generic timer, a PL011 serial console (`ttyAMA0`), a PL031 clock, PSCI for power control, virtio disks (`/dev/vda`...; `--cdrom` and `--sata-disk` become virtio disks too, since the board has no SATA), virtio networking (`--net user` or `--net tap:NAME`, as for x86 guests, port forwarding included), and with `--window`, `--vnc` or `--screenshot` a virtio-gpu screen (`--display-device virtio-gpu-gl` for 3D on Linux hosts) with a virtio keyboard and tablet. Guest reboots restart the machine (`--no-reboot` stops instead).
 
-The CPU emulates ARMv8.0 at EL0 and EL1: the whole integer instruction set, floating point and Advanced SIMD (NEON), the MMU (4 KiB pages), exceptions and the generic timer. It reports no optional extensions (no LSE atomics, PAN, crypto, SVE or pointer authentication), and Linux and its programs adapt to that. CI runs a differential test that checks thousands of results of integer, floating-point and NEON instructions against QEMU's.
+The firmware and GRUB use the serial console: the screen comes to life when Linux starts (with `console=tty0` on its command line, for the kernel's messages there too), because the firmware only draws on PCI graphics cards, and this board has no PCI yet. With `--kernel`, Innkeep describes the machine to the kernel with a device tree and boots Linux `Image` kernels directly, gzip-compressed (`vmlinuz`) ones too. CI boots Alpine Linux's ARM64 ISO through the firmware to a root shell, GRUB and Ubuntu 24.04's own kernel from a disk, and Ubuntu's kernel directly, on two CPUs.
 
-On x86-64 hosts a JIT translates guest code into native code, a block at a time, with an inline TLB for memory accesses and direct jumps between blocks: about 400 million guest instructions a second per CPU, so Ubuntu's kernel reaches a shell in about 3 seconds. Integer code runs roughly ten times slower than natively; floating point and NEON still go through the interpreter one instruction at a time, which is slower. Other hosts use the interpreter (50 to 70 million instructions a second); `INNKEEP_ARM_JIT=0` selects it anywhere, and `INNKEEP_DEBUG_ARM=1` prints the rate. ARM64 guests don't have sound, USB, the guest agent, UEFI or saved-VM support yet. On an ARM64 computer you'll want a hypervisor backend instead (Hypervisor.framework on Macs, KVM on ARM64 Linux), which is also still to come.
+On x86-64 hosts a JIT translates guest code into native code, a block at a time, with an inline TLB for memory accesses and direct jumps between blocks: about 400 million guest instructions a second per CPU, so Ubuntu's kernel reaches a shell in about 3 seconds. Integer code runs roughly ten times slower than natively; floating point and NEON still go through the interpreter one instruction at a time, which is slower. Other hosts use the interpreter (50 to 70 million instructions a second); `INNKEEP_ARM_JIT=0` selects it anywhere, and `INNKEEP_DEBUG_ARM=1` prints the rate. ARM64 guests don't have PCI, sound, USB, a TPM, the guest agent or saved-VM support yet, and Windows on ARM needs some of those. On an ARM64 computer you'll want a hypervisor backend instead (Hypervisor.framework on Macs, KVM on ARM64 Linux), which is also still to come.
 
-`tools/arm64/build-guest.sh` builds the small test kernel and init used in CI, and `tools/arm64/fetch-ubuntu.sh` fetches Ubuntu's ARM64 kernel and busybox.
+`tools/arm64/build-guest.sh` builds the small test kernel and init used in CI, `tools/arm64/fetch-ubuntu.sh` fetches Ubuntu's ARM64 kernel, busybox and GRUB, and `tools/arm64/make-uefi-disk.sh` makes a disk that boots a kernel through GRUB. `INNKEEP_DEBUG_ARM=pc` prints where each CPU is once a second.
 
 ### Raw test images
 
@@ -311,7 +318,7 @@ Every backend returns the same `VcpuExit` events (port I/O, HLT, shutdown). The 
 3. **Usable Linux VM (done):** interactive serial console, virtio disks and networking (TAP), up to 64 CPUs.
 4. **More hosts:** Windows Hypervisor Platform (done). Still to do: macOS Hypervisor.framework (and Apple's Virtualization.framework for macOS guests, Mac hosts only).
 5. **Firmware and devices (done for Linux):** PCI bus with virtio-pci and MSI-X, ACPI tables, UEFI boot with OVMF (PVH). Graphics (done): display adapter, VNC, screenshots. Firmware video, VNC input, a native window and SATA disks and CD/DVD drives (done). Firmware keyboard, saved firmware settings, reboots and TPM 2.0 (done). Secure Boot with host-side protection of the keys, and user-mode networking (done). Saved VMs with settings files and memory above 3 GiB (done). Growable qcow2 disk images and snapshots, a power button, the manager app, shared folders, sound and the guest agent with a shared clipboard (done). A USB 3 controller with a tablet, USB sticks and host USB passthrough, and 3D graphics through virglrenderer (done). Still to do: trying a Windows 11 install, USB passthrough on macOS and Windows hosts, isochronous USB.
-6. **Emulator:** ARM64 guests on any host, with SMP, FP and NEON (done: boots distribution kernels). A JIT on x86-64 hosts (done). Networking and a screen for ARM64 guests (done). Still to do: FP/NEON in the JIT, UEFI and saved VMs for ARM64 guests, then x86-64 guests on ARM64 hosts.
+6. **Emulator:** ARM64 guests on any host, with SMP, FP and NEON (done: boots distribution kernels). A JIT on x86-64 hosts (done). Networking, a screen and UEFI firmware for ARM64 guests (done). Still to do: PCI for ARM64 guests (firmware graphics, USB, Windows on ARM), FP/NEON in the JIT, saved ARM64 VMs, then x86-64 guests on ARM64 hosts.
 7. **Desktop features:** the manager app, snapshots, guest agent, shared folders, USB passthrough and 3D graphics (done). Still to do: a management daemon, and drag and drop.
 
 The full plan, with architecture, risks and team sizing, is in the project plan doc.

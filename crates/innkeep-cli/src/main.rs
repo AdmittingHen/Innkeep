@@ -690,7 +690,8 @@ struct BootArgs {
     kernel: Option<PathBuf>,
 
     /// UEFI firmware to boot instead of a kernel: OVMF built for VMMs
-    /// (`CLOUDHV.fd`, a PVH ELF image). The firmware then boots from the
+    /// (`CLOUDHV.fd`, a PVH ELF image), or for `--arch arm64` edk2's
+    /// ArmVirtQemu (`AAVMF_CODE.fd`, `QEMU_EFI.fd`). The firmware then boots from the
     /// disks like a PC would.
     #[arg(long)]
     firmware: Option<PathBuf>,
@@ -738,7 +739,8 @@ struct BootArgs {
     tpm: Option<PathBuf>,
 
     /// Keep the firmware's UEFI variables (boot entries, settings, Secure
-    /// Boot keys) in this JSON file, created if missing. Without it they
+    /// Boot keys) in this JSON file, created if missing (for ARM64 guests,
+    /// a flash image like AAVMF_VARS.fd). Without it they
     /// last until the VM stops (reboots keep them). Works with the
     /// firmware from tools/firmware/build-ovmf.sh.
     #[arg(long, value_name = "FILE")]

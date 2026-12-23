@@ -11,6 +11,7 @@ the guest prints goes to LOG. Exits 0 when every EXPECT was seen and the
 VM exited with status 0.
 """
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -37,6 +38,14 @@ def main():
                 with lock:
                     seen.extend(chunk)
 
+    def fail(why):
+        print(f"console-test: {why}; the console's last lines:", flush=True)
+        with lock:
+            tail = bytes(seen[-3000:]).decode("utf-8", "replace")
+        print(re.sub(r"\x1b\[[0-9;=?]*[A-Za-z]", "", tail).replace("\r", ""), flush=True)
+        proc.kill()
+        sys.exit(1)
+
     t = threading.Thread(target=reader, daemon=True)
     t.start()
     deadline = time.time() + timeout
@@ -50,9 +59,7 @@ def main():
                 pos = i + len(expect)
                 break
             if time.time() > deadline or proc.poll() is not None:
-                print(f"console-test: never saw {expect!r}", flush=True)
-                proc.kill()
-                sys.exit(1)
+                fail(f"never saw {expect!r}")
             time.sleep(0.2)
         if reply:
             time.sleep(0.5)
@@ -61,9 +68,7 @@ def main():
     try:
         code = proc.wait(timeout=max(1, deadline - time.time()))
     except subprocess.TimeoutExpired:
-        print("console-test: the guest didn't power off", flush=True)
-        proc.kill()
-        sys.exit(1)
+        fail("the guest didn't power off")
     t.join(5)
     print(f"console-test: guest exited with {code}", flush=True)
     sys.exit(0 if code == 0 else 1)
