@@ -5,6 +5,8 @@
 pub mod bochs;
 pub mod gpu;
 pub mod ppm;
+#[cfg(target_os = "linux")]
+pub mod virgl;
 
 pub use bochs::BochsDisplay;
 pub use gpu::VirtioGpu;

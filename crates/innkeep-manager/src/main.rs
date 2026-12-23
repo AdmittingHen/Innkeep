@@ -813,10 +813,10 @@ impl App {
                     ui.end_row();
                     ui.label("Graphics");
                     egui::ComboBox::from_id_salt("graphics")
-                        .selected_text(if edit.graphics == "virtio-gpu" {
-                            "virtio-gpu (follows the window size)"
-                        } else {
-                            "Bochs (works with any OS)"
+                        .selected_text(match edit.graphics.as_str() {
+                            "virtio-gpu" => "virtio-gpu (follows the window size)",
+                            "virtio-gpu-gl" => "virtio-gpu with 3D",
+                            _ => "Bochs (works with any OS)",
                         })
                         .show_ui(ui, |ui| {
                             ui.selectable_value(
@@ -828,6 +828,11 @@ impl App {
                                 &mut edit.graphics,
                                 "virtio-gpu".into(),
                                 "virtio-gpu (Linux; Windows with virtio-win)",
+                            );
+                            ui.selectable_value(
+                                &mut edit.graphics,
+                                "virtio-gpu-gl".into(),
+                                "virtio-gpu with 3D (Linux guests, Linux hosts)",
                             );
                         });
                     ui.end_row();

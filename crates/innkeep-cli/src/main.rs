@@ -153,8 +153,9 @@ struct ModifyArgs {
     /// Unplug a USB stick (repeatable).
     #[arg(long, value_name = "FILE")]
     remove_usb_disk: Vec<String>,
-    /// The graphics adapter: `bochs` or `virtio-gpu`.
-    #[arg(long, value_name = "bochs|virtio-gpu")]
+    /// The graphics adapter: `bochs`, `virtio-gpu`, or `virtio-gpu-gl`
+    /// (with 3D acceleration; Linux hosts with virglrenderer).
+    #[arg(long, value_name = "bochs|virtio-gpu|virtio-gpu-gl")]
     graphics: Option<String>,
     /// Clipboard sharing: both, host-to-guest, guest-to-host or off.
     #[arg(long, value_name = "MODE")]
@@ -492,8 +493,10 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
         cfg.agent = on_off(v)?;
     }
     if let Some(g) = a.graphics {
-        if g != "bochs" && g != "virtio-gpu" {
-            return Err(format!("graphics `{g}`: use bochs or virtio-gpu"));
+        if !matches!(g.as_str(), "bochs" | "virtio-gpu" | "virtio-gpu-gl") {
+            return Err(format!(
+                "graphics `{g}`: use bochs, virtio-gpu or virtio-gpu-gl"
+            ));
         }
         cfg.graphics = g;
     }
@@ -814,9 +817,15 @@ struct BootArgs {
     display: bool,
 
     /// The graphics adapter: `bochs` (works with every guest and the
-    /// firmware's own driver) or `virtio-gpu` (the guest's screen follows
-    /// the window's size; Linux has the driver, Windows needs virtio-win).
-    #[arg(long, default_value = "bochs", value_name = "bochs|virtio-gpu")]
+    /// firmware's own driver), `virtio-gpu` (the guest's screen follows
+    /// the window's size; Linux has the driver, Windows needs virtio-win)
+    /// or `virtio-gpu-gl` (virtio-gpu with 3D through virglrenderer, for
+    /// Linux guests' OpenGL; Linux hosts).
+    #[arg(
+        long,
+        default_value = "bochs",
+        value_name = "bochs|virtio-gpu|virtio-gpu-gl"
+    )]
     display_device: String,
 
     /// Serve the display over VNC on this address, e.g. 127.0.0.1:5900.
@@ -1191,15 +1200,19 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
                 devices.add_display(d.clone(), vm.memory_mapper())?;
                 d
             }
-            "virtio-gpu" => {
+            kind @ ("virtio-gpu" | "virtio-gpu-gl") => {
                 // A host-side buffer (up to 4K); the guest's pictures live
                 // in its own memory.
                 let d = innkeep_core::display::Display::new(GPU_BUFFER_BYTES)
                     .map_err(|e| e.to_string())?;
-                devices.add_gpu(d.clone())?;
+                devices.add_gpu(d.clone(), kind == "virtio-gpu-gl")?;
                 d
             }
-            other => return Err(format!("--display-device {other}: use bochs or virtio-gpu")),
+            other => {
+                return Err(format!(
+                    "--display-device {other}: use bochs, virtio-gpu or virtio-gpu-gl"
+                ))
+            }
         };
         Some(display)
     } else {

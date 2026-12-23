@@ -463,9 +463,26 @@ impl DeviceSetup {
     /// Adds a Bochs display adapter showing `display`.
     /// Adds a virtio-gpu display drawing into `display`, whose resize
     /// requests (from the window) reach the guest as display changes.
-    pub fn add_gpu(&mut self, display: innkeep_core::display::Display) -> Result<(), String> {
+    /// Adds virtio-gpu; with `gl`, 3D through virglrenderer.
+    pub fn add_gpu(
+        &mut self,
+        display: innkeep_core::display::Display,
+        gl: bool,
+    ) -> Result<(), String> {
         use innkeep_core::display::VirtioGpu;
-        let gpu = VirtioGpu::new(display.clone());
+        let gpu = if gl {
+            #[cfg(target_os = "linux")]
+            {
+                let virgl = innkeep_core::display::virgl::Virgl::start()?;
+                let gpu = VirtioGpu::with_virgl(display.clone(), virgl);
+                eprintln!("[innkeep] virtio-gpu: 3D through virglrenderer");
+                gpu
+            }
+            #[cfg(not(target_os = "linux"))]
+            return Err("3D (virtio-gpu-gl) works on Linux hosts only so far".into());
+        } else {
+            VirtioGpu::new(display.clone())
+        };
         match self.transport {
             Transport::Mmio => {
                 let (base, irq) = self.next_mmio_slot()?;

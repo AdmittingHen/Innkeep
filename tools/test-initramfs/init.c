@@ -16,6 +16,8 @@
 //   - guest agent (with innkeep_agent_test): runs /innkeep-agent and waits
 //   - sound (if /snd.order is present): plays a tone through HD Audio
 //   - shared folder (if /virtiofs.ko is present): mounts tag hostshare
+//   - 3D (with innkeep_gl_test, on virtio-gpu-gl): clears a render target
+//     with a virgl command and reads the colour back
 //   - USB (if /usb.order is present): finds the USB tablet's input device
 //     and reads sector 0 of the USB disk
 //   - user networking (with innkeep_usernet_test): UDP and TCP to the host
@@ -41,6 +43,7 @@
 #include <sound/asound.h>
 #include <sys/io.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/socket.h>
@@ -652,6 +655,84 @@ static void test_usb(void) {
     if (fd >= 0) close(fd);
 }
 
+// ---- 3D: the virtio-gpu DRM interface (include/uapi/drm/virtgpu_drm.h),
+// used directly so the test needs no Mesa.
+#define DRM_IOWR_(nr, size) (int)(0xC0000000u | ((size) << 16) | ('d' << 8) | (0x40 + (nr)))
+struct vgpu_getparam { uint64_t param, value; };
+struct vgpu_create { uint32_t target, format, bind, width, height, depth, array_size, last_level,
+                     nr_samples, flags, bo_handle, res_handle, size, stride; };
+struct vgpu_exec { uint32_t flags, size; uint64_t command, bo_handles; uint32_t num_bo_handles; int32_t fence_fd; };
+struct vgpu_box { uint32_t x, y, z, w, h, d; };
+struct vgpu_xfer { uint32_t bo_handle; struct vgpu_box box; uint32_t level, offset, stride, layer_stride; };
+struct vgpu_wait { uint32_t handle, flags; };
+struct vgpu_map { uint64_t offset; uint32_t handle, pad; };
+
+static int vgpu(int fd, int nr, void *arg, unsigned size) {
+    return ioctl(fd, DRM_IOWR_(nr, size), arg);
+}
+
+static void test_gl(void) {
+    if (!cmdline_has("innkeep_gl_test")) return;
+    int fd = -1;
+    for (int i = 0; i < 50 && fd < 0; i++) {
+        fd = open("/dev/dri/card0", O_RDWR);
+        if (fd < 0) usleep(100000);
+    }
+    if (fd < 0) {
+        say("INNKEEP-TEST: gl: no /dev/dri/card0\n", 0, 0);
+        return;
+    }
+    int has3d = 0;
+    struct vgpu_getparam gp = {1, (uint64_t)(uintptr_t)&has3d}; // 3D_FEATURES
+    vgpu(fd, 3, &gp, sizeof gp);
+    say("INNKEEP-TEST: gl 3d features: %s\n", has3d ? "yes" : "no", 0);
+    if (!has3d) return;
+    // A 64x64 B8G8R8X8 render target.
+    struct vgpu_create c = {.target = 2, .format = 2, .bind = 1 << 1, .width = 64, .height = 64,
+                            .depth = 1, .array_size = 1, .size = 64 * 64 * 4, .stride = 64 * 4};
+    if (vgpu(fd, 4, &c, sizeof c) != 0) {
+        say("INNKEEP-TEST: gl: resource create failed\n", 0, 0);
+        return;
+    }
+    // Clear it green: sub-context, surface, framebuffer, clear.
+    float green[4] = {0.0f, 1.0f, 0.0f, 1.0f};
+    uint32_t cmd[32], n = 0;
+#define H(c, o, l) ((c) | ((o) << 8) | ((l) << 16))
+    cmd[n++] = H(29, 0, 1); cmd[n++] = 1;             // create sub ctx 1
+    cmd[n++] = H(28, 0, 1); cmd[n++] = 1;             // set sub ctx 1
+    cmd[n++] = H(1, 8, 5);                            // create surface
+    cmd[n++] = 1; cmd[n++] = c.res_handle; cmd[n++] = 2; cmd[n++] = 0; cmd[n++] = 0;
+    cmd[n++] = H(5, 0, 3); cmd[n++] = 1; cmd[n++] = 0; cmd[n++] = 1; // framebuffer
+    cmd[n++] = H(7, 0, 8); cmd[n++] = 1 << 2;         // clear colour 0
+    memcpy(&cmd[n], green, sizeof green); n += 4;
+    cmd[n++] = 0; cmd[n++] = 0; cmd[n++] = 0;         // depth, stencil
+    uint32_t bos[1] = {c.bo_handle};
+    struct vgpu_exec e = {.size = n * 4, .command = (uint64_t)(uintptr_t)cmd,
+                          .bo_handles = (uint64_t)(uintptr_t)bos, .num_bo_handles = 1, .fence_fd = -1};
+    if (vgpu(fd, 2, &e, sizeof e) != 0) {
+        say("INNKEEP-TEST: gl: submit failed\n", 0, 0);
+        return;
+    }
+    struct vgpu_xfer x = {.bo_handle = c.bo_handle, .box = {0, 0, 0, 64, 64, 1}, .stride = 64 * 4};
+    struct vgpu_wait w = {c.bo_handle, 0};
+    struct vgpu_map m = {.handle = c.bo_handle};
+    if (vgpu(fd, 6, &x, sizeof x) != 0 || vgpu(fd, 8, &w, sizeof w) != 0 || vgpu(fd, 1, &m, sizeof m) != 0) {
+        say("INNKEEP-TEST: gl: read back failed\n", 0, 0);
+        return;
+    }
+    uint8_t *p = mmap(NULL, c.size, PROT_READ, MAP_SHARED, fd, m.offset);
+    if (p == MAP_FAILED) {
+        say("INNKEEP-TEST: gl: map failed\n", 0, 0);
+        return;
+    }
+    char hex[16];
+    uint8_t *px = p + (10 * 64 + 10) * 4;
+    snprintf(hex, sizeof hex, "%02x%02x%02x", px[2], px[1], px[0]);
+    say("INNKEEP-TEST: gl clear colour: %s\n", hex, 0);
+    munmap(p, c.size);
+    close(fd);
+}
+
 // Reports how much RAM the kernel sees.
 static void test_memory(void) {
     char line[128];
@@ -777,6 +858,7 @@ int main(void) {
     test_pci();
     test_display();
     test_gpu();
+    test_gl();
     test_sata();
     test_virtiofs();
     test_sound();

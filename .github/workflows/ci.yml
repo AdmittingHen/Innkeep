@@ -23,6 +23,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm || true
+      - name: virglrenderer and software OpenGL, for the 3D test
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q libvirglrenderer1 libegl1 libgl1-mesa-dri
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
@@ -233,6 +236,16 @@ jobs:
             --usb-host 0525:a4a5 < /dev/null 2>&1 | tee /tmp/usbhost.log
           grep -a "usb\|USB" /tmp/usbhost.log | head -30 || true
           grep -q "INNKEEP-TEST: usb host disk sector 0: INNKEEP-HOST-USB-SEC" /tmp/usbhost.log
+      - name: virtio-gpu with 3D (virglrenderer on the runner's software OpenGL)
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -q libvirglrenderer1 libegl1 libgl1-mesa-dri
+          timeout 120 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/gpu.cpio \
+            --cmdline "console=ttyS0 panic=-1 innkeep_gl_test" --display-device virtio-gpu-gl \
+            --screenshot /tmp/gl.ppm < /dev/null 2>&1 | tee /tmp/gl.log
+          grep -a "virgl\|INNKEEP-TEST: g" /tmp/gl.log | head -20
+          grep -q "INNKEEP-TEST: gl 3d features: yes" /tmp/gl.log
+          grep -q "INNKEEP-TEST: gl clear colour: 00ff00" /tmp/gl.log
       - name: The same with the I/O APIC in userspace (split irqchip, as on Windows)
         run: |
           set -o pipefail

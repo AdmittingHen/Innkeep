@@ -117,6 +117,14 @@ impl GuestMemory {
         Err(Error::MemoryOutOfRange { addr, len })
     }
 
+    /// Host address of `len` bytes of RAM at guest address `addr` (within
+    /// one region), for handing guest buffers to host libraries.
+    pub fn host_ptr(&self, addr: u64, len: usize) -> Option<u64> {
+        self.check(addr, len)
+            .ok()
+            .map(|off| self.host_address() + off as u64)
+    }
+
     /// Whether `len` bytes at guest address `addr` are RAM (within one region).
     pub fn contains(&self, addr: u64, len: u64) -> bool {
         usize::try_from(len).is_ok_and(|len| self.check(addr, len).is_ok())
