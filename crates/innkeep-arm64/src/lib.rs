@@ -20,6 +20,7 @@ pub mod fdt;
 pub mod gic;
 pub mod mmu;
 pub mod pl011;
+mod simd;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};

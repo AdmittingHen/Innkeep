@@ -53,19 +53,22 @@ int main(void) {
     waitpid(pid, &status, 0);
     say_num("INNKEEP-TEST: child exit status: ", WEXITSTATUS(status));
 
-    // The differential CPU test, if it's here: its output lines are
-    // compared with QEMU's.
-    struct stat st;
-    if (stat("/cputest", &st) == 0) {
+    // The differential CPU tests, if they're here: their output lines
+    // are compared with QEMU's.
+    const char *tests[] = {"/cputest", "/fptest"};
+    for (int k = 0; k < 2; k++) {
+        struct stat st;
+        if (stat(tests[k], &st) != 0) continue;
         pid_t t = fork();
         if (t == 0) {
-            char *argv[] = {"/cputest", 0};
+            char *argv[] = {(char *)tests[k], 0};
             char *envp[] = {0};
-            execve("/cputest", argv, envp);
+            execve(tests[k], argv, envp);
             exit(127);
         }
         waitpid(t, &status, 0);
-        say_num("INNKEEP-TEST: cputest exit: ", WEXITSTATUS(status));
+        say(tests[k]);
+        say_num(" exit: ", WEXITSTATUS(status));
     }
 
     // Some arithmetic the compiler can't fold away.

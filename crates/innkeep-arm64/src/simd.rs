@@ -1,0 +1,1224 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Floating point and Advanced SIMD (NEON): the V registers, FP and
+//! vector loads/stores, scalar FP arithmetic and conversions, and the
+//! vector integer and FP operations compilers and C libraries use.
+//!
+//! FP follows ARM's rules where they differ from the host's: NaN
+//! propagation and the default NaN, signed zeros in max/min, saturating
+//! conversions. Arithmetic rounds to nearest (FPCR.RMode is honoured by the
+//! FRINT and conversion instructions that use it); exception flags in FPSR
+//! aren't raised.
+
+use crate::cpu::{bit, bits, extend, ones, sext, Cpu, Exception, Exec};
+
+const DEFAULT_NAN32: u64 = 0x7FC0_0000;
+const DEFAULT_NAN64: u64 = 0x7FF8_0000_0000_0000;
+
+#[inline]
+fn elem(v: u128, esize: u32, i: usize) -> u64 {
+    ((v >> (esize as usize * i)) as u64) & ones(esize)
+}
+
+#[inline]
+fn set_elem(v: u128, esize: u32, i: usize, x: u64) -> u128 {
+    let sh = esize as usize * i;
+    let mask = (ones(esize) as u128) << sh;
+    (v & !mask) | (((x & ones(esize)) as u128) << sh)
+}
+
+fn sext_e(v: u64, esize: u32) -> i64 {
+    sext(v & ones(esize), esize) as i64
+}
+
+fn undef<T>() -> Result<T, Exception> {
+    Err(Exception::undefined())
+}
+
+// ---- scalar FP helpers on raw bits (dbl: 64-bit, else 32-bit) ----
+
+fn is_nan(x: u64, dbl: bool) -> bool {
+    if dbl {
+        f64::from_bits(x).is_nan()
+    } else {
+        f32::from_bits(x as u32).is_nan()
+    }
+}
+
+fn is_snan(x: u64, dbl: bool) -> bool {
+    is_nan(x, dbl)
+        && if dbl {
+            x & (1 << 51) == 0
+        } else {
+            x & (1 << 22) == 0
+        }
+}
+
+fn quiet(x: u64, dbl: bool) -> u64 {
+    if dbl {
+        x | (1 << 51)
+    } else {
+        x | (1 << 22)
+    }
+}
+
+struct Fp {
+    dn: bool,
+    rmode: u32,
+}
+
+impl Fp {
+    fn default_nan(&self, dbl: bool) -> u64 {
+        if dbl {
+            DEFAULT_NAN64
+        } else {
+            DEFAULT_NAN32
+        }
+    }
+
+    /// ProcessNaNs over the operands, in order.
+    fn nans(&self, ops: &[u64], dbl: bool) -> Option<u64> {
+        let pick = ops
+            .iter()
+            .find(|&&x| is_snan(x, dbl))
+            .or_else(|| ops.iter().find(|&&x| is_nan(x, dbl)))?;
+        Some(if self.dn {
+            self.default_nan(dbl)
+        } else {
+            quiet(*pick, dbl)
+        })
+    }
+
+    fn result(&self, r: u64, ops: &[u64], dbl: bool) -> u64 {
+        if is_nan(r, dbl) {
+            self.nans(ops, dbl).unwrap_or(self.default_nan(dbl))
+        } else {
+            r
+        }
+    }
+
+    fn bin(
+        &self,
+        a: u64,
+        b: u64,
+        dbl: bool,
+        f32op: fn(f32, f32) -> f32,
+        f64op: fn(f64, f64) -> f64,
+    ) -> u64 {
+        if let Some(n) = self.nans(&[a, b], dbl) {
+            return n;
+        }
+        let r = if dbl {
+            f64op(f64::from_bits(a), f64::from_bits(b)).to_bits()
+        } else {
+            u64::from(f32op(f32::from_bits(a as u32), f32::from_bits(b as u32)).to_bits())
+        };
+        self.result(r, &[a, b], dbl)
+    }
+
+    fn add(&self, a: u64, b: u64, dbl: bool) -> u64 {
+        self.bin(a, b, dbl, |x, y| x + y, |x, y| x + y)
+    }
+    fn sub(&self, a: u64, b: u64, dbl: bool) -> u64 {
+        self.bin(a, b, dbl, |x, y| x - y, |x, y| x - y)
+    }
+    fn mul(&self, a: u64, b: u64, dbl: bool) -> u64 {
+        self.bin(a, b, dbl, |x, y| x * y, |x, y| x * y)
+    }
+    fn div(&self, a: u64, b: u64, dbl: bool) -> u64 {
+        self.bin(a, b, dbl, |x, y| x / y, |x, y| x / y)
+    }
+
+    fn neg(&self, a: u64, dbl: bool) -> u64 {
+        a ^ if dbl { 1 << 63 } else { 1 << 31 }
+    }
+
+    fn abs(&self, a: u64, dbl: bool) -> u64 {
+        a & if dbl { !(1u64 << 63) } else { 0x7FFF_FFFF }
+    }
+
+    /// a*b + c, fused.
+    fn fma(&self, c: u64, a: u64, b: u64, dbl: bool) -> u64 {
+        if let Some(n) = self.nans(&[c, a, b], dbl) {
+            return n;
+        }
+        let r = if dbl {
+            f64::from_bits(a)
+                .mul_add(f64::from_bits(b), f64::from_bits(c))
+                .to_bits()
+        } else {
+            u64::from(
+                f32::from_bits(a as u32)
+                    .mul_add(f32::from_bits(b as u32), f32::from_bits(c as u32))
+                    .to_bits(),
+            )
+        };
+        self.result(r, &[c, a, b], dbl)
+    }
+
+    fn sqrt(&self, a: u64, dbl: bool) -> u64 {
+        if let Some(n) = self.nans(&[a], dbl) {
+            return n;
+        }
+        let r = if dbl {
+            f64::from_bits(a).sqrt().to_bits()
+        } else {
+            u64::from(f32::from_bits(a as u32).sqrt().to_bits())
+        };
+        self.result(r, &[a], dbl)
+    }
+
+    fn to_f64(a: u64, dbl: bool) -> f64 {
+        if dbl {
+            f64::from_bits(a)
+        } else {
+            f64::from(f32::from_bits(a as u32))
+        }
+    }
+
+    fn sign(a: u64, dbl: bool) -> bool {
+        if dbl {
+            a >> 63 != 0
+        } else {
+            (a >> 31) & 1 != 0
+        }
+    }
+
+    fn max_min(&self, a: u64, b: u64, dbl: bool, max: bool, num: bool) -> u64 {
+        if num {
+            // maxNum/minNum: a quiet NaN loses to a number.
+            let qa = is_nan(a, dbl) && !is_snan(a, dbl);
+            let qb = is_nan(b, dbl) && !is_snan(b, dbl);
+            if qa && !is_nan(b, dbl) {
+                return b;
+            }
+            if qb && !is_nan(a, dbl) {
+                return a;
+            }
+        }
+        if let Some(n) = self.nans(&[a, b], dbl) {
+            return n;
+        }
+        let (x, y) = (Self::to_f64(a, dbl), Self::to_f64(b, dbl));
+        if x == 0.0 && y == 0.0 {
+            // +0 beats -0 for max, -0 for min.
+            let (sa, sb) = (Self::sign(a, dbl), Self::sign(b, dbl));
+            return if max == (sa && !sb) { b } else { a };
+        }
+        if (x > y) == max {
+            a
+        } else {
+            b
+        }
+    }
+
+    /// NZCV for FCMP.
+    fn compare(a: u64, b: u64, dbl: bool) -> u32 {
+        let (x, y) = (Self::to_f64(a, dbl), Self::to_f64(b, dbl));
+        if x.is_nan() || y.is_nan() {
+            0b0011
+        } else if x == y {
+            0b0110
+        } else if x < y {
+            0b1000
+        } else {
+            0b0010
+        }
+    }
+
+    /// Rounds to an integral value: rmode 0 nearest-even, 1 +inf, 2 -inf,
+    /// 3 zero, 4 nearest-away.
+    fn round_int(&self, a: u64, dbl: bool, rmode: u32) -> u64 {
+        if let Some(n) = self.nans(&[a], dbl) {
+            return n;
+        }
+        fn r64(x: f64, m: u32) -> f64 {
+            match m {
+                0 => x.round_ties_even(),
+                1 => x.ceil(),
+                2 => x.floor(),
+                3 => x.trunc(),
+                _ => x.round(),
+            }
+        }
+        fn r32(x: f32, m: u32) -> f32 {
+            match m {
+                0 => x.round_ties_even(),
+                1 => x.ceil(),
+                2 => x.floor(),
+                3 => x.trunc(),
+                _ => x.round(),
+            }
+        }
+        if dbl {
+            r64(f64::from_bits(a), rmode).to_bits()
+        } else {
+            u64::from(r32(f32::from_bits(a as u32), rmode).to_bits())
+        }
+    }
+
+    /// FP to integer, saturating, NaN to 0.
+    fn to_int(&self, a: u64, dbl: bool, rmode: u32, signed: bool, size64: bool, fbits: u32) -> u64 {
+        let mut x = Self::to_f64(a, dbl);
+        if fbits > 0 {
+            x *= (2.0f64).powi(fbits as i32);
+        }
+        // Single-precision values are exact as f64, so rounding there is
+        // the same.
+        let x = match rmode {
+            0 => x.round_ties_even(),
+            1 => x.ceil(),
+            2 => x.floor(),
+            3 => x.trunc(),
+            _ => x.round(),
+        };
+        match (signed, size64) {
+            (true, true) => x as i64 as u64,
+            (true, false) => x as i32 as u32 as u64,
+            (false, true) => x as u64,
+            (false, false) => x as u32 as u64,
+        }
+    }
+
+    fn from_int(v: u64, signed: bool, size64: bool, dbl: bool, fbits: u32) -> u64 {
+        let scale = (2.0f64).powi(-(fbits as i32));
+        if dbl {
+            let x = match (signed, size64) {
+                (true, true) => v as i64 as f64,
+                (true, false) => v as u32 as i32 as f64,
+                (false, true) => v as f64,
+                (false, false) => v as u32 as f64,
+            };
+            (if fbits > 0 { x * scale } else { x }).to_bits()
+        } else {
+            let x = match (signed, size64) {
+                (true, true) => v as i64 as f32,
+                (true, false) => v as u32 as i32 as f32,
+                (false, true) => v as f32,
+                (false, false) => v as u32 as f32,
+            };
+            u64::from((if fbits > 0 { x * scale as f32 } else { x }).to_bits())
+        }
+    }
+}
+
+/// Half precision to single.
+fn f16_to_f32(h: u16) -> f32 {
+    let sign = u32::from(h >> 15) << 31;
+    let exp = u32::from((h >> 10) & 0x1F);
+    let frac = u32::from(h & 0x3FF);
+    let bits = match exp {
+        0 if frac == 0 => sign,
+        0 => {
+            // Subnormal: normalise.
+            let mut e = 127 - 15 + 1;
+            let mut f = frac;
+            while f & 0x400 == 0 {
+                f <<= 1;
+                e -= 1;
+            }
+            sign | ((e as u32) << 23) | ((f & 0x3FF) << 13)
+        }
+        0x1F => sign | 0x7F80_0000 | (frac << 13) | if frac != 0 { 0x40_0000 } else { 0 },
+        _ => sign | ((exp + 127 - 15) << 23) | (frac << 13),
+    };
+    f32::from_bits(bits)
+}
+
+/// Single to half precision, rounding to nearest even.
+fn f32_to_f16(x: f32) -> u16 {
+    let b = x.to_bits();
+    let sign = ((b >> 16) & 0x8000) as u16;
+    let exp = ((b >> 23) & 0xFF) as i32;
+    let frac = b & 0x7F_FFFF;
+    if exp == 0xFF {
+        return sign
+            | 0x7C00
+            | if frac != 0 {
+                0x200 | (frac >> 13) as u16
+            } else {
+                0
+            };
+    }
+    let e = exp - 127 + 15;
+    if e >= 0x1F {
+        return sign | 0x7C00;
+    }
+    if e <= 0 {
+        if e < -10 {
+            return sign;
+        }
+        let m = frac | 0x80_0000;
+        let shift = (14 - e) as u32;
+        let mut h = m >> shift;
+        let rem = m & ((1 << shift) - 1);
+        let half = 1 << (shift - 1);
+        if rem > half || (rem == half && h & 1 == 1) {
+            h += 1;
+        }
+        return sign | h as u16;
+    }
+    let mut h = ((e as u32) << 10) | (frac >> 13);
+    let rem = frac & 0x1FFF;
+    if rem > 0x1000 || (rem == 0x1000 && h & 1 == 1) {
+        h += 1;
+    }
+    sign | h as u16
+}
+
+/// AdvSIMDExpandImm.
+fn expand_imm(op: u32, cmode: u32, imm8: u64) -> u64 {
+    let rep32 = |x: u64| x | (x << 32);
+    let rep16 = |x: u64| rep32(x | (x << 16));
+    match cmode >> 1 {
+        0 => rep32(imm8),
+        1 => rep32(imm8 << 8),
+        2 => rep32(imm8 << 16),
+        3 => rep32(imm8 << 24),
+        4 => rep16(imm8),
+        5 => rep16(imm8 << 8),
+        6 => {
+            if cmode & 1 == 0 {
+                rep32((imm8 << 8) | 0xFF)
+            } else {
+                rep32((imm8 << 16) | 0xFFFF)
+            }
+        }
+        _ => match (cmode & 1, op) {
+            (0, 0) => imm8 * 0x0101_0101_0101_0101,
+            (0, _) => (0..8).fold(0, |acc, k| {
+                acc | if (imm8 >> k) & 1 == 1 {
+                    0xFF << (8 * k)
+                } else {
+                    0
+                }
+            }),
+            (_, 0) => rep32(vfp_expand(imm8, false)),
+            _ => vfp_expand(imm8, true),
+        },
+    }
+}
+
+/// VFPExpandImm: an 8-bit FP immediate.
+fn vfp_expand(imm8: u64, dbl: bool) -> u64 {
+    let sign = (imm8 >> 7) & 1;
+    let b6 = (imm8 >> 6) & 1;
+    let low = (imm8 >> 4) & 3;
+    if dbl {
+        let exp = ((b6 ^ 1) << 10) | (if b6 == 1 { 0xFF } else { 0 } << 2) | low;
+        (sign << 63) | (exp << 52) | ((imm8 & 0xF) << 48)
+    } else {
+        let exp = ((b6 ^ 1) << 7) | (if b6 == 1 { 0x1F } else { 0 } << 2) | low;
+        (sign << 31) | (exp << 23) | ((imm8 & 0xF) << 19)
+    }
+}
+
+impl Cpu {
+    fn fp(&self) -> Fp {
+        Fp {
+            dn: (self.fpcr >> 25) & 1 == 1,
+            rmode: ((self.fpcr >> 22) & 3) as u32,
+        }
+    }
+
+    fn vreg(&self, r: u32) -> u128 {
+        self.v[r as usize]
+    }
+
+    /// Writes a vector result: the upper half is zeroed for 64-bit ones.
+    fn set_vreg(&mut self, r: u32, v: u128, q: bool) {
+        self.v[r as usize] = if q { v } else { v & u128::from(u64::MAX) };
+    }
+
+    /// Writes a scalar: the rest of the register is zeroed.
+    fn set_scalar(&mut self, r: u32, v: u64, esize: u32) {
+        self.v[r as usize] = u128::from(v & ones(esize));
+    }
+
+    fn scalar(&self, r: u32, esize: u32) -> u64 {
+        (self.v[r as usize] as u64) & ones(esize)
+    }
+
+    fn read_vec(&mut self, va: u64, bytes: usize) -> Result<u128, Exception> {
+        Ok(match bytes {
+            16 => {
+                u128::from(self.read(va, 8)?)
+                    | (u128::from(self.read(va.wrapping_add(8), 8)?) << 64)
+            }
+            n => u128::from(self.read(va, n)?),
+        })
+    }
+
+    fn write_vec(&mut self, va: u64, bytes: usize, v: u128) -> Exec {
+        match bytes {
+            16 => {
+                self.write(va, 8, v as u64)?;
+                self.write(va.wrapping_add(8), 8, (v >> 64) as u64)
+            }
+            n => self.write(va, n, v as u64),
+        }
+    }
+
+    // ---- loads and stores ----
+
+    pub(crate) fn simd_load_store(&mut self, i: u32) -> Exec {
+        let rt = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        if bit(i, 31) == 0 && bits(i, 29, 24) == 0b001100 {
+            return self.ld_st_multiple(i);
+        }
+        if bit(i, 31) == 0 && bits(i, 29, 24) == 0b001101 {
+            return self.ld_st_single(i);
+        }
+        if bits(i, 29, 27) == 0b011 && bits(i, 25, 24) == 0 {
+            // LDR (literal) S/D/Q.
+            let bytes = match bits(i, 31, 30) {
+                0 => 4,
+                1 => 8,
+                2 => 16,
+                _ => return undef(),
+            };
+            let addr = self
+                .pc
+                .wrapping_add(sext(u64::from(bits(i, 23, 5)) << 2, 21));
+            let v = self.read_vec(addr, bytes)?;
+            self.v[rt as usize] = v;
+            return Ok(());
+        }
+        if bits(i, 29, 27) == 0b101 {
+            // LDP/STP S/D/Q.
+            let bytes: usize = match bits(i, 31, 30) {
+                0 => 4,
+                1 => 8,
+                2 => 16,
+                _ => return undef(),
+            };
+            let l = bit(i, 22) == 1;
+            let rt2 = bits(i, 14, 10);
+            let off = sext(u64::from(bits(i, 21, 15)), 7).wrapping_mul(bytes as u64);
+            let base = self.xsp(rn);
+            let (addr, wb) = match bits(i, 24, 23) {
+                0 | 2 => (base.wrapping_add(off), None),
+                1 => (base, Some(base.wrapping_add(off))),
+                _ => (base.wrapping_add(off), Some(base.wrapping_add(off))),
+            };
+            if l {
+                let a = self.read_vec(addr, bytes)?;
+                let b = self.read_vec(addr.wrapping_add(bytes as u64), bytes)?;
+                self.v[rt as usize] = a;
+                self.v[rt2 as usize] = b;
+            } else {
+                let (a, b) = (self.vreg(rt), self.vreg(rt2));
+                self.write_vec(addr, bytes, a)?;
+                self.write_vec(addr.wrapping_add(bytes as u64), bytes, b)?;
+            }
+            if let Some(w) = wb {
+                self.set_xsp(rn, w, true);
+            }
+            return Ok(());
+        }
+        if bits(i, 29, 27) == 0b111 {
+            let size = bits(i, 31, 30);
+            let opc = bits(i, 23, 22);
+            let (bytes, load) = match (size, opc) {
+                (0, 2) => (16usize, false),
+                (0, 3) => (16, true),
+                (s, 0) => (1usize << s, false),
+                (s, 1) => (1usize << s, true),
+                _ => return undef(),
+            };
+            let scale = bytes.trailing_zeros();
+            let (addr, wb) = if bit(i, 24) == 1 {
+                (
+                    self.xsp(rn)
+                        .wrapping_add(u64::from(bits(i, 21, 10)) << scale),
+                    None,
+                )
+            } else if bit(i, 21) == 0 {
+                let imm = sext(u64::from(bits(i, 20, 12)), 9);
+                let base = self.xsp(rn);
+                match bits(i, 11, 10) {
+                    0 => (base.wrapping_add(imm), None),
+                    1 => (base, Some(base.wrapping_add(imm))),
+                    3 => (base.wrapping_add(imm), Some(base.wrapping_add(imm))),
+                    _ => return undef(),
+                }
+            } else if bits(i, 11, 10) == 2 {
+                let option = bits(i, 15, 13);
+                if option & 2 == 0 {
+                    return undef();
+                }
+                let shift = if bit(i, 12) == 1 { scale } else { 0 };
+                let off = extend(self.xr(bits(i, 20, 16)), option, shift);
+                (self.xsp(rn).wrapping_add(off), None)
+            } else {
+                return undef();
+            };
+            if load {
+                let v = self.read_vec(addr, bytes)?;
+                self.v[rt as usize] = v;
+            } else {
+                let v = self.vreg(rt);
+                self.write_vec(addr, bytes, v)?;
+            }
+            if let Some(w) = wb {
+                self.set_xsp(rn, w, true);
+            }
+            return Ok(());
+        }
+        undef()
+    }
+
+    /// LD1-LD4 / ST1-ST4 (multiple structures).
+    fn ld_st_multiple(&mut self, i: u32) -> Exec {
+        let q = bit(i, 30) == 1;
+        let l = bit(i, 22) == 1;
+        let post = bit(i, 23) == 1;
+        if bit(i, 21) != 0 || (!post && bits(i, 20, 16) != 0) {
+            return undef();
+        }
+        let (rpt, selem) = match bits(i, 15, 12) {
+            0b0000 => (1, 4),
+            0b0010 => (4, 1),
+            0b0100 => (1, 3),
+            0b0110 => (3, 1),
+            0b0111 => (1, 1),
+            0b1000 => (1, 2),
+            0b1010 => (2, 1),
+            _ => return undef(),
+        };
+        let size = bits(i, 11, 10);
+        if size == 3 && !q && selem > 1 {
+            return undef();
+        }
+        let esize = 8u32 << size;
+        let ebytes = (esize / 8) as u64;
+        let elements = if q { 128 / esize } else { 64 / esize } as usize;
+        let rt = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        let base = self.xsp(rn);
+        let mut addr = base;
+        let mut regs: Vec<u128> = (0..4).map(|k| self.vreg((rt + k) % 32)).collect();
+        for r in 0..rpt {
+            for e in 0..elements {
+                for s in 0..selem {
+                    let idx = ((r + s) % 4) as usize;
+                    if l {
+                        let v = self.read(addr, ebytes as usize)?;
+                        regs[idx] = set_elem(regs[idx], esize, e, v);
+                    } else {
+                        let v = elem(regs[idx], esize, e);
+                        self.write(addr, ebytes as usize, v)?;
+                    }
+                    addr = addr.wrapping_add(ebytes);
+                }
+            }
+        }
+        if l {
+            for k in 0..(rpt * selem) {
+                self.set_vreg((rt + k) % 32, regs[k as usize], q);
+            }
+        }
+        if post {
+            let rm = bits(i, 20, 16);
+            let inc = if rm == 31 {
+                addr.wrapping_sub(base)
+            } else {
+                self.xr(rm)
+            };
+            self.set_xsp(rn, base.wrapping_add(inc), true);
+        }
+        Ok(())
+    }
+
+    /// LD1-LD4 / ST1-ST4 (single structure, one lane) and LD1R-LD4R.
+    fn ld_st_single(&mut self, i: u32) -> Exec {
+        let q = bit(i, 30) == 1;
+        let l = bit(i, 22) == 1;
+        let r = bit(i, 21);
+        let post = bit(i, 23) == 1;
+        if !post && bits(i, 20, 16) != 0 {
+            return undef();
+        }
+        let opcode = bits(i, 15, 13);
+        let s = bit(i, 12);
+        let size = bits(i, 11, 10);
+        let selem = (((opcode & 1) << 1) | r) + 1;
+        let qs = (u32::from(q) << 3) | (s << 2) | size;
+        let (esize, index, replicate) = match opcode >> 1 {
+            0 => (8u32, qs as usize, false),
+            1 if size & 1 == 0 => (16, (qs >> 1) as usize, false),
+            2 if size == 0 => (32, (qs >> 2) as usize, false),
+            2 if size == 1 && s == 0 => (64, (qs >> 3) as usize, false),
+            3 if l && s == 0 => (8 << size, 0, true),
+            _ => return undef(),
+        };
+        let ebytes = u64::from(esize / 8);
+        let rt = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        let base = self.xsp(rn);
+        let mut addr = base;
+        for k in 0..selem {
+            let reg = (rt + k) % 32;
+            if replicate {
+                let v = self.read(addr, ebytes as usize)?;
+                let mut out = 0u128;
+                for e in 0..(128 / esize) as usize {
+                    out = set_elem(out, esize, e, v);
+                }
+                self.set_vreg(reg, out, q);
+            } else if l {
+                let v = self.read(addr, ebytes as usize)?;
+                let cur = self.vreg(reg);
+                self.v[reg as usize] = set_elem(cur, esize, index, v);
+            } else {
+                let v = elem(self.vreg(reg), esize, index);
+                self.write(addr, ebytes as usize, v)?;
+            }
+            addr = addr.wrapping_add(ebytes);
+        }
+        if post {
+            let rm = bits(i, 20, 16);
+            let inc = if rm == 31 {
+                addr.wrapping_sub(base)
+            } else {
+                self.xr(rm)
+            };
+            self.set_xsp(rn, base.wrapping_add(inc), true);
+        }
+        Ok(())
+    }
+
+    // ---- data processing ----
+
+    pub(crate) fn simd_dp(&mut self, i: u32) -> Exec {
+        // Scalar FP and FP/integer conversions: x0x11110 ...
+        if i & 0x5F00_0000 == 0x1E00_0000 {
+            return self.fp_scalar(i);
+        }
+        if i & 0xFF00_0000 == 0x1F00_0000 {
+            return self.fp_3src(i);
+        }
+        if bit(i, 31) != 0 {
+            return undef();
+        }
+        let scalar = bit(i, 28) == 1;
+        if i & 0x9FE0_8400 == 0x0E00_0400 {
+            return self.simd_copy(i);
+        }
+        if i & 0xDFE0_8400 == 0x5E00_0400 {
+            // Scalar DUP (element): MOV Bd/Hd/Sd/Dd, Vn.T[i].
+            let imm5 = bits(i, 20, 16);
+            let size = imm5.trailing_zeros();
+            if size > 3 {
+                return undef();
+            }
+            let esize = 8 << size;
+            let v = elem(
+                self.vreg(bits(i, 9, 5)),
+                esize,
+                (imm5 >> (size + 1)) as usize,
+            );
+            self.set_scalar(bits(i, 4, 0), v, esize);
+            return Ok(());
+        }
+        if i & 0x9FF8_0400 == 0x0F00_0400 {
+            return self.simd_mod_imm(i);
+        }
+        if i & 0x9F80_0400 == 0x0F00_0400 || i & 0xDF80_0400 == 0x5F00_0400 {
+            return self.simd_shift_imm(i, scalar);
+        }
+        if i & 0xBF20_8C00 == 0x0E00_0000 {
+            return self.simd_tbl(i);
+        }
+        if i & 0xBF20_8C00 == 0x0E00_0800 {
+            return self.simd_permute(i);
+        }
+        if i & 0xBFE0_8400 == 0x2E00_0000 {
+            // EXT
+            let q = bit(i, 30) == 1;
+            let imm4 = bits(i, 14, 11);
+            let n = self.vreg(bits(i, 9, 5));
+            let m = self.vreg(bits(i, 20, 16));
+            let r = if q {
+                if imm4 == 0 {
+                    n
+                } else {
+                    (n >> (8 * imm4)) | (m << (128 - 8 * imm4))
+                }
+            } else {
+                if imm4 > 7 {
+                    return undef();
+                }
+                let n = n & u128::from(u64::MAX);
+                let m = m & u128::from(u64::MAX);
+                ((n | (m << 64)) >> (8 * imm4)) & u128::from(u64::MAX)
+            };
+            self.set_vreg(bits(i, 4, 0), r, q);
+            return Ok(());
+        }
+        if i & 0x9F20_0400 == 0x0E20_0400 || i & 0xDF20_0400 == 0x5E20_0400 {
+            return self.simd_three_same(i, scalar);
+        }
+        if i & 0x9F3E_0C00 == 0x0E20_0800 || i & 0xDF3E_0C00 == 0x5E20_0800 {
+            return self.simd_two_misc(i, scalar);
+        }
+        if i & 0x9F3E_0C00 == 0x0E30_0800 {
+            return self.simd_across(i);
+        }
+        if i & 0xDF3E_0C00 == 0x5E30_0800 {
+            return self.simd_scalar_pairwise(i);
+        }
+        if i & 0x9F20_0C00 == 0x0E20_0000 {
+            return self.simd_three_diff(i);
+        }
+        if i & 0x9F00_0400 == 0x0F00_0000 || i & 0xDF00_0400 == 0x5F00_0000 {
+            return self.simd_by_element(i, scalar);
+        }
+        undef()
+    }
+
+    fn fp_type(i: u32) -> Result<bool, Exception> {
+        match bits(i, 23, 22) {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => undef(),
+        }
+    }
+
+    fn fp_scalar(&mut self, i: u32) -> Exec {
+        let rd = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        let rm = bits(i, 20, 16);
+        let fp = self.fp();
+        if bit(i, 21) == 0 {
+            // Conversion to/from fixed point.
+            let dbl = Self::fp_type(i)?;
+            let sf = bit(i, 31) == 1;
+            let scale = bits(i, 15, 10);
+            let fbits = 64 - scale;
+            if !sf && scale < 32 {
+                return undef();
+            }
+            let esize = if dbl { 64 } else { 32 };
+            match bits(i, 20, 16) {
+                0b00010 | 0b00011 => {
+                    let v = Fp::from_int(self.xr(rn), bits(i, 20, 16) == 2, sf, dbl, fbits);
+                    self.set_scalar(rd, v, esize);
+                }
+                0b11000 | 0b11001 => {
+                    let v = fp.to_int(
+                        self.scalar(rn, esize),
+                        dbl,
+                        3,
+                        bits(i, 20, 16) == 0b11000,
+                        sf,
+                        fbits,
+                    );
+                    self.set_x(rd, v, sf);
+                }
+                _ => return undef(),
+            }
+            return Ok(());
+        }
+        match bits(i, 11, 10) {
+            0 => {
+                if bits(i, 15, 10) == 0 {
+                    return self.fp_int_conv(i);
+                }
+                if bits(i, 14, 10) == 0b10000 {
+                    return self.fp_1src(i);
+                }
+                if bits(i, 13, 10) == 0b1000 {
+                    // FCMP / FCMPE
+                    let dbl = Self::fp_type(i)?;
+                    let esize = if dbl { 64 } else { 32 };
+                    let a = self.scalar(rn, esize);
+                    let b = if bit(i, 3) == 1 {
+                        0
+                    } else {
+                        self.scalar(rm, esize)
+                    };
+                    self.nzcv = Fp::compare(a, b, dbl);
+                    return Ok(());
+                }
+                if bits(i, 12, 10) == 0b100 {
+                    // FMOV (scalar, immediate)
+                    let dbl = Self::fp_type(i)?;
+                    let v = vfp_expand(u64::from(bits(i, 20, 13)), dbl);
+                    self.set_scalar(rd, v, if dbl { 64 } else { 32 });
+                    return Ok(());
+                }
+                undef()
+            }
+            1 => {
+                // FCCMP / FCCMPE
+                let dbl = Self::fp_type(i)?;
+                let esize = if dbl { 64 } else { 32 };
+                if self.cond(bits(i, 15, 12)) {
+                    self.nzcv = Fp::compare(self.scalar(rn, esize), self.scalar(rm, esize), dbl);
+                } else {
+                    self.nzcv = bits(i, 3, 0);
+                }
+                Ok(())
+            }
+            2 => {
+                let dbl = Self::fp_type(i)?;
+                let esize = if dbl { 64 } else { 32 };
+                let a = self.scalar(rn, esize);
+                let b = self.scalar(rm, esize);
+                let r = match bits(i, 15, 12) {
+                    0 => fp.mul(a, b, dbl),
+                    1 => fp.div(a, b, dbl),
+                    2 => fp.add(a, b, dbl),
+                    3 => fp.sub(a, b, dbl),
+                    4 => fp.max_min(a, b, dbl, true, false),
+                    5 => fp.max_min(a, b, dbl, false, false),
+                    6 => fp.max_min(a, b, dbl, true, true),
+                    7 => fp.max_min(a, b, dbl, false, true),
+                    8 => fp.neg(fp.mul(a, b, dbl), dbl),
+                    _ => return undef(),
+                };
+                self.set_scalar(rd, r, esize);
+                Ok(())
+            }
+            _ => {
+                // FCSEL
+                let dbl = Self::fp_type(i)?;
+                let esize = if dbl { 64 } else { 32 };
+                let v = if self.cond(bits(i, 15, 12)) {
+                    self.scalar(rn, esize)
+                } else {
+                    self.scalar(rm, esize)
+                };
+                self.set_scalar(rd, v, esize);
+                Ok(())
+            }
+        }
+    }
+
+    fn fp_1src(&mut self, i: u32) -> Exec {
+        let rd = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        let ty = bits(i, 23, 22);
+        let opcode = bits(i, 20, 15);
+        let fp = self.fp();
+        // FCVT between precisions (half included).
+        if opcode & 0b111100 == 0b000100 {
+            let to = opcode & 3;
+            let src_size = match ty {
+                0 => 32,
+                1 => 64,
+                3 => 16,
+                _ => return undef(),
+            };
+            let a = self.scalar(rn, src_size);
+            // Through f64, which holds all three exactly.
+            let x: f64 = match ty {
+                0 => f64::from(f32::from_bits(a as u32)),
+                1 => f64::from_bits(a),
+                _ => f64::from(f16_to_f32(a as u16)),
+            };
+            let nan = x.is_nan();
+            let (v, size) = match to {
+                0 => {
+                    let r = if nan {
+                        if fp.dn {
+                            DEFAULT_NAN32
+                        } else {
+                            // Keep the top payload bits, quieted.
+                            let payload = match ty {
+                                1 => (a >> 29) & 0x3F_FFFF,
+                                _ => (a & 0x3FF) << 13,
+                            };
+                            ((a >> (src_size - 1)) & 1) << 31 | 0x7FC0_0000 | payload
+                        }
+                    } else {
+                        u64::from((x as f32).to_bits())
+                    };
+                    (r, 32)
+                }
+                1 => {
+                    let r = if nan {
+                        if fp.dn {
+                            DEFAULT_NAN64
+                        } else {
+                            let payload = match ty {
+                                0 => (a & 0x3F_FFFF) << 29,
+                                _ => (a & 0x3FF) << 42,
+                            };
+                            ((a >> (src_size - 1)) & 1) << 63 | 0x7FF8_0000_0000_0000 | payload
+                        }
+                    } else {
+                        x.to_bits()
+                    };
+                    (r, 64)
+                }
+                3 => (u64::from(f32_to_f16(x as f32)), 16),
+                _ => return undef(),
+            };
+            self.set_scalar(rd, v, size);
+            return Ok(());
+        }
+        let dbl = Self::fp_type(i)?;
+        let esize = if dbl { 64 } else { 32 };
+        let a = self.scalar(rn, esize);
+        let r = match opcode {
+            0 => a,
+            1 => fp.abs(a, dbl),
+            2 => fp.neg(a, dbl),
+            3 => fp.sqrt(a, dbl),
+            8 => fp.round_int(a, dbl, 0),
+            9 => fp.round_int(a, dbl, 1),
+            10 => fp.round_int(a, dbl, 2),
+            11 => fp.round_int(a, dbl, 3),
+            12 => fp.round_int(a, dbl, 4),
+            14 | 15 => fp.round_int(a, dbl, fp.rmode),
+            _ => return undef(),
+        };
+        self.set_scalar(rd, r, esize);
+        Ok(())
+    }
+
+    fn fp_int_conv(&mut self, i: u32) -> Exec {
+        let rd = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        let sf = bit(i, 31) == 1;
+        let ty = bits(i, 23, 22);
+        let rmode = bits(i, 20, 19);
+        let opcode = bits(i, 18, 16);
+        let fp = self.fp();
+        // FMOV between general and FP registers.
+        match (sf, ty, rmode, opcode) {
+            (false, 0, 0, 6) => {
+                let v = self.scalar(rn, 32);
+                self.set_x(rd, v, false);
+                return Ok(());
+            }
+            (false, 0, 0, 7) => {
+                let v = self.xr(rn);
+                self.set_scalar(rd, v, 32);
+                return Ok(());
+            }
+            (true, 1, 0, 6) => {
+                let v = self.scalar(rn, 64);
+                self.set_x(rd, v, true);
+                return Ok(());
+            }
+            (true, 1, 0, 7) => {
+                let v = self.xr(rn);
+                self.set_scalar(rd, v, 64);
+                return Ok(());
+            }
+            (true, 2, 1, 6) => {
+                let v = (self.vreg(rn) >> 64) as u64;
+                self.set_x(rd, v, true);
+                return Ok(());
+            }
+            (true, 2, 1, 7) => {
+                let cur = self.vreg(rd) & u128::from(u64::MAX);
+                self.v[rd as usize] = cur | (u128::from(self.xr(rn)) << 64);
+                return Ok(());
+            }
+            _ => {}
+        }
+        let dbl = match ty {
+            0 => false,
+            1 => true,
+            _ => return undef(),
+        };
+        let esize = if dbl { 64 } else { 32 };
+        let mode = match (rmode, opcode) {
+            (0, 0 | 1) => 0, // N: nearest even
+            (0, 4 | 5) => 4, // A: nearest, ties away
+            (1, 0 | 1) => 1, // P
+            (2, 0 | 1) => 2, // M
+            (3, 0 | 1) => 3, // Z
+            (0, 2 | 3) => {
+                let v = Fp::from_int(self.xr(rn), opcode == 2, sf, dbl, 0);
+                self.set_scalar(rd, v, esize);
+                return Ok(());
+            }
+            _ => return undef(),
+        };
+        let signed = opcode & 1 == 0;
+        let v = fp.to_int(self.scalar(rn, esize), dbl, mode, signed, sf, 0);
+        self.set_x(rd, v, sf);
+        Ok(())
+    }
+
+    fn fp_3src(&mut self, i: u32) -> Exec {
+        let dbl = Self::fp_type(i)?;
+        let esize = if dbl { 64 } else { 32 };
+        let fp = self.fp();
+        let a = self.scalar(bits(i, 14, 10), esize);
+        let n = self.scalar(bits(i, 9, 5), esize);
+        let m = self.scalar(bits(i, 20, 16), esize);
+        let r = match (bit(i, 21), bit(i, 15)) {
+            (0, 0) => fp.fma(a, n, m, dbl),                           // FMADD
+            (0, 1) => fp.fma(a, fp.neg(n, dbl), m, dbl),              // FMSUB
+            (1, 0) => fp.fma(fp.neg(a, dbl), fp.neg(n, dbl), m, dbl), // FNMADD
+            _ => fp.fma(fp.neg(a, dbl), n, m, dbl),                   // FNMSUB
+        };
+        self.set_scalar(bits(i, 4, 0), r, esize);
+        Ok(())
+    }
+
+    fn simd_copy(&mut self, i: u32) -> Exec {
+        let q = bit(i, 30) == 1;
+        let op = bit(i, 29);
+        let imm5 = bits(i, 20, 16);
+        let imm4 = bits(i, 14, 11);
+        let rd = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        let size = imm5.trailing_zeros();
+        if size > 3 {
+            return undef();
+        }
+        let esize = 8 << size;
+        let index = (imm5 >> (size + 1)) as usize;
+        let lanes = (if q { 128 } else { 64 } / esize) as usize;
+        match (op, imm4) {
+            (0, 0) => {
+                // DUP (element)
+                let v = elem(self.vreg(rn), esize, index);
+                let r = (0..lanes).fold(0u128, |acc, e| set_elem(acc, esize, e, v));
+                self.set_vreg(rd, r, q);
+            }
+            (0, 1) => {
+                // DUP (general)
+                let v = self.xr(rn);
+                let r = (0..lanes).fold(0u128, |acc, e| set_elem(acc, esize, e, v));
+                self.set_vreg(rd, r, q);
+            }
+            (0, 3) => {
+                // INS (general)
+                let cur = self.vreg(rd);
+                self.v[rd as usize] = set_elem(cur, esize, index, self.xr(rn));
+            }
+            (0, 5) => {
+                // SMOV
+                let v = sext_e(elem(self.vreg(rn), esize, index), esize) as u64;
+                self.set_x(rd, v, q);
+            }
+            (0, 7) => {
+                // UMOV
+                let v = elem(self.vreg(rn), esize, index);
+                self.set_x(rd, v, true);
+            }
+            (1, _) => {
+                // INS (element)
+                let src = (imm4 >> size) as usize;
+                let v = elem(self.vreg(rn), esize, src);
+                let cur = self.vreg(rd);
+                self.v[rd as usize] = set_elem(cur, esize, index, v);
+            }
+            _ => return undef(),
+        }
+        Ok(())
+    }
+
+    fn simd_mod_imm(&mut self, i: u32) -> Exec {
+        let q = bit(i, 30) == 1;
+        let op = bit(i, 29);
+        let cmode = bits(i, 15, 12);
+        let imm8 = u64::from((bits(i, 18, 16) << 5) | bits(i, 9, 5));
+        let rd = bits(i, 4, 0);
+        if cmode == 0xF && op == 1 && !q {
+            return undef();
+        }
+        let imm = expand_imm(op, cmode, imm8);
+        let imm128 = u128::from(imm) | (u128::from(imm) << 64);
+        let orr_bic = cmode & 1 == 1 && cmode < 12;
+        let r = if orr_bic {
+            let cur = self.vreg(rd);
+            if op == 0 {
+                cur | imm128
+            } else {
+                cur & !imm128
+            }
+        } else if op == 1 && cmode < 14 {
+            !imm128 // MVNI
+        } else {
+            imm128
+        };
+        self.set_vreg(rd, r, q);
+        Ok(())
+    }
+
+    fn simd_tbl(&mut self, i: u32) -> Exec {
+        let q = bit(i, 30) == 1;
+        let len = bits(i, 14, 13) as usize + 1;
+        let tbx = bit(i, 12) == 1;
+        let rn = bits(i, 9, 5);
+        let table: Vec<u8> = (0..len)
+            .flat_map(|k| self.vreg((rn + k as u32) % 32).to_le_bytes())
+            .collect();
+        let idx = self.vreg(bits(i, 20, 16)).to_le_bytes();
+        let rd = bits(i, 4, 0);
+        let mut out = self.vreg(rd).to_le_bytes();
+        let n = if q { 16 } else { 8 };
+        for k in 0..n {
+            let j = idx[k] as usize;
+            if j < table.len() {
+                out[k] = table[j];
+            } else if !tbx {
+                out[k] = 0;
+            }
+        }
+        self.set_vreg(rd, u128::from_le_bytes(out), q);
+        Ok(())
+    }
+
+    fn simd_permute(&mut self, i: u32) -> Exec {
+        let q = bit(i, 30) == 1;
+        let size = bits(i, 23, 22);
+        if size == 3 && !q {
+            return undef();
+        }
+        let esize = 8 << size;
+        let lanes = (if q { 128 } else { 64 } / esize) as usize;
+        let n = self.vreg(bits(i, 9, 5));
+        let m = self.vreg(bits(i, 20, 16));
+        let half = lanes / 2;
+        let mut r = 0u128;
+        let op = bits(i, 14, 12);
+        let part = (op >> 2) as usize; // 0: first, 1: second
+        for e in 0..lanes {
+            let v = match op & 3 {
+                1 => {
+                    // UZP: even (or odd) elements of n:m
+                    let src = 2 * e + part;
+                    if src < lanes {
+                        elem(n, esize, src)
+                    } else {
+                        elem(m, esize, src - lanes)
+                    }
+                }
+                2 => {
+                    // TRN
+                    let pair = e / 2;
+                    if e % 2 == 0 {
+                        elem(n, esize, 2 * pair + part)
+                    } else {
+                        elem(m, esize, 2 * pair + part)
+                    }
+                }
+                3 => {
+                    // ZIP
+                    let base = part * half;
+                    if e % 2 == 0 {
+                        elem(n, esize, base + e / 2)
+                    } else {
+                        elem(m, esize, base + e / 2)
+                    }
+                }
+                _ => return undef(),
+            };
+            r = set_elem(r, esize, e, v);
+        }
+        self.set_vreg(bits(i, 4, 0), r, q);
+        Ok(())
+    }
+}
+
+mod vector;

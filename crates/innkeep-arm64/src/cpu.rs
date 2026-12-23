@@ -15,6 +15,7 @@ use crate::Bus;
 pub mod ec {
     pub const UNKNOWN: u32 = 0x00;
     pub const WFX: u32 = 0x01;
+    pub const FP: u32 = 0x07;
     pub const SVC: u32 = 0x15;
     pub const HVC: u32 = 0x16;
     pub const SMC: u32 = 0x17;
@@ -149,6 +150,10 @@ pub struct Cpu {
     pub cntkctl: u64,
     pub mdscr: u64,
     pub csselr: u64,
+    /// FP/SIMD registers V0-V31.
+    pub v: [u128; 32],
+    pub fpcr: u64,
+    pub fpsr: u64,
     vtimer: Timer,
     ptimer: Timer,
     /// Address of the exclusive monitor, if armed.
@@ -177,7 +182,7 @@ pub struct Exception {
 }
 
 impl Exception {
-    fn undefined() -> Self {
+    pub(crate) fn undefined() -> Self {
         Self {
             ec: ec::UNKNOWN,
             iss: 0,
@@ -187,22 +192,22 @@ impl Exception {
     }
 }
 
-type Exec = Result<(), Exception>;
+pub(crate) type Exec = Result<(), Exception>;
 
-fn sext(v: u64, bits: u32) -> u64 {
+pub(crate) fn sext(v: u64, bits: u32) -> u64 {
     let s = 64 - bits;
     (((v << s) as i64) >> s) as u64
 }
 
-fn bit(i: u32, n: u32) -> u32 {
+pub(crate) fn bit(i: u32, n: u32) -> u32 {
     (i >> n) & 1
 }
 
-fn bits(i: u32, hi: u32, lo: u32) -> u32 {
+pub(crate) fn bits(i: u32, hi: u32, lo: u32) -> u32 {
     (i >> lo) & ((1u32 << (hi - lo + 1)) - 1)
 }
 
-fn ones(n: u32) -> u64 {
+pub(crate) fn ones(n: u32) -> u64 {
     if n >= 64 {
         u64::MAX
     } else {
@@ -319,6 +324,9 @@ impl Cpu {
             cntkctl: 0,
             mdscr: 0,
             csselr: 0,
+            v: [0; 32],
+            fpcr: 0,
+            fpsr: 0,
             vtimer: Timer::default(),
             ptimer: Timer::default(),
             exclusive: None,
@@ -337,7 +345,7 @@ impl Cpu {
 
     /// Xn, with 31 reading as zero.
     #[inline]
-    fn xr(&self, r: u32) -> u64 {
+    pub(crate) fn xr(&self, r: u32) -> u64 {
         if r == 31 {
             0
         } else {
@@ -347,7 +355,7 @@ impl Cpu {
 
     /// Writes Xn (64 bits) or Wn (zero-extended); 31 is discarded.
     #[inline]
-    fn set_x(&mut self, r: u32, v: u64, sf: bool) {
+    pub(crate) fn set_x(&mut self, r: u32, v: u64, sf: bool) {
         if r != 31 {
             self.x[r as usize] = if sf { v } else { v as u32 as u64 };
         }
@@ -371,7 +379,7 @@ impl Cpu {
 
     /// Xn or SP for register 31.
     #[inline]
-    fn xsp(&self, r: u32) -> u64 {
+    pub(crate) fn xsp(&self, r: u32) -> u64 {
         if r == 31 {
             self.sp()
         } else {
@@ -380,7 +388,7 @@ impl Cpu {
     }
 
     #[inline]
-    fn set_xsp(&mut self, r: u32, v: u64, sf: bool) {
+    pub(crate) fn set_xsp(&mut self, r: u32, v: u64, sf: bool) {
         let v = if sf { v } else { v as u32 as u64 };
         if r == 31 {
             self.set_sp(v);
@@ -389,7 +397,7 @@ impl Cpu {
         }
     }
 
-    fn cond(&self, c: u32) -> bool {
+    pub(crate) fn cond(&self, c: u32) -> bool {
         let n = self.nzcv & 8 != 0;
         let z = self.nzcv & 4 != 0;
         let cf = self.nzcv & 2 != 0;
@@ -662,6 +670,10 @@ impl Cpu {
             0b1010 | 0b1011 => return self.branch_sys(i),
             0b0100 | 0b0110 | 0b1100 | 0b1110 => self.load_store(i)?,
             0b0101 | 0b1101 => self.dp_reg(i)?,
+            0b0111 | 0b1111 => {
+                self.check_fp()?;
+                self.simd_dp(i)?;
+            }
             _ => return Err(Exception::undefined()),
         }
         self.pc = self.pc.wrapping_add(4);
@@ -978,6 +990,8 @@ impl Cpu {
                 | reg::TPIDRRO_EL0
                 | reg::CTR_EL0
                 | reg::DCZID_EL0
+                | reg::FPCR
+                | reg::FPSR
         ) || (matches!(r, reg::CNTVCT_EL0 | reg::CNTFRQ_EL0 | reg::CNTVCTSS_EL0)
             && self.cntkctl & 2 != 0)
             || (matches!(r, reg::CNTPCT_EL0 | reg::CNTPCTSS_EL0) && self.cntkctl & 1 != 0)
@@ -1054,7 +1068,9 @@ impl Cpu {
             reg::MIDR_EL1 => 0x410F_D083, // Cortex-A72-like
             reg::MPIDR_EL1 => 0x8000_0000 | self.id as u64,
             reg::REVIDR_EL1 => 0,
-            reg::ID_AA64PFR0_EL1 => 0x00FF_0011, // EL0/EL1 AArch64; no FP/SIMD yet
+            reg::ID_AA64PFR0_EL1 => 0x0000_0011, // EL0/EL1 AArch64, FP and AdvSIMD
+            reg::FPCR => self.fpcr,
+            reg::FPSR => self.fpsr,
             reg::ID_AA64DFR0_EL1 => 0x6,
             reg::ID_AA64MMFR0_EL1 => 0x0F00_0021, // 4K pages, 16-bit ASIDs, 36-bit PA
             reg::CTR_EL0 => 0xB444_C004,          // 64-byte lines, no cache maintenance needed
@@ -1145,6 +1161,8 @@ impl Cpu {
             reg::TPIDR_EL0 => self.tpidr_el0 = v,
             reg::TPIDRRO_EL0 => self.tpidrro_el0 = v,
             reg::CNTKCTL_EL1 => self.cntkctl = v,
+            reg::FPCR => self.fpcr = v & 0x07FF_9F00,
+            reg::FPSR => self.fpsr = v & 0xF800_009F,
             reg::MDSCR_EL1 => self.mdscr = v,
             reg::CSSELR_EL1 => self.csselr = v,
             reg::CNTV_TVAL_EL0 => self.timer_msr(true, 0, v),
@@ -1174,13 +1192,31 @@ impl Cpu {
         }
     }
 
+    /// CPACR_EL1.FPEN: FP/SIMD may trap to EL1.
+    pub(crate) fn check_fp(&self) -> Exec {
+        let fpen = (self.cpacr >> 20) & 3;
+        let trapped = match fpen {
+            3 => false,
+            1 => self.el == 0,
+            _ => true,
+        };
+        if trapped {
+            return Err(Exception {
+                ec: ec::FP,
+                iss: 0x1E0_0000,
+                far: None,
+                next: false,
+            });
+        }
+        Ok(())
+    }
+
     // ---- loads and stores ----
 
     fn load_store(&mut self, i: u32) -> Exec {
-        let v = bit(i, 26) == 1;
-        if v {
-            // FP/SIMD loads and stores: not supported yet.
-            return Err(Exception::undefined());
+        if bit(i, 26) == 1 {
+            self.check_fp()?;
+            return self.simd_load_store(i);
         }
         let rt = bits(i, 4, 0);
         let rn = bits(i, 9, 5);
@@ -1688,7 +1724,7 @@ fn shift(v: u64, kind: u32, amount: u32, size: u32) -> u64 {
 }
 
 /// ExtendReg: UXTB..SXTX, then shifted left.
-fn extend(v: u64, option: u32, shift: u32) -> u64 {
+pub(crate) fn extend(v: u64, option: u32, shift: u32) -> u64 {
     let e = match option {
         0 => v & 0xFF,
         1 => v & 0xFFFF,
