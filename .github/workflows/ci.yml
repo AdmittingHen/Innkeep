@@ -218,6 +218,7 @@ jobs:
         run: |
           set -o pipefail
           sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true
+          find /lib/modules/$(uname -r) \( -name 'dummy_hcd*' -o -name 'g_mass_storage*' -o -name 'vhci*' \) || true
           if ! sudo modprobe dummy_hcd 2>/dev/null; then
             echo "::notice::no dummy_hcd on this runner kernel; skipping the passthrough test"
             exit 0

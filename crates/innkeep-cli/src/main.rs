@@ -1117,16 +1117,16 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
                 .map_err(|e| format!("cannot open USB disk {file}: {e}"))?;
             usb.push(Box::new(disk));
         }
-        for spec in &args.usb_host {
-            #[cfg(target_os = "linux")]
-            {
-                let dev = usbhost::HostDevice::open(&usbhost::find(spec)?)?;
-                usb.push(Box::new(dev));
-            }
-            #[cfg(not(target_os = "linux"))]
+        #[cfg(not(target_os = "linux"))]
+        if let Some(spec) = args.usb_host.first() {
             return Err(format!(
                 "--usb-host {spec}: passing host USB devices through works on Linux hosts only so far"
             ));
+        }
+        #[cfg(target_os = "linux")]
+        for spec in &args.usb_host {
+            let dev = usbhost::HostDevice::open(&usbhost::find(spec)?)?;
+            usb.push(Box::new(dev));
         }
         for (port, name) in devices.add_usb(usb)? {
             eprintln!("[innkeep] USB port {port}: {name}");
