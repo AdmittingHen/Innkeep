@@ -312,3 +312,57 @@ pub(crate) unsafe extern "C" fn store(cpu: *mut Cpu, va: u64, value: u64, info: 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    use crate::cpu::{Cpu, CpuIrq, Stop};
+
+    struct NoIrq;
+    impl CpuIrq for NoIrq {
+        fn timer(&self, _cpu: usize, _virtual_timer: bool, _level: bool) {}
+        fn irq_pending(&self, _cpu: usize) -> bool {
+            false
+        }
+    }
+
+    /// A loop with flags, post-indexed stores, a call, an FP instruction
+    /// (through the interpreter) and a division by zero, run by the JIT
+    /// with the MMU off.
+    #[test]
+    fn runs_a_program() {
+        const PROGRAM: [u32; 15] = [
+            0xd2800000, 0xd2800c81, 0xd2840002, 0x8b010000, 0xf8008440, 0xf1000421, 0x54ffffa1,
+            0xf85f8043, 0x94000005, 0x9e670060, 0x9e660005, 0x9ac10886, 0xd503207f, 0xd37ff864,
+            0xd65f03c0,
+        ];
+        let mem = Arc::new(innkeep_core::memory::GuestMemory::new(1 << 20).unwrap());
+        for (k, w) in PROGRAM.iter().enumerate() {
+            mem.write(0x1000 + 4 * k as u64, &w.to_le_bytes()).unwrap();
+        }
+        let bus = Arc::new(crate::Bus::new(
+            Arc::clone(&mem),
+            innkeep_core::bus::MmioBus::new(),
+            false,
+        ));
+        let mut cpu = Cpu::new(0, bus, Arc::new(NoIrq), Instant::now());
+        if cpu.jit.is_none() {
+            return; // INNKEEP_ARM_JIT=0
+        }
+        cpu.pc = 0x1000;
+        cpu.cpacr = 3 << 20;
+        assert_eq!(cpu.run(1_000_000), Some(Stop::Wfi));
+        assert_eq!(cpu.x[0], 5050);
+        assert_eq!(cpu.x[2], 0x2000 + 800);
+        assert_eq!(cpu.x[3], 5050);
+        assert_eq!(cpu.x[4], 10100);
+        assert_eq!(cpu.x[5], 5050);
+        assert_eq!(cpu.x[6], 0); // x/0 = 0
+        let mut b = [0u8; 8];
+        mem.read(0x2000, &mut b).unwrap();
+        assert_eq!(u64::from_le_bytes(b), 100);
+        assert_eq!(cpu.pc, 0x1034);
+    }
+}

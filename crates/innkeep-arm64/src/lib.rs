@@ -75,7 +75,7 @@ unsafe impl Send for Bus {}
 unsafe impl Sync for Bus {}
 
 impl Bus {
-    fn new(memory: Arc<GuestMemory>, mmio: MmioBus, smp: bool) -> Self {
+    pub(crate) fn new(memory: Arc<GuestMemory>, mmio: MmioBus, smp: bool) -> Self {
         let pages = memory_pages(&memory);
         Self {
             ram: memory.host_address() as *mut u8,
