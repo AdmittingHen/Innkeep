@@ -225,7 +225,7 @@ jobs:
           if ! sudo modprobe dummy_hcd 2>/dev/null; then
             # Not shipped: build it (one file) against this kernel's headers.
             sudo apt-get install -y -q "linux-headers-$(uname -r)" > /dev/null 2>&1 || true
-            v=$(uname -r | cut -d. -f1,2); v=${v%.0}
+            v=$(uname -r | cut -d. -f1,2)
             mkdir -p /tmp/dh && echo 'obj-m := dummy_hcd.o' > /tmp/dh/Makefile
             curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/drivers/usb/gadget/udc/dummy_hcd.c?h=v$v" -o /tmp/dh/dummy_hcd.c || true
             make -s -C "/lib/modules/$(uname -r)/build" M=/tmp/dh modules > /tmp/dh/build.log 2>&1 || tail -5 /tmp/dh/build.log
