@@ -90,12 +90,21 @@ jobs:
           while read -r f; do
             b=$(basename "$f" .zst); zstd -qdc "$moddir/$f" > "/tmp/gpu/$b"; echo "$b" >> /tmp/gpu/gpu.order
           done < /tmp/gpu.list
+          # USB: the xHCI, storage and HID drivers (some may be built in).
+          python3 $GITHUB_WORKSPACE/tools/test-initramfs/moddeps.py "$moddir" xhci-pci usb-storage sd-mod usbhid hid-generic > /tmp/usb.list
+          cat /tmp/usb.list
+          mkdir -p /tmp/usb && : > /tmp/usb/usb.order
+          while read -r f; do
+            [ -n "$f" ] || continue
+            b=$(basename "$f" .zst); zstd -qdc "$moddir/$f" > "/tmp/usb/$b"; echo "$b" >> /tmp/usb/usb.order
+          done < /tmp/usb.list
       - name: Build the test initramfs
         run: |
           gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c -lm
           python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko /tmp/virtiofs.ko $(ls /tmp/fuse.ko 2>/dev/null) /tmp/snd/*.ko /tmp/snd/snd.order
           python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/plain.cpio
           python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/gpu.cpio /tmp/gpu/*.ko /tmp/gpu/gpu.order
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/usb.cpio $(ls /tmp/usb/*.ko 2>/dev/null) /tmp/usb/usb.order
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-guest
@@ -195,6 +204,16 @@ jobs:
           head -c 20 /tmp/gpu.ppm | head -2
           head -2 /tmp/gpu.ppm | tail -1 | grep -q "^1024 768"
           python3 tools/ppm2png.py /tmp/gpu.ppm /tmp/gpu-screen.png
+      - name: USB controller with a tablet and a USB disk
+        run: |
+          set -o pipefail
+          truncate -s 8M /tmp/usb.img
+          printf 'INNKEEP-USB-SECTOR00' | dd of=/tmp/usb.img conv=notrunc status=none
+          timeout 90 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/usb.cpio \
+            --usb-disk /tmp/usb.img < /dev/null 2>&1 | tee /tmp/usb.log
+          grep -a "usb\|xhci\|USB" /tmp/usb.log | head -30 || true
+          grep -q "INNKEEP-TEST: usb tablet: found" /tmp/usb.log
+          grep -q "INNKEEP-TEST: usb disk sector 0: INNKEEP-USB-SECTOR00" /tmp/usb.log
       - name: The same with the I/O APIC in userspace (split irqchip, as on Windows)
         run: |
           set -o pipefail

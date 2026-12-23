@@ -334,6 +334,37 @@ impl DeviceSetup {
         Ok(())
     }
 
+    /// Adds a USB 3 controller with these devices plugged in; returns
+    /// (port, device name) for each.
+    pub fn add_usb(
+        &mut self,
+        usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>>,
+    ) -> Result<Vec<(usize, String)>, String> {
+        if !self.uses_pci() {
+            return Err("USB needs PCI devices (drop --virtio mmio)".into());
+        }
+        let slot = self.next_pci_slot()?;
+        let mut xhci = innkeep_core::usb::xhci::Xhci::new(
+            Arc::clone(&self.memory),
+            Arc::clone(&self.irq),
+            PciBus::slot_window(slot),
+            PciBus::intx_irq(slot),
+        );
+        let mut ports = Vec::new();
+        for dev in usb {
+            let name = dev.name();
+            let port = xhci
+                .attach(dev)
+                .ok_or_else(|| format!("no free USB port for the {name}"))?;
+            ports.push((port, name));
+        }
+        self.pci
+            .lock()
+            .expect("pci lock")
+            .insert(slot, Box::new(xhci));
+        Ok(ports)
+    }
+
     pub fn add_ahci(&mut self, drives: Vec<Drive>) -> Result<(), String> {
         if !self.uses_pci() {
             return Err("SATA drives need PCI devices (drop --virtio mmio)".into());

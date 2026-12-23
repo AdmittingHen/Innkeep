@@ -55,6 +55,12 @@ pub struct VmConfig {
     /// Host folders shared with the guest.
     #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<Share>,
+    /// A USB 3 controller with a USB tablet (an exact pointer in any OS).
+    #[serde(default = "default_true")]
+    pub usb: bool,
+    /// Disk images plugged in as USB sticks.
+    #[serde(default, rename = "usb_disk", skip_serializing_if = "Vec::is_empty")]
+    pub usb_disks: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -291,6 +297,12 @@ impl VmConfig {
             };
             a.extend(["--audio".into(), audio]);
         }
+        if self.usb {
+            a.push("--usb".into());
+        }
+        for d in &self.usb_disks {
+            a.extend(["--usb-disk".into(), file(d)]);
+        }
         for sh in &self.shares {
             a.extend([
                 "--share".into(),
@@ -341,6 +353,8 @@ impl VmConfig {
             display: default_display(),
             graphics: "virtio-gpu".into(),
             shares: Vec::new(),
+            usb: true,
+            usb_disks: Vec::new(),
             audio: default_audio(),
             agent: true,
             clipboard: default_clipboard(),

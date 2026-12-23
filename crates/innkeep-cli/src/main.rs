@@ -15,7 +15,7 @@ mod vnc;
 #[cfg(feature = "window")]
 mod window;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{mpsc, Arc};
 
@@ -142,6 +142,15 @@ struct ModifyArgs {
     /// The guest agent channel: `on` or `off`.
     #[arg(long, value_name = "on|off")]
     agent: Option<String>,
+    /// The USB controller and tablet: `on` or `off`.
+    #[arg(long, value_name = "on|off")]
+    usb: Option<String>,
+    /// Plug a disk image in as a USB stick (repeatable).
+    #[arg(long, value_name = "FILE")]
+    usb_disk: Vec<String>,
+    /// Unplug a USB stick (repeatable).
+    #[arg(long, value_name = "FILE")]
+    remove_usb_disk: Vec<String>,
     /// The graphics adapter: `bochs` or `virtio-gpu`.
     #[arg(long, value_name = "bochs|virtio-gpu")]
     graphics: Option<String>,
@@ -490,6 +499,27 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
         agent::ClipboardMode::parse(&c)?;
         cfg.clipboard = c;
     }
+    if let Some(v) = &a.usb {
+        cfg.usb = on_off(v)?;
+    }
+    for d in &a.remove_usb_disk {
+        let before = cfg.usb_disks.len();
+        cfg.usb_disks
+            .retain(|x| x != d && !Path::new(x).ends_with(d));
+        if cfg.usb_disks.len() == before {
+            return Err(format!("no USB disk `{d}`"));
+        }
+    }
+    for d in &a.usb_disk {
+        let p = PathBuf::from(d)
+            .canonicalize()
+            .map_err(|e| format!("{d}: {e}"))?
+            .display()
+            .to_string();
+        if !cfg.usb_disks.contains(&p) {
+            cfg.usb_disks.push(p);
+        }
+    }
     if let Some(au) = a.audio {
         if !(au == "host" || au == "none" || au.starts_with("file:")) {
             return Err(format!("audio `{au}`: use host, none or file:PATH"));
@@ -738,6 +768,16 @@ struct BootArgs {
     /// and screen resizing.
     #[arg(long)]
     agent: bool,
+
+    /// Add a USB 3 controller (xHCI) with a USB tablet, so the pointer
+    /// follows the window exactly in any guest, Windows included.
+    #[arg(long)]
+    usb: bool,
+
+    /// Plug a disk image in as a USB stick (repeatable; implies --usb).
+    /// Add `,ro` for read-only.
+    #[arg(long, value_name = "FILE[,ro]")]
+    usb_disk: Vec<String>,
 
     /// Which way the clipboard may flow with the guest agent: both,
     /// host-to-guest, guest-to-host or off.
@@ -1037,6 +1077,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         devices.add_disk(disk)?;
     }
     let clipboard_mode = agent::ClipboardMode::parse(&args.clipboard)?;
+    let mut usb_tablet: Option<Arc<innkeep_core::usb::hid::TabletFeed>> = None;
     let guest_agent = if args.agent {
         let (send, events) = devices.add_console_port(innkeep_agent::PORT_NAME)?;
         eprintln!(
@@ -1052,6 +1093,24 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         let (sink, description) = audio::open(spec)?;
         devices.add_sound(sink)?;
         eprintln!("[innkeep] sound: Intel HD Audio, {description}");
+    }
+    if args.usb || !args.usb_disk.is_empty() {
+        let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
+        let (tablet, feed) = innkeep_core::usb::hid::Tablet::new();
+        usb.push(Box::new(tablet));
+        usb_tablet = Some(Arc::new(feed));
+        for spec in &args.usb_disk {
+            let (file, ro) = match spec.strip_suffix(",ro") {
+                Some(f) => (f, true),
+                None => (spec.as_str(), args.read_only),
+            };
+            let disk = innkeep_core::usb::storage::MassStorage::open(Path::new(file), ro)
+                .map_err(|e| format!("cannot open USB disk {file}: {e}"))?;
+            usb.push(Box::new(disk));
+        }
+        for (port, name) in devices.add_usb(usb)? {
+            eprintln!("[innkeep] USB port {port}: {name}");
+        }
     }
     for spec in &args.share {
         let (tag, folder, ro) = parse_share(spec)?;
@@ -1129,6 +1188,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     // Host keyboard and pointer: the PS/2 keyboard (connected below) and,
     // with a screen, a tablet for absolute pointer positions.
     let input = Input::new();
+    if let Some(feed) = usb_tablet.take() {
+        input.connect(feed);
+    }
     let mut virtio_keyboard = None;
     if display.is_some() {
         input.connect(devices.add_tablet()?);

@@ -59,6 +59,8 @@ struct Vm {
     audio: String,
     #[serde(default = "yes")]
     agent: bool,
+    #[serde(default = "yes")]
+    usb: bool,
     #[serde(default)]
     clipboard: String,
     #[serde(default)]
@@ -120,6 +122,7 @@ struct Edit {
     tpm: bool,
     audio: String,
     agent: bool,
+    usb: bool,
     clipboard: String,
     graphics: String,
 }
@@ -144,6 +147,7 @@ impl Edit {
                 vm.audio.clone()
             },
             agent: vm.agent,
+            usb: vm.usb,
             graphics: if vm.graphics.is_empty() {
                 "bochs".into()
             } else {
@@ -843,6 +847,12 @@ impl App {
                             ui.selectable_value(&mut edit.audio, "none".into(), "Off");
                         });
                     ui.end_row();
+                    ui.label("USB");
+                    ui.checkbox(
+                        &mut edit.usb,
+                        "USB 3 controller with a tablet (exact pointer)",
+                    );
+                    ui.end_row();
                     ui.label("Guest agent");
                     ui.checkbox(
                         &mut edit.agent,
@@ -930,6 +940,9 @@ impl App {
                 }
                 if edit.graphics != original.graphics {
                     args.extend(["--graphics".into(), edit.graphics.clone()]);
+                }
+                if edit.usb != original.usb {
+                    args.extend(["--usb".into(), if edit.usb { "on" } else { "off" }.into()]);
                 }
                 if edit.agent != original.agent {
                     args.extend([

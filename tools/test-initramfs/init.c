@@ -16,6 +16,8 @@
 //   - guest agent (with innkeep_agent_test): runs /innkeep-agent and waits
 //   - sound (if /snd.order is present): plays a tone through HD Audio
 //   - shared folder (if /virtiofs.ko is present): mounts tag hostshare
+//   - USB (if /usb.order is present): finds the USB tablet's input device
+//     and reads sector 0 of the USB disk
 //   - user networking (with innkeep_usernet_test): UDP and TCP to the host
 //     through the gateway, DNS through 10.0.2.3, an HTTP request to the
 //     internet, and a port forward from the host
@@ -591,6 +593,59 @@ static void test_gpu(void) {
     sleep(1);
 }
 
+// Prints the first line of the sysfs file `name` under any directory of
+// `dir` whose file `match_file` contains `match`; returns 1 if found.
+static int sysfs_find(const char *dir, const char *match_file, const char *match, char *entry, size_t len) {
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char path[512], line[128];
+        snprintf(path, sizeof path, "%s/%s/%s", dir, e->d_name, match_file);
+        first_line(path, line, sizeof line);
+        if (strstr(line, match)) {
+            snprintf(entry, len, "%s", e->d_name);
+            found = 1;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
+// USB (if /usb.order lists the drivers): the tablet shows up as an input
+// device and the disk as a SCSI disk whose sector 0 we read.
+static void test_usb(void) {
+    if (access("/usb.order", R_OK) != 0) return;
+    say("INNKEEP-TEST: usb driver load: %s\n", load_listed("/usb.order") == 0 ? "ok" : "failed", 0);
+    char entry[256];
+    int tablet = 0, disk = 0;
+    for (int i = 0; i < 100 && !(tablet && disk); i++) {
+        if (!tablet) tablet = sysfs_find("/sys/class/input", "name", "Innkeep USB Tablet", entry, sizeof entry);
+        if (!disk) disk = sysfs_find("/sys/block", "device/vendor", "Innkeep", entry, sizeof entry);
+        if (!(tablet && disk)) usleep(100000);
+    }
+    say("INNKEEP-TEST: usb tablet: %s\n", tablet ? "found" : "missing", 0);
+    if (!disk) {
+        say("INNKEEP-TEST: usb disk: missing\n", 0, 0);
+        return;
+    }
+    char dev[300], buf[32] = {0};
+    snprintf(dev, sizeof dev, "/dev/%s", entry);
+    int fd = -1;
+    for (int i = 0; i < 30 && fd < 0; i++) {
+        fd = open(dev, O_RDONLY);
+        if (fd < 0) usleep(100000);
+    }
+    if (fd < 0 || read(fd, buf, 20) != 20) {
+        say("INNKEEP-TEST: usb disk: unreadable\n", 0, 0);
+    } else {
+        say("INNKEEP-TEST: usb disk sector 0: %s\n", buf, 0);
+    }
+    if (fd >= 0) close(fd);
+}
+
 // Reports how much RAM the kernel sees.
 static void test_memory(void) {
     char line[128];
@@ -719,6 +774,7 @@ int main(void) {
     test_sata();
     test_virtiofs();
     test_sound();
+    test_usb();
     test_memory();
     test_tpm();
     test_disk();
