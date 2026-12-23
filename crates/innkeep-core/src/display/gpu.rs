@@ -1,0 +1,627 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! virtio-gpu, 2D (virtio 1.2, section 5.7): one scanout whose size
+//! follows the VM's window, with a hardware cursor.
+//!
+//! The guest draws into resources in its own memory; on each flush the
+//! visible part is copied into the [`Display`]'s buffer (with the cursor
+//! drawn on top), where the window, VNC and screenshots read it. When the
+//! window changes size, the device tells the guest a new preferred mode
+//! (a display-change event), and Linux desktops (X11 or Wayland) and
+//! Windows' virtio-win driver switch to it.
+
+use std::collections::HashMap;
+
+use super::{Display, Mode};
+use crate::memory::GuestMemory;
+use crate::virtio::{read_config_bytes, Queue, VirtioDevice, F_VERSION_1};
+
+pub const TYPE_GPU: u32 = 16;
+const QUEUE_SIZE: u16 = 256;
+const CONTROL_QUEUE: usize = 0;
+const CURSOR_QUEUE: usize = 1;
+
+/// Mode offered before a window asks for something else.
+pub const DEFAULT_SIZE: (u32, u32) = (1280, 800);
+
+// Commands.
+const GET_DISPLAY_INFO: u32 = 0x0100;
+const RESOURCE_CREATE_2D: u32 = 0x0101;
+const RESOURCE_UNREF: u32 = 0x0102;
+const SET_SCANOUT: u32 = 0x0103;
+const RESOURCE_FLUSH: u32 = 0x0104;
+const TRANSFER_TO_HOST_2D: u32 = 0x0105;
+const RESOURCE_ATTACH_BACKING: u32 = 0x0106;
+const RESOURCE_DETACH_BACKING: u32 = 0x0107;
+const UPDATE_CURSOR: u32 = 0x0300;
+const MOVE_CURSOR: u32 = 0x0301;
+
+// Responses.
+const OK_NODATA: u32 = 0x1100;
+const OK_DISPLAY_INFO: u32 = 0x1101;
+const ERR_UNSPEC: u32 = 0x1200;
+const ERR_OUT_OF_MEMORY: u32 = 0x1201;
+const ERR_INVALID_SCANOUT_ID: u32 = 0x1202;
+const ERR_INVALID_RESOURCE_ID: u32 = 0x1203;
+const ERR_INVALID_PARAMETER: u32 = 0x1205;
+
+const FLAG_FENCE: u32 = 1;
+const EVENT_DISPLAY: u32 = 1;
+
+/// Largest resource accepted (a 8192 x 8192 picture).
+const MAX_RESOURCE_BYTES: u64 = 256 << 20;
+
+const HEADER: usize = 24;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+struct Rect {
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+}
+
+struct Resource {
+    width: u32,
+    height: u32,
+    /// The guest's byte order is red-first (else blue-first, the
+    /// display's own).
+    rgb: bool,
+    backing: Vec<(u64, u32)>,
+    /// Host copy, 4 bytes per pixel, blue first.
+    pixels: Vec<u8>,
+}
+
+struct Cursor {
+    resource: u32,
+    hot: (u32, u32),
+    pos: (i32, i32),
+}
+
+pub struct VirtioGpu {
+    display: Display,
+    resources: HashMap<u32, Resource>,
+    /// Resource shown on the scanout, and the part of it shown.
+    scanout: Option<(u32, Rect)>,
+    cursor: Option<Cursor>,
+    events: u32,
+    /// The size told to the guest.
+    preferred: (u32, u32),
+}
+
+fn u32_at(b: &[u8], at: usize) -> Option<u32> {
+    b.get(at..at + 4)
+        .map(|x| u32::from_le_bytes(x.try_into().expect("4")))
+}
+
+fn u64_at(b: &[u8], at: usize) -> Option<u64> {
+    b.get(at..at + 8)
+        .map(|x| u64::from_le_bytes(x.try_into().expect("8")))
+}
+
+fn rect_at(b: &[u8], at: usize) -> Option<Rect> {
+    Some(Rect {
+        x: u32_at(b, at)?,
+        y: u32_at(b, at + 4)?,
+        w: u32_at(b, at + 8)?,
+        h: u32_at(b, at + 12)?,
+    })
+}
+
+impl VirtioGpu {
+    pub fn new(display: Display) -> Self {
+        let preferred = display.requested_size().unwrap_or(DEFAULT_SIZE);
+        Self {
+            display,
+            resources: HashMap::new(),
+            scanout: None,
+            cursor: None,
+            events: 0,
+            preferred,
+        }
+    }
+
+    /// Picks up a size request from the display; returns whether the
+    /// guest must be told (a configuration change).
+    pub fn take_resize(&mut self) -> bool {
+        match self.display.requested_size() {
+            Some(s) if s != self.preferred && s.0 >= 320 && s.1 >= 200 => {
+                self.preferred = s;
+                self.events |= EVENT_DISPLAY;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn display_info(&self) -> Vec<u8> {
+        let mut b = Vec::with_capacity(16 * 24);
+        for i in 0..16 {
+            let (w, h, en) = if i == 0 {
+                (self.preferred.0, self.preferred.1, 1)
+            } else {
+                (0, 0, 0)
+            };
+            for v in [0u32, 0, w, h, en, 0] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+        b
+    }
+
+    /// Handles one control command; returns (response type, payload).
+    fn command(&mut self, req: &[u8], mem: &GuestMemory) -> (u32, Vec<u8>) {
+        let Some(kind) = u32_at(req, 0) else {
+            return (ERR_UNSPEC, Vec::new());
+        };
+        let body = &req[HEADER.min(req.len())..];
+        let r = match kind {
+            GET_DISPLAY_INFO => return (OK_DISPLAY_INFO, self.display_info()),
+            RESOURCE_CREATE_2D => self.create_2d(body),
+            RESOURCE_UNREF => u32_at(body, 0)
+                .map(|id| {
+                    if self.scanout.is_some_and(|(r, _)| r == id) {
+                        self.scanout = None;
+                    }
+                    self.resources
+                        .remove(&id)
+                        .map(|_| ())
+                        .ok_or(ERR_INVALID_RESOURCE_ID)
+                })
+                .unwrap_or(Err(ERR_INVALID_PARAMETER)),
+            SET_SCANOUT => self.set_scanout(body),
+            RESOURCE_FLUSH => self.flush(body),
+            TRANSFER_TO_HOST_2D => self.transfer(body, mem),
+            RESOURCE_ATTACH_BACKING => self.attach(body),
+            RESOURCE_DETACH_BACKING => u32_at(body, 0)
+                .and_then(|id| self.resources.get_mut(&id))
+                .map(|r| r.backing.clear())
+                .ok_or(ERR_INVALID_RESOURCE_ID),
+            _ => Err(ERR_UNSPEC),
+        };
+        match r {
+            Ok(()) => (OK_NODATA, Vec::new()),
+            Err(e) => (e, Vec::new()),
+        }
+    }
+
+    fn create_2d(&mut self, b: &[u8]) -> Result<(), u32> {
+        let (id, format, w, h) = (
+            u32_at(b, 0).ok_or(ERR_INVALID_PARAMETER)?,
+            u32_at(b, 4).ok_or(ERR_INVALID_PARAMETER)?,
+            u32_at(b, 8).ok_or(ERR_INVALID_PARAMETER)?,
+            u32_at(b, 12).ok_or(ERR_INVALID_PARAMETER)?,
+        );
+        if id == 0 || w == 0 || h == 0 {
+            return Err(ERR_INVALID_PARAMETER);
+        }
+        // B8G8R8A8, B8G8R8X8, A8R8G8B8, X8R8G8B8 are blue-first in memory
+        // (as words, 0xAARRGGBB); R8G8B8A8, X8B8G8R8, A8B8G8R8, R8G8B8X8
+        // are red-first.
+        let rgb = match format {
+            1 | 2 => false,
+            3 | 4 => false,
+            67 | 68 | 121 | 134 => true,
+            _ => return Err(ERR_INVALID_PARAMETER),
+        };
+        let bytes = u64::from(w) * u64::from(h) * 4;
+        if bytes > MAX_RESOURCE_BYTES {
+            return Err(ERR_OUT_OF_MEMORY);
+        }
+        self.resources.insert(
+            id,
+            Resource {
+                width: w,
+                height: h,
+                rgb,
+                backing: Vec::new(),
+                pixels: vec![0; bytes as usize],
+            },
+        );
+        Ok(())
+    }
+
+    fn attach(&mut self, b: &[u8]) -> Result<(), u32> {
+        let id = u32_at(b, 0).ok_or(ERR_INVALID_PARAMETER)?;
+        let n = u32_at(b, 4).ok_or(ERR_INVALID_PARAMETER)? as usize;
+        let res = self.resources.get_mut(&id).ok_or(ERR_INVALID_RESOURCE_ID)?;
+        let mut backing = Vec::with_capacity(n.min(1 << 16));
+        for i in 0..n {
+            let at = 8 + 16 * i;
+            let addr = u64_at(b, at).ok_or(ERR_INVALID_PARAMETER)?;
+            let len = u32_at(b, at + 8).ok_or(ERR_INVALID_PARAMETER)?;
+            backing.push((addr, len));
+        }
+        res.backing = backing;
+        Ok(())
+    }
+
+    fn set_scanout(&mut self, b: &[u8]) -> Result<(), u32> {
+        let rect = rect_at(b, 0).ok_or(ERR_INVALID_PARAMETER)?;
+        let scanout = u32_at(b, 16).ok_or(ERR_INVALID_PARAMETER)?;
+        let id = u32_at(b, 20).ok_or(ERR_INVALID_PARAMETER)?;
+        if scanout != 0 {
+            return Err(ERR_INVALID_SCANOUT_ID);
+        }
+        if id == 0 {
+            // Display off.
+            self.scanout = None;
+            self.display.set_mode(Mode::default());
+            return Ok(());
+        }
+        let res = self.resources.get(&id).ok_or(ERR_INVALID_RESOURCE_ID)?;
+        if rect.w == 0
+            || rect.h == 0
+            || rect.x.saturating_add(rect.w) > res.width
+            || rect.y.saturating_add(rect.h) > res.height
+        {
+            return Err(ERR_INVALID_PARAMETER);
+        }
+        self.scanout = Some((id, rect));
+        self.present(None);
+        Ok(())
+    }
+
+    fn transfer(&mut self, b: &[u8], mem: &GuestMemory) -> Result<(), u32> {
+        let rect = rect_at(b, 0).ok_or(ERR_INVALID_PARAMETER)?;
+        let offset = u64_at(b, 16).ok_or(ERR_INVALID_PARAMETER)?;
+        let id = u32_at(b, 24).ok_or(ERR_INVALID_PARAMETER)?;
+        let res = self.resources.get_mut(&id).ok_or(ERR_INVALID_RESOURCE_ID)?;
+        if rect.x.saturating_add(rect.w) > res.width || rect.y.saturating_add(rect.h) > res.height {
+            return Err(ERR_INVALID_PARAMETER);
+        }
+        let stride = u64::from(res.width) * 4;
+        let row = rect.w as usize * 4;
+        let mut buf = vec![0u8; row];
+        for y in 0..rect.h {
+            // Offset of this row within the guest's (linear) backing.
+            let src = offset + u64::from(y) * stride;
+            read_backing(&res.backing, mem, src, &mut buf);
+            if res.rgb {
+                for p in buf.chunks_exact_mut(4) {
+                    p.swap(0, 2);
+                }
+            }
+            let dst = ((rect.y + y) as usize * res.width as usize + rect.x as usize) * 4;
+            res.pixels[dst..dst + row].copy_from_slice(&buf);
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self, b: &[u8]) -> Result<(), u32> {
+        let rect = rect_at(b, 0).ok_or(ERR_INVALID_PARAMETER)?;
+        let id = u32_at(b, 16).ok_or(ERR_INVALID_PARAMETER)?;
+        if !self.resources.contains_key(&id) {
+            return Err(ERR_INVALID_RESOURCE_ID);
+        }
+        if self.scanout.is_some_and(|(r, _)| r == id) {
+            self.present(Some(rect));
+        }
+        Ok(())
+    }
+
+    /// Copies (part of) the scanout to the display, cursor on top.
+    fn present(&mut self, area: Option<Rect>) {
+        let Some((id, view)) = self.scanout else {
+            return;
+        };
+        let Some(res) = self.resources.get(&id) else {
+            return;
+        };
+        let stride = view.w * 4;
+        if u64::from(stride) * u64::from(view.h) > self.display.vram.size() as u64 {
+            return; // larger than the display buffer
+        }
+        // The area in scanout coordinates, clipped.
+        let a = area.unwrap_or(Rect {
+            x: view.x,
+            y: view.y,
+            w: view.w,
+            h: view.h,
+        });
+        let x0 = a.x.max(view.x);
+        let y0 = a.y.max(view.y);
+        let x1 = (a.x.saturating_add(a.w)).min(view.x + view.w);
+        let y1 = (a.y.saturating_add(a.h)).min(view.y + view.h);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        let cursor = self.cursor.as_ref().and_then(|c| {
+            let r = self.resources.get(&c.resource)?;
+            Some((c, r))
+        });
+        let mut row = vec![0u8; ((x1 - x0) * 4) as usize];
+        for y in y0..y1 {
+            let src = ((y as usize * res.width as usize) + x0 as usize) * 4;
+            let n = row.len();
+            row.copy_from_slice(&res.pixels[src..src + n]);
+            if let Some((c, cur)) = &cursor {
+                blend_cursor_row(&mut row, x0, y, view, c, cur);
+            }
+            let dst = u64::from(y - view.y) * u64::from(stride) + u64::from(x0 - view.x) * 4;
+            let _ = self.display.vram.write(dst, &row);
+        }
+        let mode = Mode {
+            enabled: true,
+            width: view.w,
+            height: view.h,
+            bits_per_pixel: 32,
+            stride,
+            offset: 0,
+        };
+        if self.display.mode() != mode {
+            self.display.set_mode(mode);
+        }
+    }
+
+    /// The area (scanout coordinates) the cursor covers.
+    fn cursor_area(&self) -> Option<Rect> {
+        let c = self.cursor.as_ref()?;
+        let r = self.resources.get(&c.resource)?;
+        let (vx, vy) = self.scanout.map(|(_, v)| (v.x, v.y)).unwrap_or((0, 0));
+        let x = (i64::from(c.pos.0) - i64::from(c.hot.0)).max(0) as u32 + vx;
+        let y = (i64::from(c.pos.1) - i64::from(c.hot.1)).max(0) as u32 + vy;
+        Some(Rect {
+            x,
+            y,
+            w: r.width,
+            h: r.height,
+        })
+    }
+
+    fn cursor_command(&mut self, req: &[u8]) {
+        let (Some(kind), Some(scanout)) = (u32_at(req, 0), u32_at(req, HEADER)) else {
+            return;
+        };
+        if scanout != 0 {
+            return;
+        }
+        let x = u32_at(req, HEADER + 4).unwrap_or(0) as i32;
+        let y = u32_at(req, HEADER + 8).unwrap_or(0) as i32;
+        let old = self.cursor_area();
+        match kind {
+            UPDATE_CURSOR => {
+                let id = u32_at(req, HEADER + 16).unwrap_or(0);
+                let hx = u32_at(req, HEADER + 20).unwrap_or(0);
+                let hy = u32_at(req, HEADER + 24).unwrap_or(0);
+                self.cursor = (id != 0).then_some(Cursor {
+                    resource: id,
+                    hot: (hx, hy),
+                    pos: (x, y),
+                });
+            }
+            MOVE_CURSOR => {
+                if let Some(c) = &mut self.cursor {
+                    c.pos = (x, y);
+                }
+            }
+            _ => return,
+        }
+        let new = self.cursor_area();
+        for a in [old, new].into_iter().flatten() {
+            self.present(Some(a));
+        }
+    }
+}
+
+/// Draws the cursor's pixels that fall on row `y` (from `x0`) over `row`.
+fn blend_cursor_row(row: &mut [u8], x0: u32, y: u32, view: Rect, c: &Cursor, cur: &Resource) {
+    let cx = i64::from(c.pos.0) - i64::from(c.hot.0) + i64::from(view.x);
+    let cy = i64::from(c.pos.1) - i64::from(c.hot.1) + i64::from(view.y);
+    let ry = i64::from(y) - cy;
+    if ry < 0 || ry >= i64::from(cur.height) {
+        return;
+    }
+    let width = (row.len() / 4) as i64;
+    for rx in 0..i64::from(cur.width) {
+        let px = cx + rx - i64::from(x0);
+        if px < 0 || px >= width {
+            continue;
+        }
+        let s = ((ry * i64::from(cur.width) + rx) * 4) as usize;
+        let alpha = u32::from(cur.pixels[s + 3]);
+        if alpha == 0 {
+            continue;
+        }
+        let d = (px * 4) as usize;
+        for k in 0..3 {
+            let src = u32::from(cur.pixels[s + k]);
+            let dst = u32::from(row[d + k]);
+            row[d + k] = ((src * alpha + dst * (255 - alpha)) / 255) as u8;
+        }
+    }
+}
+
+/// Reads `buf.len()` bytes at `offset` within a scatter list of guest
+/// memory ranges.
+fn read_backing(backing: &[(u64, u32)], mem: &GuestMemory, mut offset: u64, buf: &mut [u8]) {
+    let mut done = 0;
+    for &(addr, len) in backing {
+        let len = u64::from(len);
+        if offset >= len {
+            offset -= len;
+            continue;
+        }
+        let n = ((len - offset) as usize).min(buf.len() - done);
+        if mem.read(addr + offset, &mut buf[done..done + n]).is_err() {
+            buf[done..done + n].fill(0);
+        }
+        done += n;
+        offset = 0;
+        if done == buf.len() {
+            return;
+        }
+    }
+    buf[done..].fill(0);
+}
+
+impl VirtioDevice for VirtioGpu {
+    fn device_type(&self) -> u32 {
+        TYPE_GPU
+    }
+
+    fn features(&self) -> u64 {
+        F_VERSION_1
+    }
+
+    fn queue_max_sizes(&self) -> Vec<u16> {
+        vec![QUEUE_SIZE, QUEUE_SIZE]
+    }
+
+    fn read_config(&self, offset: u64, data: &mut [u8]) {
+        // events_read, events_clear, num_scanouts, num_capsets.
+        let mut c = [0u8; 16];
+        c[0..4].copy_from_slice(&self.events.to_le_bytes());
+        c[8..12].copy_from_slice(&1u32.to_le_bytes());
+        read_config_bytes(&c, offset, data);
+    }
+
+    fn write_config(&mut self, offset: u64, data: &[u8]) {
+        if offset == 4 && data.len() >= 4 {
+            let clear = u32::from_le_bytes(data[..4].try_into().expect("4"));
+            self.events &= !clear;
+        }
+    }
+
+    fn process_queue(&mut self, index: usize, queues: &mut [Queue], mem: &GuestMemory) -> bool {
+        let Some(queue) = queues.get_mut(index) else {
+            return false;
+        };
+        let mut used = false;
+        while let Some(chain) = queue.pop(mem) {
+            let req = chain.read_all(mem, 1 << 20).unwrap_or_default();
+            let written = if index == CURSOR_QUEUE {
+                self.cursor_command(&req);
+                0
+            } else if index == CONTROL_QUEUE {
+                let (kind, payload) = self.command(&req, mem);
+                let mut resp = vec![0u8; HEADER];
+                resp[0..4].copy_from_slice(&kind.to_le_bytes());
+                // Echo the fence: commands complete in order, at once.
+                if let Some(flags) = u32_at(&req, 4).filter(|f| f & FLAG_FENCE != 0) {
+                    resp[4..8].copy_from_slice(&flags.to_le_bytes());
+                    resp[8..24].copy_from_slice(&req[8..24]);
+                }
+                resp.extend(payload);
+                chain.write_all(mem, &resp)
+            } else {
+                0
+            };
+            queue.add_used(mem, chain.head, written as u32);
+            used = true;
+        }
+        used
+    }
+
+    fn reset(&mut self) {
+        self.resources.clear();
+        self.scanout = None;
+        self.cursor = None;
+        self.events = 0;
+        self.display.set_mode(Mode::default());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cmd(kind: u32, body: &[u32]) -> Vec<u8> {
+        let mut b = vec![0u8; HEADER];
+        b[0..4].copy_from_slice(&kind.to_le_bytes());
+        for v in body {
+            b.extend_from_slice(&v.to_le_bytes());
+        }
+        b
+    }
+
+    #[test]
+    fn draws_resources_to_the_display_and_follows_resizes() {
+        let mem = GuestMemory::new(4 << 20).unwrap();
+        let display = Display::new(16 << 20).unwrap();
+        let mut gpu = VirtioGpu::new(display.clone());
+        let (k, info) = gpu.command(&cmd(GET_DISPLAY_INFO, &[]), &mem);
+        assert_eq!(k, OK_DISPLAY_INFO);
+        assert_eq!(u32_at(&info, 8), Some(1280));
+        // A 4x2 B8G8R8X8 resource, backed by two scattered pieces.
+        assert_eq!(
+            gpu.command(&cmd(RESOURCE_CREATE_2D, &[1, 2, 4, 2]), &mem).0,
+            OK_NODATA
+        );
+        let pixels: Vec<u8> = (0..8u32)
+            .flat_map(|i| (0x10_0000 * i + i).to_le_bytes())
+            .collect();
+        mem.write(0x10000, &pixels[..12]).unwrap();
+        mem.write(0x20000, &pixels[12..]).unwrap();
+        let attach = cmd(
+            RESOURCE_ATTACH_BACKING,
+            &[1, 2, 0x10000, 0, 12, 0, 0x20000, 0, 20, 0],
+        );
+        assert_eq!(gpu.command(&attach, &mem).0, OK_NODATA);
+        assert_eq!(
+            gpu.command(&cmd(TRANSFER_TO_HOST_2D, &[0, 0, 4, 2, 0, 0, 1, 0]), &mem)
+                .0,
+            OK_NODATA
+        );
+        assert!(display.snapshot().is_none());
+        assert_eq!(
+            gpu.command(&cmd(SET_SCANOUT, &[0, 0, 4, 2, 0, 1]), &mem).0,
+            OK_NODATA
+        );
+        let f = display.snapshot().unwrap();
+        assert_eq!((f.width, f.height), (4, 2));
+        assert_eq!(f.pixels[5], 0x50_0005);
+        // Errors.
+        assert_eq!(
+            gpu.command(&cmd(SET_SCANOUT, &[0, 0, 4, 2, 1, 1]), &mem).0,
+            ERR_INVALID_SCANOUT_ID
+        );
+        assert_eq!(
+            gpu.command(&cmd(RESOURCE_FLUSH, &[0, 0, 4, 2, 9, 0]), &mem)
+                .0,
+            ERR_INVALID_RESOURCE_ID
+        );
+        // A resize request raises the display event and the new mode.
+        assert!(!gpu.take_resize());
+        display.request_size(1920, 1080);
+        assert!(gpu.take_resize());
+        let mut ev = [0u8; 4];
+        gpu.read_config(0, &mut ev);
+        assert_eq!(u32::from_le_bytes(ev), EVENT_DISPLAY);
+        gpu.write_config(4, &EVENT_DISPLAY.to_le_bytes());
+        gpu.read_config(0, &mut ev);
+        assert_eq!(u32::from_le_bytes(ev), 0);
+        let (_, info) = gpu.command(&cmd(GET_DISPLAY_INFO, &[]), &mem);
+        assert_eq!(
+            (u32_at(&info, 8), u32_at(&info, 12)),
+            (Some(1920), Some(1080))
+        );
+    }
+
+    #[test]
+    fn cursor_is_drawn_over_the_picture() {
+        let mem = GuestMemory::new(4 << 20).unwrap();
+        let display = Display::new(16 << 20).unwrap();
+        let mut gpu = VirtioGpu::new(display.clone());
+        gpu.command(&cmd(RESOURCE_CREATE_2D, &[1, 2, 8, 8]), &mem);
+        gpu.command(&cmd(SET_SCANOUT, &[0, 0, 8, 8, 0, 1]), &mem);
+        // A 2x2 opaque white cursor (B8G8R8A8).
+        gpu.command(&cmd(RESOURCE_CREATE_2D, &[2, 1, 2, 2]), &mem);
+        mem.write(0x30000, &[0xFF; 16]).unwrap();
+        gpu.command(
+            &cmd(RESOURCE_ATTACH_BACKING, &[2, 1, 0x30000, 0, 16, 0]),
+            &mem,
+        );
+        gpu.command(&cmd(TRANSFER_TO_HOST_2D, &[0, 0, 2, 2, 0, 0, 2, 0]), &mem);
+        let mut upd = cmd(UPDATE_CURSOR, &[0, 3, 4, 0, 2, 0, 0, 0]);
+        gpu.cursor_command(&upd);
+        let f = display.snapshot().unwrap();
+        assert_eq!(f.pixels[4 * 8 + 3], 0xFF_FFFF);
+        assert_eq!(f.pixels[0], 0);
+        // Moving it repaints the old spot.
+        upd = cmd(MOVE_CURSOR, &[0, 0, 0, 0]);
+        gpu.cursor_command(&upd);
+        let f = display.snapshot().unwrap();
+        assert_eq!(f.pixels[4 * 8 + 3], 0);
+        assert_eq!(f.pixels[0], 0xFF_FFFF);
+    }
+}

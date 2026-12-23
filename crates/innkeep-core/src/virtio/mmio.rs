@@ -41,6 +41,7 @@ const REG_CONFIG_GENERATION: u64 = 0x0FC;
 const REG_CONFIG: u64 = 0x100;
 
 const INTERRUPT_USED_BUFFER: u32 = 1;
+const INTERRUPT_CONFIG: u32 = 2;
 const STATUS_FEATURES_OK: u32 = 8;
 
 /// The `virtio_mmio.device=` argument that tells Linux about a device.
@@ -58,6 +59,7 @@ pub struct VirtioMmio<D: VirtioDevice> {
     driver_features_sel: u32,
     driver_features: u64,
     status: u32,
+    config_generation: u32,
     interrupt_status: u32,
     irq_raised: bool,
 }
@@ -88,6 +90,7 @@ impl<D: VirtioDevice> VirtioMmio<D> {
             driver_features: 0,
             status: 0,
             interrupt_status: 0,
+            config_generation: 0,
             irq_raised: false,
         }
     }
@@ -114,6 +117,13 @@ impl<D: VirtioDevice> VirtioMmio<D> {
     /// Whether the driver has finished setting the device up.
     pub fn driver_ready(&self) -> bool {
         self.status & 4 != 0
+    }
+
+    /// The device changed its configuration space: tell the driver.
+    pub fn config_changed(&mut self) {
+        self.config_generation = self.config_generation.wrapping_add(1);
+        self.interrupt_status |= INTERRUPT_CONFIG;
+        self.update_irq();
     }
 
     fn signal_used(&mut self) {
@@ -167,7 +177,7 @@ impl<D: VirtioDevice> VirtioMmio<D> {
             REG_QUEUE_READY => self.selected_queue().map_or(0, |q| u32::from(q.ready)),
             REG_INTERRUPT_STATUS => self.interrupt_status,
             REG_STATUS => self.status,
-            REG_CONFIG_GENERATION => 0,
+            REG_CONFIG_GENERATION => self.config_generation,
             _ => 0,
         }
     }

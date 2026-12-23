@@ -3,9 +3,11 @@
 //! desktop app) read from them.
 
 pub mod bochs;
+pub mod gpu;
 pub mod ppm;
 
 pub use bochs::BochsDisplay;
+pub use gpu::VirtioGpu;
 
 use std::sync::{Arc, Mutex};
 
@@ -37,7 +39,13 @@ pub struct Frame {
 pub struct Display {
     pub vram: Arc<GuestMemory>,
     mode: Arc<Mutex<Mode>>,
+    /// The size a front end would like (its window's), for display
+    /// devices that can follow it (virtio-gpu).
+    requested: Arc<Mutex<Option<(u32, u32)>>>,
+    resize_hook: Arc<Mutex<Option<ResizeHook>>>,
 }
+
+type ResizeHook = Arc<dyn Fn() + Send + Sync>;
 
 impl Display {
     /// A display with `vram_bytes` of video memory.
@@ -45,7 +53,33 @@ impl Display {
         Ok(Self {
             vram: Arc::new(GuestMemory::new(vram_bytes)?),
             mode: Arc::new(Mutex::new(Mode::default())),
+            requested: Arc::new(Mutex::new(None)),
+            resize_hook: Arc::new(Mutex::new(None)),
         })
+    }
+
+    /// Asks the display device to switch the guest to `width` x `height`
+    /// (if it can: see [`Display::can_resize`]).
+    pub fn request_size(&self, width: u32, height: u32) {
+        *self.requested.lock().expect("display lock") = Some((width, height));
+        let hook = self.resize_hook.lock().expect("display lock").clone();
+        if let Some(h) = hook {
+            h();
+        }
+    }
+
+    pub fn requested_size(&self) -> Option<(u32, u32)> {
+        *self.requested.lock().expect("display lock")
+    }
+
+    /// Whether the guest's display follows [`Display::request_size`].
+    pub fn can_resize(&self) -> bool {
+        self.resize_hook.lock().expect("display lock").is_some()
+    }
+
+    /// Called (from any thread) when a front end requests a size.
+    pub fn set_resize_hook(&self, hook: ResizeHook) {
+        *self.resize_hook.lock().expect("display lock") = Some(hook);
     }
 
     pub fn mode(&self) -> Mode {

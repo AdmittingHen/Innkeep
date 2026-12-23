@@ -83,11 +83,19 @@ jobs:
           while read -r f; do
             b=$(basename "$f" .zst); zstd -qdc "$moddir/$f" > "/tmp/snd/$b"; echo "$b" >> /tmp/snd/snd.order
           done < /tmp/snd.list
+          # virtio-gpu and its DRM helpers.
+          python3 $GITHUB_WORKSPACE/tools/test-initramfs/moddeps.py "$moddir" virtio-gpu > /tmp/gpu.list
+          cat /tmp/gpu.list
+          mkdir -p /tmp/gpu && : > /tmp/gpu/gpu.order
+          while read -r f; do
+            b=$(basename "$f" .zst); zstd -qdc "$moddir/$f" > "/tmp/gpu/$b"; echo "$b" >> /tmp/gpu/gpu.order
+          done < /tmp/gpu.list
       - name: Build the test initramfs
         run: |
           gcc -static -Os -Wall -o /tmp/init tools/test-initramfs/init.c -lm
           python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/test.cpio /tmp/bochs.ko /tmp/virtio_input.ko /tmp/libahci.ko /tmp/ahci.ko /tmp/virtiofs.ko $(ls /tmp/fuse.ko 2>/dev/null) /tmp/snd/*.ko /tmp/snd/snd.order
           python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/plain.cpio
+          python3 tools/test-initramfs/mkcpio.py /tmp/init /tmp/gpu.cpio /tmp/gpu/*.ko /tmp/gpu/gpu.order
       - uses: actions/upload-artifact@v4
         with:
           name: linux-test-guest
@@ -171,6 +179,22 @@ jobs:
           grep -q "INNKEEP-TEST: vnc tablet: x=12812 y=12816 left=1" /tmp/boot2.log
           python3 -c "d=open('/tmp/direct.ppm','rb').read().split(b'\n',3)[3]; c={d[i:i+3] for i in range(0,len(d),3)}; print(len(c),'colours'); assert len(c)>=2"
           python3 tools/ppm2png.py /tmp/direct.ppm /tmp/direct-display.png
+      - name: virtio-gpu, resized from the host
+        run: |
+          k=./target/release/innkeep
+          timeout 90 $k boot --kernel /tmp/vmlinuz --initrd /tmp/gpu.cpio \
+            --cmdline "console=ttyS0 panic=-1 innkeep_gpu_resize_test" --display-device virtio-gpu \
+            --control /tmp/gpu.ctl --screenshot /tmp/gpu.ppm < /dev/null > /tmp/gpu.log 2>&1 &
+          vm=$!
+          for i in $(seq 1 60); do grep -aq "gpu ready for resize" /tmp/gpu.log && break; sleep 1; done
+          $k agent --control /tmp/gpu.ctl resize 1024 768
+          wait $vm || true
+          grep -a "INNKEEP-TEST: gpu\|virtio_gpu\|virtio-gpu" /tmp/gpu.log | head -20
+          grep -q "INNKEEP-TEST: gpu mode: 1280x800" /tmp/gpu.log
+          grep -q "INNKEEP-TEST: gpu resized: 1024x768" /tmp/gpu.log
+          head -c 20 /tmp/gpu.ppm | head -2
+          head -2 /tmp/gpu.ppm | tail -1 | grep -q "^1024 768"
+          python3 tools/ppm2png.py /tmp/gpu.ppm /tmp/gpu-screen.png
       - name: The same with the I/O APIC in userspace (split irqchip, as on Windows)
         run: |
           set -o pipefail
@@ -251,6 +275,7 @@ jobs:
           path: |
             /tmp/direct-display.png
             /tmp/window-screen.png
+            /tmp/gpu-screen.png
           if-no-files-found: ignore
       - name: Same devices over virtio-mmio
         run: |
@@ -409,6 +434,12 @@ jobs:
           tr -d '\000' < /tmp/fw.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | head -c 3000
           python3 tools/ppm2png.py /tmp/fw.ppm /tmp/firmware-screen.png
           python3 -c "d=open('/tmp/fw.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
+      - name: Firmware draws on a virtio-gpu screen too
+        run: |
+          timeout 30 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
+            --display-device virtio-gpu --screenshot /tmp/fwgpu.ppm < /dev/null > /tmp/fwgpu.log 2>&1 || true
+          python3 tools/ppm2png.py /tmp/fwgpu.ppm /tmp/firmware-virtio-gpu-screen.png
+          python3 -c "d=open('/tmp/fwgpu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
       - name: Firmware menus take keys from the virtual keyboard
         run: |
           python3 tools/vnc-keys.py 127.0.0.1:5901 /tmp/fwkeys.log "Press any key to enter the Boot Manager Menu" 0xff0d > /tmp/fwkeys-client.log 2>&1 &

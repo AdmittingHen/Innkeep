@@ -430,6 +430,54 @@ impl DeviceSetup {
     }
 
     /// Adds a Bochs display adapter showing `display`.
+    /// Adds a virtio-gpu display drawing into `display`, whose resize
+    /// requests (from the window) reach the guest as display changes.
+    pub fn add_gpu(&mut self, display: innkeep_core::display::Display) -> Result<(), String> {
+        use innkeep_core::display::VirtioGpu;
+        let gpu = VirtioGpu::new(display.clone());
+        match self.transport {
+            Transport::Mmio => {
+                let (base, irq) = self.next_mmio_slot()?;
+                let (dev, shared) = Shared::new(
+                    VirtioMmio::new(gpu, Arc::clone(&self.memory))
+                        .with_irq(Arc::clone(&self.irq), irq),
+                );
+                self.mmio
+                    .insert(base, virtio::MMIO_REGION_SIZE, Box::new(dev));
+                display.set_resize_hook(Arc::new(move || {
+                    let mut d = shared.lock().expect("gpu lock poisoned");
+                    if d.device.take_resize() {
+                        d.config_changed();
+                    }
+                }));
+            }
+            Transport::Pci => {
+                let slot = self.next_pci_slot()?;
+                let dev = VirtioPci::new(
+                    gpu,
+                    Arc::clone(&self.memory),
+                    Arc::clone(&self.irq),
+                    PciBus::slot_window(slot),
+                    PciBus::intx_irq(slot),
+                );
+                self.pci
+                    .lock()
+                    .expect("pci lock")
+                    .insert(slot, Box::new(dev));
+                let bus = Arc::clone(&self.pci);
+                display.set_resize_hook(Arc::new(move || {
+                    let mut bus = bus.lock().expect("pci lock poisoned");
+                    if let Some(d) = bus.device_mut::<VirtioPci<VirtioGpu>>(slot) {
+                        if d.device.take_resize() {
+                            d.config_changed();
+                        }
+                    }
+                }));
+            }
+        }
+        Ok(())
+    }
+
     pub fn add_display(
         &mut self,
         display: innkeep_core::display::Display,

@@ -529,6 +529,68 @@ static void test_sound(void) {
     say("INNKEEP-TEST: sound played frames: %s\n", frames, 0);
 }
 
+// Loads the modules listed (one per line) in `order`; returns 0 if all load.
+static int load_listed(const char *order) {
+    char list[4096];
+    int lf = open(order, O_RDONLY);
+    if (lf < 0) return -1;
+    ssize_t n = read(lf, list, sizeof list - 1);
+    close(lf);
+    if (n <= 0) return -1;
+    list[n] = 0;
+    int failed = 0;
+    for (char *name = strtok(list, "\n"); name; name = strtok(NULL, "\n")) {
+        char path[128];
+        snprintf(path, sizeof path, "/%s", name);
+        if (load_module(path) != 0) failed = 1;
+    }
+    return failed ? -1 : 0;
+}
+
+// The first mode of the virtio-gpu output, e.g. "1280x800" (empty if none).
+static void gpu_mode(char *out, size_t len) {
+    out[0] = 0;
+    DIR *d = opendir("/sys/class/drm");
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (!strstr(e->d_name, "-Virtual-")) continue;
+        char path[300];
+        snprintf(path, sizeof path, "/sys/class/drm/%s/modes", e->d_name);
+        first_line(path, out, len);
+        if (out[0]) break;
+    }
+    closedir(d);
+}
+
+// virtio-gpu (if /gpu.order lists its modules): reports the mode, and with
+// innkeep_gpu_resize_test waits for the host to resize it to 1024x768.
+static void test_gpu(void) {
+    if (access("/gpu.order", R_OK) != 0) return;
+    say("INNKEEP-TEST: gpu driver load: %s\n", load_listed("/gpu.order") == 0 ? "ok" : "failed", 0);
+    char mode[64];
+    for (int i = 0; i < 50; i++) {
+        gpu_mode(mode, sizeof mode);
+        if (mode[0]) break;
+        usleep(100000);
+    }
+    if (!mode[0]) {
+        say("INNKEEP-TEST: gpu: no output\n", 0, 0);
+        return;
+    }
+    say("INNKEEP-TEST: gpu mode: %s\n", mode, 0);
+    if (!cmdline_has("innkeep_gpu_resize_test")) return;
+    say("INNKEEP-TEST: gpu ready for resize\n", 0, 0);
+    for (int i = 0; i < 300; i++) {
+        gpu_mode(mode, sizeof mode);
+        if (strcmp(mode, "1024x768") == 0) break;
+        usleep(100000);
+    }
+    say("INNKEEP-TEST: gpu resized: %s\n", mode, 0);
+    // Let fbcon redraw at the new size before the screenshot.
+    sleep(1);
+}
+
 // Reports how much RAM the kernel sees.
 static void test_memory(void) {
     char line[128];
@@ -653,6 +715,7 @@ int main(void) {
     test_cpus();
     test_pci();
     test_display();
+    test_gpu();
     test_sata();
     test_virtiofs();
     test_sound();

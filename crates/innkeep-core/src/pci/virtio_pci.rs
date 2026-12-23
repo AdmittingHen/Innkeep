@@ -50,6 +50,7 @@ const MSIX_FUNCTION_MASK: u16 = 0x4000;
 const STATUS_FEATURES_OK: u8 = 8;
 const STATUS_DRIVER_OK: u8 = 4;
 const ISR_QUEUE: u8 = 1;
+const ISR_CONFIG: u8 = 2;
 
 #[derive(Debug, Clone, Copy)]
 struct MsixEntry {
@@ -88,6 +89,7 @@ pub struct VirtioPci<D: VirtioDevice> {
     driver_features: u64,
     status: u8,
     isr: u8,
+    config_generation: u8,
 }
 
 fn vendor_cap(cfg_type: u8, offset: u64, length: u64, extra: Option<u32>) -> Vec<u8> {
@@ -170,6 +172,7 @@ impl<D: VirtioDevice> VirtioPci<D> {
             driver_features: 0,
             status: 0,
             isr: 0,
+            config_generation: 0,
         }
     }
 
@@ -231,6 +234,19 @@ impl<D: VirtioDevice> VirtioPci<D> {
             }
         } else {
             self.isr |= ISR_QUEUE;
+            self.update_intx();
+        }
+    }
+
+    /// The device changed its configuration space: tell the driver.
+    pub fn config_changed(&mut self) {
+        self.config_generation = self.config_generation.wrapping_add(1);
+        if self.msix_enabled() {
+            if self.config_vector != NO_VECTOR {
+                self.send_vector(self.config_vector);
+            }
+        } else {
+            self.isr |= ISR_CONFIG;
             self.update_intx();
         }
     }
@@ -299,7 +315,7 @@ impl<D: VirtioDevice> VirtioPci<D> {
             0x10 => u64::from(self.config_vector),
             0x12 => self.queues.len() as u64,
             0x14 => u64::from(self.status),
-            0x15 => 0, // config generation
+            0x15 => u64::from(self.config_generation),
             0x16 => u64::from(self.queue_sel),
             0x18 => self.queues.get(q).map_or(0, |x| u64::from(x.size)),
             0x1A => self

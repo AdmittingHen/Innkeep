@@ -50,6 +50,7 @@ cp "$SCRIPT_DIR/InnkeepHwInfo.c" OvmfPkg/VirtMmCommunicationDxe/QemuHwInfo.c
 
 add_driver OvmfPkg/QemuVideoDxe/QemuVideoDxe.inf
 add_driver OvmfPkg/VirtioInputDxe/VirtioInput.inf
+add_driver OvmfPkg/VirtioGpuDxe/VirtioGpu.inf
 
 make -s -C BaseTools -j"$(nproc)"
 set +u

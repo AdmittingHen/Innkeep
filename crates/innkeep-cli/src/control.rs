@@ -7,7 +7,8 @@
 //! Commands: `powerbutton` (press the ACPI power button: the guest shuts
 //! down cleanly), `poweroff` (stop at once), `reset`, `ping`, and for the
 //! guest agent: `agent` (its status), `clipboard-get`, `clipboard-set
-//! TEXT`, `resize WIDTH HEIGHT`. Replies are `ok`, `ok RESULT` or
+//! TEXT`, `resize WIDTH HEIGHT`; `display-size WIDTH HEIGHT` (virtio-gpu,
+//! else the agent). Replies are `ok`, `ok RESULT` or
 //! `error: MESSAGE`; clipboard text travels with `\n` and `\\` escaped.
 
 use std::io::{BufRead, BufReader, Write};
@@ -52,6 +53,7 @@ pub struct Controls {
     pub button: Option<PowerButton>,
     pub done: mpsc::Sender<Result<RunOutcome, String>>,
     pub agent: Option<crate::agent::Agent>,
+    pub display: Option<innkeep_core::display::Display>,
 }
 
 pub fn escape(s: &str) -> String {
@@ -145,6 +147,24 @@ fn run(cmd: &str, rest: &str, c: &Controls) -> Result<String, String> {
             Ok(String::new())
         }
         "agent" => Ok(agent()?.status()),
+        "display-size" => {
+            let mut it = rest.split_whitespace().map(str::parse::<u32>);
+            let (Some(Ok(w)), Some(Ok(h))) = (it.next(), it.next()) else {
+                return Err("display-size WIDTH HEIGHT".into());
+            };
+            let d = c.display.as_ref().ok_or("this VM has no display")?;
+            if d.can_resize() {
+                d.request_size(w, h);
+                Ok(String::new())
+            } else if let Some(a) = c.agent.as_ref().filter(|a| a.connected()) {
+                a.resize(w, h, true).map(|_| String::new())
+            } else {
+                Err(
+                    "this VM's display can't change size (use virtio-gpu, or the guest agent)"
+                        .into(),
+                )
+            }
+        }
         "clipboard-get" => agent()?.guest_clipboard().map(|t| escape(&t)),
         "clipboard-set" => agent()?
             .set_guest_clipboard(&unescape(rest))
@@ -219,6 +239,7 @@ mod tests {
                 button: None,
                 done: tx,
                 agent: None,
+                display: None,
             },
         )
         .unwrap();

@@ -365,7 +365,8 @@ fn cmd_agent(mut a: AgentArgs) -> Result<ExitCode, String> {
         ["clipboard-set", text @ ..] => {
             format!("clipboard-set {}", control::escape(&text.join(" ")))
         }
-        ["resize", w, h] => format!("resize {w} {h}"),
+        // The screen size: virtio-gpu if the VM has it, else the agent.
+        ["resize", w, h] => format!("display-size {w} {h}"),
         _ => {
             return Err(
                 "actions: status, clipboard-get, clipboard-set TEXT, resize WIDTH HEIGHT".into(),
@@ -754,6 +755,12 @@ struct BootArgs {
     #[arg(long)]
     display: bool,
 
+    /// The graphics adapter: `bochs` (works with every guest and the
+    /// firmware's own driver) or `virtio-gpu` (the guest's screen follows
+    /// the window's size; Linux has the driver, Windows needs virtio-win).
+    #[arg(long, default_value = "bochs", value_name = "bochs|virtio-gpu")]
+    display_device: String,
+
     /// Serve the display over VNC on this address, e.g. 127.0.0.1:5900.
     /// Implies --display.
     #[arg(long, value_name = "ADDR")]
@@ -1089,9 +1096,23 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
     let display = if args.display || args.window || args.vnc.is_some() || args.screenshot.is_some()
     {
-        let display =
-            innkeep_core::display::Display::new(DISPLAY_VRAM_BYTES).map_err(|e| e.to_string())?;
-        devices.add_display(display.clone(), vm.memory_mapper())?;
+        let display = match args.display_device.as_str() {
+            "bochs" => {
+                let d = innkeep_core::display::Display::new(DISPLAY_VRAM_BYTES)
+                    .map_err(|e| e.to_string())?;
+                devices.add_display(d.clone(), vm.memory_mapper())?;
+                d
+            }
+            "virtio-gpu" => {
+                // A host-side buffer (up to 4K); the guest's pictures live
+                // in its own memory.
+                let d = innkeep_core::display::Display::new(GPU_BUFFER_BYTES)
+                    .map_err(|e| e.to_string())?;
+                devices.add_gpu(d.clone())?;
+                d
+            }
+            other => return Err(format!("--display-device {other}: use bochs or virtio-gpu")),
+        };
         Some(display)
     } else {
         None
@@ -1295,6 +1316,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
                 button: power_button,
                 done: done_tx.clone(),
                 agent: guest_agent.clone(),
+                display: display.clone(),
             },
         )?;
     }
@@ -1359,14 +1381,21 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             .map_err(|e| e.to_string())?;
         let display = display.expect("--window turns the display on");
         let on_fail = window_quit.clone();
-        let on_resize = guest_agent.clone().map(|a| {
-            Box::new(move |w: u32, h: u32| {
-                // Only once the agent is there (and the guest can resize).
-                if a.connected() {
+        // The window's size goes to virtio-gpu if there is one, else to
+        // the guest agent (once it's connected).
+        let gpu_display = display.clone();
+        let agent = guest_agent.clone();
+        let on_resize: Option<Box<dyn Fn(u32, u32)>> = if display.can_resize() || agent.is_some() {
+            Some(Box::new(move |w: u32, h: u32| {
+                if gpu_display.can_resize() {
+                    gpu_display.request_size(w, h);
+                } else if let Some(a) = agent.as_ref().filter(|a| a.connected()) {
                     let _ = a.resize(w, h, false);
                 }
-            }) as Box<dyn Fn(u32, u32)>
-        });
+            }))
+        } else {
+            None
+        };
         if let Err(e) = run_window(
             display,
             input,
@@ -1551,6 +1580,8 @@ const POWER_BUTTON_GSI: u32 = 9;
 
 /// Video memory for the display adapter.
 const DISPLAY_VRAM_BYTES: usize = 16 << 20;
+/// The virtio-gpu display's host buffer: 3840 x 2160 x 4 bytes.
+const GPU_BUFFER_BYTES: usize = 3840 * 2160 * 4;
 
 /// Writes the display to `path` (via a temporary file, so readers never see
 /// half an image). Does nothing while the display is off.
