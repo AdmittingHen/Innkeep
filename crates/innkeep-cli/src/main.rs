@@ -1733,18 +1733,35 @@ fn format_mac(mac: &[u8; 6]) -> String {
         .join(":")
 }
 
+/// A network backend: the guest's MAC, where its frames go, and how to
+/// wait for frames for it.
+/// Reads one frame from a network backend into the buffer.
+pub(crate) type NetRecv = Box<dyn FnMut(&mut [u8]) -> std::io::Result<usize> + Send>;
+
+pub(crate) struct NetParts {
+    pub mac: [u8; 6],
+    pub backend: Box<dyn virtio::NetBackend>,
+    pub recv: NetRecv,
+}
+
 fn attach_net(spec: &str, devices: &mut DeviceSetup) -> Result<(), String> {
+    let p = open_net(spec)?;
+    devices.add_net(p.mac, p.backend, p.recv)
+}
+
+/// Opens `user[,options]` or `tap:NAME`.
+pub(crate) fn open_net(spec: &str) -> Result<NetParts, String> {
     if spec == "user" || spec.starts_with("user,") {
-        return attach_user_net(spec.strip_prefix("user").unwrap_or(""), devices);
+        return open_user_net(spec.strip_prefix("user").unwrap_or(""));
     }
     let name = spec
         .strip_prefix("tap:")
         .ok_or_else(|| format!("unknown network `{spec}`; use user or tap:NAME"))?;
-    attach_tap(name, devices)
+    open_tap(name)
 }
 
 /// NAT networking inside Innkeep: no setup or root needed.
-fn attach_user_net(opts: &str, devices: &mut DeviceSetup) -> Result<(), String> {
+fn open_user_net(opts: &str) -> Result<NetParts, String> {
     use innkeep_core::usernet;
     let cfg = usernet::UserNetConfig::parse(opts.trim_start_matches(','))?;
     let (tx, mut rx) = usernet::start(cfg.clone()).map_err(|e| e.to_string())?;
@@ -1762,11 +1779,15 @@ fn attach_user_net(opts: &str, devices: &mut DeviceSetup) -> Result<(), String> 
             f.host, f.guest_port
         );
     }
-    devices.add_net(mac, Box::new(tx), move |buf| rx.recv(buf))
+    Ok(NetParts {
+        mac,
+        backend: Box::new(tx),
+        recv: Box::new(move |buf| rx.recv(buf)),
+    })
 }
 
 #[cfg(target_os = "linux")]
-fn attach_tap(name: &str, devices: &mut DeviceSetup) -> Result<(), String> {
+fn open_tap(name: &str) -> Result<NetParts, String> {
     let tap = virtio::tap::Tap::open(name).map_err(|e| e.to_string())?;
     let mut reader = tap.reader().map_err(|e| e.to_string())?;
     let mac = virtio::mac_from_seed(std::process::id());
@@ -1775,11 +1796,15 @@ fn attach_tap(name: &str, devices: &mut DeviceSetup) -> Result<(), String> {
         tap.name(),
         format_mac(&mac)
     );
-    devices.add_net(mac, Box::new(tap), move |buf| reader.recv(buf))
+    Ok(NetParts {
+        mac,
+        backend: Box::new(tap),
+        recv: Box::new(move |buf| reader.recv(buf)),
+    })
 }
 
 #[cfg(not(target_os = "linux"))]
-fn attach_tap(_name: &str, _devices: &mut DeviceSetup) -> Result<(), String> {
+fn open_tap(_name: &str) -> Result<NetParts, String> {
     Err("TAP networking is only available on Linux hosts; use --net user".into())
 }
 

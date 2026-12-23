@@ -104,6 +104,26 @@ jobs:
           grep -q "UBUNTU-TEST: sha256 $(echo hello | sha256sum)" /tmp/ubuntu.log
           grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/ubuntu.log
           grep -q "guest powered off with exit code 0" /tmp/ubuntu.log
+      - name: ARM64 networking, screen and input (test kernel, Ubuntu's busybox)
+        run: |
+          mkdir -p /tmp/devroot && cp tools/arm64/devices-init.sh /tmp/devroot/init
+          python3 tools/test-initramfs/mkcpio.py /tmp/devroot/init /tmp/devices.cpio /tmp/ubuntu-arm64/root/busybox
+          python3 tools/usernet-host-test.py /tmp/devices.log 18080 > /tmp/devhost.log 2>&1 &
+          timeout 300 ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/devices.cpio --memory-mib 512 --net user,hostfwd=tcp:127.0.0.1:18080-:8080 \
+            --screenshot /tmp/a64screen.ppm < /dev/null > /tmp/devices.log 2>&1 || true
+          sleep 1
+          grep -a "DEVICES-TEST\|drm\|innkeep\]" /tmp/devices.log
+          cat /tmp/devhost.log
+          grep -q "DEVICES-TEST: tcp INNKEEP-TCP-HELLO pong" /tmp/devices.log
+          grep -q "DEVICES-TEST: dns [1-9]" /tmp/devices.log
+          grep -q "DEVICES-TEST: internet HTTP/1" /tmp/devices.log
+          grep -q "DEVICES-TEST: mode 1280x800" /tmp/devices.log
+          grep -q "DEVICES-TEST: input Innkeep Tablet,Innkeep Keyboard" /tmp/devices.log
+          grep -q "forwarded port says: INNKEEP-FWD-OK" /tmp/devhost.log
+          grep -q "guest powered off with exit code 0" /tmp/devices.log
+          head -2 /tmp/a64screen.ppm | tail -1 | grep -q "^1280 800"
+          python3 -c "d=open('/tmp/a64screen.ppm','rb').read(); n=sum(1 for b in d[-1280*800*3:] if b > 100); print('lit bytes:', n); assert n > 1000"
 
   guest:
     name: rebuild test guest

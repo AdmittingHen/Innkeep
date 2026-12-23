@@ -354,6 +354,23 @@ impl Machine {
         self.virtio.push(VirtioSlot { base, spi });
     }
 
+    /// Adds a virtio device and returns it shared, for devices fed from
+    /// outside (network frames, input events, display resizes).
+    pub fn add_virtio_shared<D: VirtioDevice + 'static>(
+        &mut self,
+        device: D,
+    ) -> Arc<Mutex<VirtioMmio<D>>> {
+        let n = self.virtio.len() as u64;
+        let base = VIRTIO_BASE + n * MMIO_REGION_SIZE;
+        let spi = VIRTIO_FIRST_SPI + n as u32;
+        let dev = VirtioMmio::new(device, Arc::clone(&self.memory))
+            .with_irq(Arc::new(GicLines(Arc::clone(&self.gic))), spi);
+        let (dev, shared) = innkeep_core::bus::Shared::new(dev);
+        self.mmio.insert(base, MMIO_REGION_SIZE, Box::new(dev));
+        self.virtio.push(VirtioSlot { base, spi });
+        shared
+    }
+
     fn device_tree(&self, initrd: Option<(u64, u64)>) -> Vec<u8> {
         const GIC: u32 = 1;
         const CLK: u32 = 2;

@@ -178,6 +178,9 @@ impl<D: VirtioDevice> VirtioMmio<D> {
             REG_INTERRUPT_STATUS => self.interrupt_status,
             REG_STATUS => self.status,
             REG_CONFIG_GENERATION => self.config_generation,
+            // SHMLenLow/High, SHMBaseLow/High: no shared memory regions,
+            // which the spec says reads as all ones.
+            0x0B0..=0x0BC => u32::MAX,
             _ => 0,
         }
     }
