@@ -399,8 +399,13 @@ mod tests {
     use super::*;
 
     fn cd(blocks: u64) -> (CdRom, std::path::PathBuf) {
-        let path =
-            std::env::temp_dir().join(format!("innkeep-cd-{}-{blocks}.iso", std::process::id()));
+        // Tests run in parallel: each gets its own image file.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let path = std::env::temp_dir().join(format!(
+            "innkeep-cd-{}-{n}-{blocks}.iso",
+            std::process::id()
+        ));
         let mut data = vec![0u8; (blocks * BLOCK) as usize];
         for b in 0..blocks {
             data[(b * BLOCK) as usize] = b as u8;
