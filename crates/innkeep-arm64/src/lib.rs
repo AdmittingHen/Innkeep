@@ -451,6 +451,14 @@ impl Machine {
         cpu.pc = entry;
         cpu.x[0] = dtb;
         run_cpu(&mut cpu, &self.gic, &power);
+        if std::env::var_os("INNKEEP_DEBUG_ARM").is_some() {
+            let secs = power.start.elapsed().as_secs_f64();
+            eprintln!(
+                "[innkeep] arm64: CPU 0 ran {} million instructions in {secs:.1} s ({:.0} million/s)",
+                cpu.steps / 1_000_000,
+                cpu.steps as f64 / secs / 1e6
+            );
+        }
         let exit = power
             .exit
             .lock()

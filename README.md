@@ -263,7 +263,7 @@ The emulated machine is a simplified version of QEMU's `virt` board: up to 2 GiB
 
 The CPU emulates ARMv8.0 at EL0 and EL1: the whole integer instruction set, floating point and Advanced SIMD (NEON), the MMU (4 KiB pages), exceptions and the generic timer. It reports no optional extensions (no LSE atomics, PAN, crypto, SVE or pointer authentication), and Linux and its programs adapt to that. CI runs a differential test that checks thousands of results of integer, floating-point and NEON instructions against QEMU's.
 
-It's an interpreter for now: Ubuntu's kernel reaches a shell in about 15 seconds, and programs run perhaps 20 to 50 times slower than natively. A JIT comes next. ARM64 guests don't have networking, a screen, UEFI or saved-VM support yet; those come after the JIT. On an ARM64 computer you'll want a hypervisor backend instead (Hypervisor.framework on Macs, KVM on ARM64 Linux), which is also still to come.
+It's an interpreter for now, running about 50 to 70 million guest instructions a second per CPU: Ubuntu's kernel reaches a shell in about 15 seconds, and programs run a few dozen times slower than natively (`INNKEEP_DEBUG_ARM=1` prints the rate). A JIT comes next. ARM64 guests don't have networking, a screen, UEFI or saved-VM support yet; those come after the JIT. On an ARM64 computer you'll want a hypervisor backend instead (Hypervisor.framework on Macs, KVM on ARM64 Linux), which is also still to come.
 
 `tools/arm64/build-guest.sh` builds the small test kernel and init used in CI, and `tools/arm64/fetch-ubuntu.sh` fetches Ubuntu's ARM64 kernel and busybox.
 
