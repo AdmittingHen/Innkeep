@@ -5,6 +5,7 @@
 /busybox mount -t proc proc /proc
 /busybox mount -t sysfs sys /sys
 /busybox mount -t devtmpfs dev /dev
+echo "REBOOT-TEST: tpm $(/busybox cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)"
 if [ "$(/busybox dd if=/dev/vdb bs=12 count=1 2>/dev/null)" = "REBOOTED-ONE" ]; then
     echo "REBOOT-TEST: second boot"
     /busybox poweroff -f

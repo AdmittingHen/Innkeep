@@ -184,11 +184,12 @@ jobs:
           python3 tools/arm64/console-test.py /tmp/a64tpm.log 600 'REBOOT-TEST: first boot=' 'REBOOT-TEST: second boot=' -- \
             ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
             --memory-mib 1024 --disk /tmp/reboot-disk.img --disk /tmp/mark.img --tpm /tmp/a64tpmstate
-          tr -d '\r' < /tmp/a64tpm.log | grep -a "TPMEventLog\|ACPI: TPM2"
-          # The firmware logged measurements on both boots, and Linux got
-          # the TPM2 table.
-          test "$(grep -ac 'TPMEventLog' /tmp/a64tpm.log)" = 2
+          tr -d '\r' < /tmp/a64tpm.log | grep -a "TPMEventLog\|ACPI: TPM2\|tpm\|REBOOT-TEST"
+          # Linux finds the TPM through ACPI and drives it, on both boots.
+          # (Firmware builds with TPM support also log measurements:
+          # "TPMEventLog" on the efi: line.)
           grep -aq "ACPI: TPM2 .*INNKEE" /tmp/a64tpm.log
+          test "$(grep -ac 'REBOOT-TEST: tpm 2' /tmp/a64tpm.log)" = 2
       - name: ARM64 Secure Boot (Microsoft keys) runs signed shim and GRUB, refuses unsigned GRUB
         run: |
           ls /usr/share/AAVMF/
