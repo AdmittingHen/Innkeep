@@ -1,0 +1,472 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! An ARM64 machine emulated in software, so ARM64 guests run on any host
+//! (an x86 PC included). Like QEMU's `virt` board, simplified: RAM, a GICv2
+//! interrupt controller, the generic timer, a PL011 serial port, PSCI
+//! firmware and virtio-mmio devices, described to the guest by a device
+//! tree. It boots Linux `Image` kernels directly.
+//!
+//! Memory map:
+//!
+//! | address        | what                                   |
+//! |----------------|----------------------------------------|
+//! | 0 ...          | RAM (up to 2 GiB); the kernel at 2 MiB |
+//! | 0x9000_0000    | GIC distributor                        |
+//! | 0x9001_0000    | GIC CPU interface                      |
+//! | 0x9100_0000    | PL011 UART (SPI 1)                     |
+//! | 0x9200_0000... | virtio-mmio devices (SPI 16...)        |
+
+pub mod cpu;
+pub mod fdt;
+pub mod gic;
+pub mod mmu;
+pub mod pl011;
+
+use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use innkeep_core::bus::{DeviceAction, MmioBus};
+use innkeep_core::memory::GuestMemory;
+use innkeep_core::virtio::{VirtioDevice, VirtioMmio, MMIO_REGION_SIZE};
+
+use cpu::{Cpu, Stop};
+use gic::{Gic, GicLines};
+
+pub const GICD_BASE: u64 = 0x9000_0000;
+pub const GICC_BASE: u64 = 0x9001_0000;
+pub const UART_BASE: u64 = 0x9100_0000;
+pub const UART_SPI: u32 = 1;
+pub const VIRTIO_BASE: u64 = 0x9200_0000;
+pub const VIRTIO_FIRST_SPI: u32 = 16;
+/// RAM ends below the devices.
+pub const MAX_RAM: u64 = 0x8000_0000;
+const KERNEL_ADDR: u64 = 0x20_0000;
+
+/// Guest-physical memory as the CPUs see it: RAM, else devices.
+pub struct Bus {
+    ram: *mut u8,
+    ram_size: u64,
+    memory: Arc<GuestMemory>,
+    mmio: Mutex<MmioBus>,
+    /// Bumped by stores, so exclusive monitors notice other CPUs' writes.
+    generation: AtomicU64,
+}
+
+// SAFETY: `ram` points into `memory`, which the Bus keeps alive; guest
+// memory is shared between CPUs as on real hardware.
+unsafe impl Send for Bus {}
+unsafe impl Sync for Bus {}
+
+impl Bus {
+    fn new(memory: Arc<GuestMemory>, mmio: MmioBus) -> Self {
+        Self {
+            ram: memory.host_address() as *mut u8,
+            ram_size: memory.size() as u64,
+            memory,
+            mmio: Mutex::new(mmio),
+            generation: AtomicU64::new(0),
+        }
+    }
+
+    pub fn memory(&self) -> &Arc<GuestMemory> {
+        &self.memory
+    }
+
+    #[inline]
+    pub fn read(&self, pa: u64, size: usize) -> u64 {
+        if pa
+            .checked_add(size as u64)
+            .is_some_and(|e| e <= self.ram_size)
+        {
+            // SAFETY: in bounds of guest RAM.
+            unsafe {
+                let p = self.ram.add(pa as usize);
+                match size {
+                    1 => u64::from(*p),
+                    2 => u64::from(std::ptr::read_unaligned(p as *const u16)),
+                    4 => u64::from(std::ptr::read_unaligned(p as *const u32)),
+                    _ => std::ptr::read_unaligned(p as *const u64),
+                }
+            }
+        } else {
+            let mut b = [0u8; 8];
+            self.mmio.lock().expect("bus lock").read(pa, &mut b[..size]);
+            u64::from_le_bytes(b)
+        }
+    }
+
+    #[inline]
+    pub fn write(&self, pa: u64, size: usize, v: u64) -> Option<Stop> {
+        if pa
+            .checked_add(size as u64)
+            .is_some_and(|e| e <= self.ram_size)
+        {
+            // SAFETY: in bounds of guest RAM.
+            unsafe {
+                let p = self.ram.add(pa as usize);
+                match size {
+                    1 => *p = v as u8,
+                    2 => std::ptr::write_unaligned(p as *mut u16, v as u16),
+                    4 => std::ptr::write_unaligned(p as *mut u32, v as u32),
+                    _ => std::ptr::write_unaligned(p as *mut u64, v),
+                }
+            }
+            None
+        } else {
+            let b = v.to_le_bytes();
+            match self.mmio.lock().expect("bus lock").write(pa, &b[..size]) {
+                DeviceAction::Continue => None,
+                DeviceAction::PowerOff(c) => Some(Stop::PowerOff(c)),
+                DeviceAction::Reset => Some(Stop::Reset),
+            }
+        }
+    }
+
+    #[inline]
+    pub fn fetch(&self, pa: u64) -> u32 {
+        self.read(pa, 4) as u32
+    }
+
+    pub fn store_generation(&self) -> u64 {
+        self.generation.load(Ordering::Relaxed)
+    }
+
+    /// With one CPU nothing else can break an exclusive reservation.
+    pub fn exclusive_still_valid(&self, _pa: u64, _generation: u64) -> bool {
+        true
+    }
+}
+
+/// How the guest ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    PowerOff(u32),
+    Reset,
+}
+
+pub struct Config {
+    pub memory: u64,
+    pub kernel: Vec<u8>,
+    pub initrd: Option<Vec<u8>>,
+    pub cmdline: String,
+}
+
+struct VirtioSlot {
+    base: u64,
+    spi: u32,
+}
+
+pub struct Machine {
+    memory: Arc<GuestMemory>,
+    mmio: MmioBus,
+    gic: Arc<Gic>,
+    pub uart: pl011::Pl011,
+    virtio: Vec<VirtioSlot>,
+    config: Config,
+}
+
+impl Machine {
+    pub fn new(config: Config, console: Box<dyn Write + Send>) -> Result<Self, String> {
+        if config.memory < 64 << 20 || config.memory > MAX_RAM {
+            return Err(format!(
+                "ARM64 guests take 64 MiB to {} MiB of memory",
+                MAX_RAM >> 20
+            ));
+        }
+        let memory = Arc::new(GuestMemory::new(config.memory as usize).map_err(|e| e.to_string())?);
+        let gic = Gic::new(1);
+        let mut mmio = MmioBus::new();
+        mmio.insert(
+            GICD_BASE,
+            0x10000,
+            Box::new(gic::Distributor(Arc::clone(&gic))),
+        );
+        mmio.insert(
+            GICC_BASE,
+            0x10000,
+            Box::new(gic::CpuInterface(Arc::clone(&gic))),
+        );
+        let uart = pl011::Pl011::new(Arc::new(GicLines(Arc::clone(&gic))), UART_SPI, console);
+        mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
+        Ok(Self {
+            memory,
+            mmio,
+            gic,
+            uart,
+            virtio: Vec::new(),
+            config,
+        })
+    }
+
+    pub fn memory(&self) -> &Arc<GuestMemory> {
+        &self.memory
+    }
+
+    /// Adds a virtio device on the virtio-mmio transport.
+    pub fn add_virtio<D: VirtioDevice + 'static>(&mut self, device: D) {
+        let n = self.virtio.len() as u64;
+        let base = VIRTIO_BASE + n * MMIO_REGION_SIZE;
+        let spi = VIRTIO_FIRST_SPI + n as u32;
+        let dev = VirtioMmio::new(device, Arc::clone(&self.memory))
+            .with_irq(Arc::new(GicLines(Arc::clone(&self.gic))), spi);
+        self.mmio.insert(base, MMIO_REGION_SIZE, Box::new(dev));
+        self.virtio.push(VirtioSlot { base, spi });
+    }
+
+    fn device_tree(&self, initrd: Option<(u64, u64)>) -> Vec<u8> {
+        const GIC: u32 = 1;
+        const CLK: u32 = 2;
+        let mut f = fdt::Fdt::new();
+        f.begin("");
+        f.prop_u32("#address-cells", 2);
+        f.prop_u32("#size-cells", 2);
+        f.prop_str("compatible", "linux,dummy-virt");
+        f.prop_str("model", "Innkeep ARM64");
+        f.prop_u32("interrupt-parent", GIC);
+
+        f.begin("chosen");
+        f.prop_str("bootargs", &self.config.cmdline);
+        f.prop_str("stdout-path", &format!("/pl011@{UART_BASE:x}"));
+        if let Some((start, end)) = initrd {
+            f.prop_u64("linux,initrd-start", start);
+            f.prop_u64("linux,initrd-end", end);
+        }
+        f.end();
+
+        f.begin("memory@0");
+        f.prop_str("device_type", "memory");
+        f.prop_cells(
+            "reg",
+            &[
+                0,
+                0,
+                (self.config.memory >> 32) as u32,
+                self.config.memory as u32,
+            ],
+        );
+        f.end();
+
+        f.begin("cpus");
+        f.prop_u32("#address-cells", 1);
+        f.prop_u32("#size-cells", 0);
+        f.begin("cpu@0");
+        f.prop_str("device_type", "cpu");
+        f.prop_str("compatible", "arm,armv8");
+        f.prop_u32("reg", 0);
+        f.prop_str("enable-method", "psci");
+        f.end();
+        f.end();
+
+        f.begin("psci");
+        f.prop_strs("compatible", &["arm,psci-1.0", "arm,psci-0.2", "arm,psci"]);
+        f.prop_str("method", "hvc");
+        f.end();
+
+        f.begin(&format!("intc@{GICD_BASE:x}"));
+        f.prop_str("compatible", "arm,cortex-a15-gic");
+        f.prop_u32("#interrupt-cells", 3);
+        f.prop_null("interrupt-controller");
+        f.prop_cells(
+            "reg",
+            &[
+                0,
+                GICD_BASE as u32,
+                0,
+                0x1000,
+                0,
+                GICC_BASE as u32,
+                0,
+                0x2000,
+            ],
+        );
+        f.prop_u32("phandle", GIC);
+        f.end();
+
+        // PPIs on CPU 0, level-high: secure, non-secure, virtual, hyp.
+        let ppi_flags = (1 << 8) | 4;
+        f.begin("timer");
+        f.prop_str("compatible", "arm,armv8-timer");
+        f.prop_cells(
+            "interrupts",
+            &[
+                1, 13, ppi_flags, 1, 14, ppi_flags, 1, 11, ppi_flags, 1, 10, ppi_flags,
+            ],
+        );
+        f.prop_null("always-on");
+        f.end();
+
+        f.begin("apb-pclk");
+        f.prop_str("compatible", "fixed-clock");
+        f.prop_u32("#clock-cells", 0);
+        f.prop_u32("clock-frequency", 24_000_000);
+        f.prop_str("clock-output-names", "clk24mhz");
+        f.prop_u32("phandle", CLK);
+        f.end();
+
+        f.begin(&format!("pl011@{UART_BASE:x}"));
+        f.prop_strs("compatible", &["arm,pl011", "arm,primecell"]);
+        f.prop_cells("reg", &[0, UART_BASE as u32, 0, 0x1000]);
+        f.prop_cells("interrupts", &[0, UART_SPI, 4]);
+        f.prop_cells("clocks", &[CLK, CLK]);
+        f.prop_strs("clock-names", &["uartclk", "apb_pclk"]);
+        f.end();
+
+        for v in &self.virtio {
+            f.begin(&format!("virtio_mmio@{:x}", v.base));
+            f.prop_str("compatible", "virtio,mmio");
+            f.prop_cells("reg", &[0, v.base as u32, 0, MMIO_REGION_SIZE as u32]);
+            f.prop_cells("interrupts", &[0, v.spi, 4]);
+            f.prop_null("dma-coherent");
+            f.end();
+        }
+        f.end();
+        f.finish()
+    }
+
+    /// Loads the kernel, initrd and device tree; returns the boot CPU.
+    fn load(&mut self) -> Result<(u64, u64), String> {
+        let kernel = decompress_if_gzip(&self.config.kernel)?;
+        if kernel.len() < 64 || &kernel[56..60] != b"ARM\x64" {
+            return Err("not an ARM64 Linux kernel Image (no ARM\\x64 magic)".into());
+        }
+        let text_offset = u64::from_le_bytes(kernel[8..16].try_into().expect("8"));
+        let image_size =
+            u64::from_le_bytes(kernel[16..24].try_into().expect("8")).max(kernel.len() as u64);
+        let load = KERNEL_ADDR + text_offset;
+        let ram = self.config.memory;
+        let dtb_addr = ram - (2 << 20);
+        let mut initrd_range = None;
+        let mut limit = dtb_addr;
+        if let Some(initrd) = &self.config.initrd {
+            let start = (dtb_addr - initrd.len() as u64) & !0xFFF;
+            if start < load + image_size {
+                return Err("not enough memory for the kernel and initrd".into());
+            }
+            self.memory
+                .write(start, initrd)
+                .map_err(|e| e.to_string())?;
+            initrd_range = Some((start, start + initrd.len() as u64));
+            limit = start;
+        }
+        if load + image_size > limit {
+            return Err("not enough memory for the kernel".into());
+        }
+        self.memory
+            .write(load, &kernel)
+            .map_err(|e| e.to_string())?;
+        let dtb = self.device_tree(initrd_range);
+        if dtb.len() > 2 << 20 {
+            return Err("device tree too large".into());
+        }
+        self.memory
+            .write(dtb_addr, &dtb)
+            .map_err(|e| e.to_string())?;
+        Ok((load, dtb_addr))
+    }
+
+    /// Boots the guest and runs it until it powers off or resets.
+    pub fn run(mut self) -> Result<Exit, String> {
+        let (entry, dtb) = self.load()?;
+        let bus = Arc::new(Bus::new(
+            Arc::clone(&self.memory),
+            std::mem::take(&mut self.mmio),
+        ));
+        let gic = Arc::clone(&self.gic);
+        let mut cpu = Cpu::new(0, bus, gic.clone(), Instant::now());
+        cpu.kick = Arc::clone(&gic.kicks[0]);
+        cpu.pc = entry;
+        cpu.x[0] = dtb;
+        gic::CURRENT_CPU.with(|c| c.set(0));
+        let wake = Arc::clone(&gic.wakes[0]);
+        loop {
+            match cpu.run(200_000) {
+                None => {}
+                Some(Stop::Wfi) => {
+                    let next = cpu.update_timers();
+                    if !cpu.irq_signalled() {
+                        let timeout =
+                            Duration::from_nanos(next.unwrap_or(10_000_000).min(10_000_000));
+                        let mut woke = wake.lock.lock().expect("wake lock");
+                        if !*woke {
+                            woke = wake.cond.wait_timeout(woke, timeout).expect("wake lock").0;
+                        }
+                        *woke = false;
+                    }
+                }
+                Some(Stop::FirmwareCall) => {
+                    if let Some(exit) = psci(&mut cpu) {
+                        return Ok(exit);
+                    }
+                }
+                Some(Stop::PowerOff(code)) => return Ok(Exit::PowerOff(code)),
+                Some(Stop::Reset) => return Ok(Exit::Reset),
+            }
+        }
+    }
+}
+
+const PSCI_SUCCESS: u64 = 0;
+const PSCI_NOT_SUPPORTED: u64 = -1i64 as u64;
+const PSCI_INVALID: u64 = -2i64 as u64;
+const PSCI_ALREADY_ON: u64 = -4i64 as u64;
+
+/// The firmware's PSCI interface (power control); `Some` ends the VM.
+fn psci(cpu: &mut Cpu) -> Option<Exit> {
+    let f = cpu.x[0] as u32;
+    let r = match f {
+        0x8400_0000 => 0x0001_0000,                // PSCI 1.0
+        0x8400_0001 | 0xC400_0001 => PSCI_SUCCESS, // CPU_SUSPEND: back at once
+        0x8400_0003 | 0xC400_0003 => {
+            if cpu.x[1] & 0xFF_FFFF == 0 {
+                PSCI_ALREADY_ON
+            } else {
+                PSCI_INVALID
+            }
+        }
+        0x8400_0004 | 0xC400_0004 => {
+            if cpu.x[1] & 0xFF_FFFF == 0 {
+                0
+            } else {
+                PSCI_INVALID
+            }
+        }
+        0x8400_0006 => 2, // MIGRATE_INFO_TYPE: no trusted OS
+        0x8400_0008 => return Some(Exit::PowerOff(0)),
+        0x8400_0009 => return Some(Exit::Reset),
+        0x8400_000A => match cpu.x[1] as u32 {
+            0x8400_0000 | 0x8400_0001 | 0xC400_0001 | 0x8400_0003 | 0xC400_0003 | 0x8400_0004
+            | 0xC400_0004 | 0x8400_0006 | 0x8400_0008 | 0x8400_0009 | 0x8400_000A => PSCI_SUCCESS,
+            _ => PSCI_NOT_SUPPORTED,
+        },
+        _ => PSCI_NOT_SUPPORTED,
+    };
+    cpu.x[0] = r;
+    None
+}
+
+/// Kernels often come gzip-compressed (`vmlinuz`).
+fn decompress_if_gzip(data: &[u8]) -> Result<Vec<u8>, String> {
+    if data.len() < 18 || data[0] != 0x1F || data[1] != 0x8B {
+        return Ok(data.to_vec());
+    }
+    let flags = data[3];
+    let mut pos = 10;
+    if flags & 4 != 0 {
+        let xlen = u16::from_le_bytes([data[pos], data[pos + 1]]) as usize;
+        pos += 2 + xlen;
+    }
+    for bit in [8u8, 16] {
+        if flags & bit != 0 {
+            while pos < data.len() && data[pos] != 0 {
+                pos += 1;
+            }
+            pos += 1;
+        }
+    }
+    if flags & 2 != 0 {
+        pos += 2;
+    }
+    miniz_oxide::inflate::decompress_to_vec(&data[pos.min(data.len())..])
+        .map_err(|e| format!("cannot decompress the kernel: {e:?}"))
+}

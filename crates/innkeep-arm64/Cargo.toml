@@ -1,0 +1,11 @@
+[package]
+name = "innkeep-arm64"
+description = "An ARM64 (AArch64) machine emulated in software: runs ARM64 guests on any host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+innkeep-core.workspace = true
+miniz_oxide = "0.8"

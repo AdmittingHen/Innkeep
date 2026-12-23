@@ -1,0 +1,518 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! A GICv2 interrupt controller: the distributor and one CPU interface per
+//! CPU, without the security extensions. Interrupt IDs: 0-15 SGIs, 16-31
+//! PPIs (per CPU; the timers are 27 and 30), 32 and up SPIs (devices).
+
+use std::cell::Cell;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+
+use innkeep_core::backend::IrqLine;
+use innkeep_core::bus::{DeviceAction, MmioDevice};
+
+use crate::cpu::CpuIrq;
+
+pub const SPIS: usize = 64;
+const IRQS: usize = 32 + SPIS;
+const SPURIOUS: u32 = 1023;
+pub const PPI_VTIMER: usize = 27;
+pub const PPI_PTIMER: usize = 30;
+
+thread_local! {
+    /// The CPU whose thread is running: banked registers are its own.
+    pub static CURRENT_CPU: Cell<usize> = const { Cell::new(0) };
+}
+
+#[derive(Clone, Copy, Default)]
+struct Line {
+    enabled: bool,
+    /// Latched pending (edge interrupts, SGIs, software).
+    pending: bool,
+    active: bool,
+    /// Input level, for level-triggered interrupts.
+    level: bool,
+    edge: bool,
+    priority: u8,
+}
+
+impl Line {
+    fn is_pending(&self) -> bool {
+        self.pending || (!self.edge && self.level)
+    }
+}
+
+struct CpuIface {
+    ctlr: u32,
+    pmr: u8,
+    bpr: u32,
+    /// Running priorities of active interrupts (most recent last).
+    running: Vec<(u32, u8)>,
+    /// SGI and PPI lines are per CPU.
+    banked: [Line; 32],
+    /// Which CPUs sent each SGI (bit per source).
+    sgi_sources: [u8; 16],
+}
+
+struct State {
+    ctlr: u32,
+    spis: [Line; SPIS],
+    targets: [u8; SPIS],
+    cpus: Vec<CpuIface>,
+}
+
+/// Wakes a CPU sleeping in WFI.
+#[derive(Default)]
+pub struct Wake {
+    pub lock: Mutex<bool>,
+    pub cond: Condvar,
+}
+
+impl Wake {
+    pub fn notify(&self) {
+        *self.lock.lock().expect("wake lock") = true;
+        self.cond.notify_all();
+    }
+}
+
+pub struct Gic {
+    state: Mutex<State>,
+    signal: Vec<AtomicBool>,
+    pub kicks: Vec<Arc<AtomicBool>>,
+    pub wakes: Vec<Arc<Wake>>,
+}
+
+impl Gic {
+    pub fn new(ncpu: usize) -> Arc<Self> {
+        let mut spis = [Line::default(); SPIS];
+        for l in spis.iter_mut() {
+            l.priority = 0xA0;
+        }
+        let cpus = (0..ncpu)
+            .map(|_| {
+                let mut banked = [Line::default(); 32];
+                for (i, l) in banked.iter_mut().enumerate() {
+                    l.edge = i < 16;
+                    l.priority = 0xA0;
+                }
+                CpuIface {
+                    ctlr: 0,
+                    pmr: 0,
+                    bpr: 2,
+                    running: Vec::new(),
+                    banked,
+                    sgi_sources: [0; 16],
+                }
+            })
+            .collect();
+        Arc::new(Self {
+            state: Mutex::new(State {
+                ctlr: 0,
+                spis,
+                targets: [1; SPIS],
+                cpus,
+            }),
+            signal: (0..ncpu).map(|_| AtomicBool::new(false)).collect(),
+            kicks: (0..ncpu)
+                .map(|_| Arc::new(AtomicBool::new(false)))
+                .collect(),
+            wakes: (0..ncpu).map(|_| Arc::new(Wake::default())).collect(),
+        })
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().expect("gic lock")
+    }
+
+    fn line(s: &mut State, cpu: usize, id: usize) -> Option<&mut Line> {
+        if id < 32 {
+            s.cpus.get_mut(cpu).map(|c| &mut c.banked[id])
+        } else {
+            s.spis.get_mut(id - 32)
+        }
+    }
+
+    /// The best interrupt to signal to `cpu`: (id, priority).
+    fn best(s: &State, cpu: usize) -> Option<(u32, u8)> {
+        let c = &s.cpus[cpu];
+        let running = c.running.last().map_or(0x100u32, |r| u32::from(r.1));
+        let mut best: Option<(u32, u8)> = None;
+        let mut consider = |id: u32, l: &Line| {
+            if l.enabled && l.is_pending() && !l.active {
+                let p = l.priority;
+                if u32::from(p) < u32::from(c.pmr)
+                    && u32::from(p) < running
+                    && best.is_none_or_lower(p)
+                {
+                    best = Some((id, p));
+                }
+            }
+        };
+        for (id, l) in c.banked.iter().enumerate() {
+            consider(id as u32, l);
+        }
+        for (i, l) in s.spis.iter().enumerate() {
+            if s.targets[i] & (1 << cpu) != 0 {
+                consider((32 + i) as u32, l);
+            }
+        }
+        best
+    }
+
+    fn update(&self, s: &State) {
+        for cpu in 0..s.cpus.len() {
+            let on = s.ctlr & 1 != 0 && s.cpus[cpu].ctlr & 1 != 0 && Self::best(s, cpu).is_some();
+            let was = self.signal[cpu].swap(on, Ordering::SeqCst);
+            if on && !was {
+                self.kicks[cpu].store(true, Ordering::SeqCst);
+                self.wakes[cpu].notify();
+            }
+        }
+    }
+
+    /// Sets the input level of SPI `spi` (0-based).
+    pub fn set_spi(&self, spi: usize, level: bool) {
+        let mut s = self.lock();
+        if let Some(l) = s.spis.get_mut(spi) {
+            if level && !l.level && l.edge {
+                l.pending = true;
+            }
+            l.level = level;
+        }
+        self.update(&s);
+    }
+
+    fn set_ppi(&self, cpu: usize, ppi: usize, level: bool) {
+        let mut s = self.lock();
+        if let Some(c) = s.cpus.get_mut(cpu) {
+            c.banked[ppi].level = level;
+        }
+        self.update(&s);
+    }
+
+    fn ack(&self, cpu: usize) -> u32 {
+        let mut s = self.lock();
+        let Some((id, prio)) = Self::best(&s, cpu) else {
+            return SPURIOUS;
+        };
+        let mut result = id;
+        if id < 16 {
+            let src = s.cpus[cpu].sgi_sources[id as usize];
+            let from = src.trailing_zeros().min(7);
+            s.cpus[cpu].sgi_sources[id as usize] &= !(1 << from);
+            result |= from << 10;
+            let more = s.cpus[cpu].sgi_sources[id as usize] != 0;
+            let l = &mut s.cpus[cpu].banked[id as usize];
+            l.pending = more;
+            l.active = true;
+        } else if let Some(l) = Self::line(&mut s, cpu, id as usize) {
+            l.pending = false;
+            l.active = true;
+        }
+        s.cpus[cpu].running.push((id, prio));
+        self.update(&s);
+        result
+    }
+
+    fn eoi(&self, cpu: usize, value: u32) {
+        let id = value & 0x3FF;
+        let mut s = self.lock();
+        if let Some(pos) = s.cpus[cpu].running.iter().rposition(|r| r.0 == id) {
+            s.cpus[cpu].running.remove(pos);
+        }
+        if let Some(l) = Self::line(&mut s, cpu, id as usize) {
+            l.active = false;
+        }
+        self.update(&s);
+    }
+
+    fn send_sgi(&self, from: usize, value: u32) {
+        let id = (value & 0xF) as usize;
+        let mut s = self.lock();
+        let n = s.cpus.len();
+        let targets: u32 = match (value >> 24) & 3 {
+            0 => (value >> 16) & 0xFF,
+            1 => ((1u32 << n) - 1) & !(1 << from),
+            2 => 1 << from,
+            _ => 0,
+        };
+        for cpu in 0..n {
+            if targets & (1 << cpu) != 0 {
+                s.cpus[cpu].sgi_sources[id] |= 1 << from;
+                s.cpus[cpu].banked[id].pending = true;
+            }
+        }
+        self.update(&s);
+    }
+
+    /// The distributor's registers.
+    fn dist_read(&self, offset: u64) -> u32 {
+        let cpu = CURRENT_CPU.with(|c| c.get());
+        let mut s = self.lock();
+        let ncpu = s.cpus.len() as u32;
+        let bitreg = |s: &mut State, base: u64, f: &dyn Fn(&Line) -> bool| -> u32 {
+            let first = ((offset - base) * 8) as usize;
+            (0..32)
+                .filter(|k| Self::line(s, cpu, first + k).is_some_and(|l| f(l)))
+                .fold(0, |acc, k| acc | (1 << k))
+        };
+        match offset {
+            0x000 => s.ctlr,
+            0x004 => ((IRQS as u32 / 32) - 1) | ((ncpu - 1) << 5),
+            0x008 => 0x0200_043B,
+            0x100..=0x17C => bitreg(&mut s, 0x100, &|l| l.enabled),
+            0x180..=0x1FC => bitreg(&mut s, 0x180, &|l| l.enabled),
+            0x200..=0x27C => bitreg(&mut s, 0x200, &|l| l.is_pending()),
+            0x280..=0x2FC => bitreg(&mut s, 0x280, &|l| l.is_pending()),
+            0x300..=0x37C => bitreg(&mut s, 0x300, &|l| l.active),
+            0x380..=0x3FC => bitreg(&mut s, 0x380, &|l| l.active),
+            0x400..=0x7FC => {
+                let first = (offset - 0x400) as usize;
+                (0..4).fold(0, |acc, k| {
+                    acc | Self::line(&mut s, cpu, first + k).map_or(0, |l| u32::from(l.priority))
+                        << (8 * k)
+                })
+            }
+            0x800..=0xBFC => {
+                let first = (offset - 0x800) as usize;
+                (0..4).fold(0, |acc, k| {
+                    let id = first + k;
+                    let t = if id < 32 {
+                        1u32 << cpu
+                    } else {
+                        s.targets.get(id - 32).map_or(0, |&t| u32::from(t))
+                    };
+                    acc | (t << (8 * k))
+                })
+            }
+            0xC00..=0xCFC => {
+                let first = ((offset - 0xC00) * 4) as usize;
+                (0..16).fold(0, |acc, k| {
+                    acc | Self::line(&mut s, cpu, first + k)
+                        .map_or(0, |l| if l.edge { 2 } else { 0 })
+                        << (2 * k)
+                })
+            }
+            0xFE8 => 0x2B, // PIDR2: GICv2
+            _ => 0,
+        }
+    }
+
+    fn dist_write(&self, offset: u64, v: u32) {
+        let cpu = CURRENT_CPU.with(|c| c.get());
+        if offset == 0xF00 {
+            self.send_sgi(cpu, v);
+            return;
+        }
+        let mut s = self.lock();
+        let bits = |s: &mut State, base: u64, f: &dyn Fn(&mut Line)| {
+            let first = ((offset - base) * 8) as usize;
+            for k in 0..32 {
+                if v & (1 << k) != 0 {
+                    if let Some(l) = Self::line(s, cpu, first + k) {
+                        f(l);
+                    }
+                }
+            }
+        };
+        match offset {
+            0x000 => s.ctlr = v & 1,
+            0x100..=0x17C => bits(&mut s, 0x100, &|l| l.enabled = true),
+            0x180..=0x1FC => bits(&mut s, 0x180, &|l| l.enabled = false),
+            0x200..=0x27C => bits(&mut s, 0x200, &|l| l.pending = true),
+            0x280..=0x2FC => bits(&mut s, 0x280, &|l| l.pending = false),
+            0x300..=0x37C => bits(&mut s, 0x300, &|l| l.active = true),
+            0x380..=0x3FC => bits(&mut s, 0x380, &|l| l.active = false),
+            0x400..=0x7FC => {
+                let first = (offset - 0x400) as usize;
+                for k in 0..4 {
+                    if let Some(l) = Self::line(&mut s, cpu, first + k) {
+                        l.priority = (v >> (8 * k)) as u8;
+                    }
+                }
+            }
+            0x800..=0xBFC => {
+                let first = (offset - 0x800) as usize;
+                for k in 0..4 {
+                    let id = first + k;
+                    if id >= 32 {
+                        if let Some(t) = s.targets.get_mut(id - 32) {
+                            *t = (v >> (8 * k)) as u8;
+                        }
+                    }
+                }
+            }
+            0xC00..=0xCFC => {
+                let first = ((offset - 0xC00) * 4) as usize;
+                for k in 0..16 {
+                    let id = first + k;
+                    if id >= 16 {
+                        if let Some(l) = Self::line(&mut s, cpu, id) {
+                            l.edge = (v >> (2 * k + 1)) & 1 == 1;
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+        self.update(&s);
+    }
+
+    fn cpu_read(&self, offset: u64) -> u32 {
+        let cpu = CURRENT_CPU.with(|c| c.get());
+        match offset {
+            0x00 => self.lock().cpus[cpu].ctlr,
+            0x04 => u32::from(self.lock().cpus[cpu].pmr),
+            0x08 => self.lock().cpus[cpu].bpr,
+            0x0C => self.ack(cpu),
+            0x14 => {
+                let s = self.lock();
+                s.cpus[cpu].running.last().map_or(0xFF, |r| u32::from(r.1))
+            }
+            0x18 => {
+                let s = self.lock();
+                Self::best(&s, cpu).map_or(SPURIOUS, |b| b.0)
+            }
+            0xFC => 0x0202_043B,
+            _ => 0,
+        }
+    }
+
+    fn cpu_write(&self, offset: u64, v: u32) {
+        let cpu = CURRENT_CPU.with(|c| c.get());
+        match offset {
+            0x00 => {
+                let mut s = self.lock();
+                s.cpus[cpu].ctlr = v & 1;
+                self.update(&s);
+            }
+            0x04 => {
+                let mut s = self.lock();
+                s.cpus[cpu].pmr = v as u8;
+                self.update(&s);
+            }
+            0x08 => self.lock().cpus[cpu].bpr = v & 7,
+            0x10 => self.eoi(cpu, v),
+            _ => {}
+        }
+    }
+}
+
+trait LowerThan {
+    fn is_none_or_lower(&self, p: u8) -> bool;
+}
+
+impl LowerThan for Option<(u32, u8)> {
+    fn is_none_or_lower(&self, p: u8) -> bool {
+        match self {
+            None => true,
+            Some((_, b)) => p < *b,
+        }
+    }
+}
+
+impl CpuIrq for Gic {
+    fn timer(&self, cpu: usize, virtual_timer: bool, level: bool) {
+        self.set_ppi(
+            cpu,
+            if virtual_timer {
+                PPI_VTIMER
+            } else {
+                PPI_PTIMER
+            },
+            level,
+        );
+    }
+
+    fn irq_pending(&self, cpu: usize) -> bool {
+        self.signal[cpu].load(Ordering::SeqCst)
+    }
+}
+
+/// Devices' interrupt lines: `irq` is the SPI number (GIC ID 32 + irq).
+pub struct GicLines(pub Arc<Gic>);
+
+impl IrqLine for GicLines {
+    fn set_level(&self, irq: u32, high: bool) {
+        self.0.set_spi(irq as usize, high);
+    }
+}
+
+fn read32(v: u32, offset: u64, data: &mut [u8]) {
+    let b = v.to_le_bytes();
+    let start = (offset & 3) as usize;
+    for (k, d) in data.iter_mut().enumerate() {
+        *d = b.get(start + k).copied().unwrap_or(0);
+    }
+}
+
+/// The distributor on the bus.
+pub struct Distributor(pub Arc<Gic>);
+
+impl MmioDevice for Distributor {
+    fn read(&mut self, offset: u64, data: &mut [u8]) {
+        let v = self.0.dist_read(offset & !3);
+        read32(v, offset, data);
+    }
+
+    fn write(&mut self, offset: u64, data: &[u8]) -> DeviceAction {
+        if data.len() == 1 && (0x400..0xC00).contains(&offset) {
+            // Byte access to priorities and targets.
+            let base = offset & !3;
+            let shift = 8 * (offset & 3);
+            let cur = self.0.dist_read(base);
+            let v = (cur & !(0xFF << shift)) | (u32::from(data[0]) << shift);
+            self.0.dist_write(base, v);
+        } else {
+            let mut b = [0u8; 4];
+            b[..data.len().min(4)].copy_from_slice(&data[..data.len().min(4)]);
+            self.0.dist_write(offset & !3, u32::from_le_bytes(b));
+        }
+        DeviceAction::Continue
+    }
+}
+
+/// The CPU interface on the bus.
+pub struct CpuInterface(pub Arc<Gic>);
+
+impl MmioDevice for CpuInterface {
+    fn read(&mut self, offset: u64, data: &mut [u8]) {
+        let v = self.0.cpu_read(offset & !3);
+        read32(v, offset, data);
+    }
+
+    fn write(&mut self, offset: u64, data: &[u8]) -> DeviceAction {
+        let mut b = [0u8; 4];
+        b[..data.len().min(4)].copy_from_slice(&data[..data.len().min(4)]);
+        self.0.cpu_write(offset & !3, u32::from_le_bytes(b));
+        DeviceAction::Continue
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spi_is_signalled_acked_and_ended() {
+        let g = Gic::new(1);
+        g.dist_write(0x000, 1);
+        g.cpu_write(0x00, 1);
+        g.cpu_write(0x04, 0xF0);
+        g.dist_write(0x104, 1 << 1); // enable ID 33 (SPI 1)
+        assert!(!g.irq_pending(0));
+        g.set_spi(1, true);
+        assert!(g.irq_pending(0));
+        assert_eq!(g.cpu_read(0x0C), 33);
+        assert!(!g.irq_pending(0)); // active now
+        g.set_spi(1, false);
+        g.cpu_write(0x10, 33);
+        assert!(!g.irq_pending(0));
+        assert_eq!(g.cpu_read(0x0C), SPURIOUS);
+        // The timer PPI, level-triggered.
+        g.dist_write(0x100, 1 << PPI_VTIMER);
+        g.timer(0, true, true);
+        assert_eq!(g.cpu_read(0x0C), PPI_VTIMER as u32);
+        g.cpu_write(0x10, PPI_VTIMER as u32);
+        assert!(g.irq_pending(0)); // still asserted
+    }
+}

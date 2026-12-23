@@ -2,6 +2,7 @@
 //! `innkeep`: run and inspect virtual machines from the command line.
 
 mod agent;
+mod arm64;
 mod audio;
 mod console;
 mod control;
@@ -698,6 +699,11 @@ struct BootArgs {
     #[arg(long)]
     initrd: Option<PathBuf>,
 
+    /// The guest's CPU architecture: `x86_64` (on a hypervisor) or `arm64`
+    /// (on Innkeep's software CPU, on any host; boots a Linux `Image`).
+    #[arg(long, default_value = "x86_64", value_name = "x86_64|arm64")]
+    arch: String,
+
     /// Kernel command line.
     #[arg(long, default_value = DEFAULT_CMDLINE)]
     cmdline: String,
@@ -1012,6 +1018,11 @@ fn cmd_run(args: RunArgs) -> Result<ExitCode, String> {
 const MAX_MEMORY_MIB: usize = 1 << 20;
 
 fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
+    match args.arch.as_str() {
+        "x86_64" | "x86-64" | "amd64" => {}
+        "arm64" | "aarch64" => return arm64::boot(&args),
+        other => return Err(format!("--arch {other}: use x86_64 or arm64")),
+    }
     let kernel = args.kernel.as_ref().map(read_file).transpose()?;
     let firmware = args.firmware.as_ref().map(read_file).transpose()?;
     let initrd = args.initrd.as_ref().map(read_file).transpose()?;
