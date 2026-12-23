@@ -20,6 +20,7 @@
 //! | 0x0901_0000    | PL031 real-time clock (SPI 2)               |
 //! | 0x0902_0000    | fw_cfg (QEMU firmware configuration)        |
 //! | 0x0a00_0000... | virtio-mmio devices, 0x200 apart (SPI 16...) |
+//! | 0x0c00_0000    | TPM 2.0 (CRB interface), with --tpm         |
 //! | 0x1000_0000    | PCIe memory window (BARs)                   |
 //! | 0x3f00_0000    | PCIe configuration space (ECAM); INTx SPI 3-6 |
 //! | 0x4000_0000    | RAM; the kernel 2 MiB in                    |
@@ -65,6 +66,8 @@ pub const UART_SPI: u32 = 1;
 pub const RTC_BASE: u64 = 0x0901_0000;
 pub const RTC_SPI: u32 = 2;
 pub const FW_CFG_BASE: u64 = 0x0902_0000;
+/// Where QEMU's platform bus puts a TPM.
+pub const TPM_BASE: u64 = 0x0c00_0000;
 pub const VIRTIO_BASE: u64 = 0x0a00_0000;
 pub const VIRTIO_STRIDE: u64 = 0x200;
 pub const VIRTIO_SLOTS: usize = 32;
@@ -358,6 +361,7 @@ pub struct Machine {
     virtio: Vec<VirtioSlot>,
     pci: Arc<Mutex<innkeep_core::pci::PciBus>>,
     fw_cfg: Arc<Mutex<fw_cfg::FwCfg>>,
+    tpm: bool,
     intx_counts: Arc<[std::sync::atomic::AtomicU32; 4]>,
     config: Config,
     /// Device resets, run when the guest resets the machine.
@@ -430,6 +434,7 @@ impl Machine {
             virtio: Vec::new(),
             pci,
             fw_cfg,
+            tpm: false,
             intx_counts: Arc::new(Default::default()),
             config,
             resets,
@@ -483,6 +488,17 @@ impl Machine {
         let h = handle.clone();
         self.resets.push(Box::new(move || h.reset()));
         handle
+    }
+
+    /// Adds a TPM 2.0 (CRB interface) backed by `backend`.
+    pub fn add_tpm(&mut self, backend: Box<dyn innkeep_core::devices::TpmBackend>) {
+        let (dev, handle) =
+            Shared::new(innkeep_core::devices::TpmCrb::with_base(backend, TPM_BASE));
+        self.mmio
+            .insert(TPM_BASE, innkeep_core::devices::TPM_CRB_SIZE, Box::new(dev));
+        self.resets
+            .push(Box::new(move || handle.lock().expect("tpm lock").reset()));
+        self.tpm = true;
     }
 
     /// Adds a PCI device; `make` gets its interrupt line, where its BARs
@@ -674,6 +690,23 @@ impl Machine {
         f.prop_strs("clock-names", &["uartclk", "apb_pclk"]);
         f.end();
 
+        if self.tpm {
+            // The firmware looks for this compatible string, then reads the
+            // interface ID and finds a CRB.
+            f.begin(&format!("tpm@{TPM_BASE:x}"));
+            f.prop_str("compatible", "tcg,tpm-tis-mmio");
+            f.prop_cells(
+                "reg",
+                &[
+                    0,
+                    lo(TPM_BASE),
+                    0,
+                    innkeep_core::devices::TPM_CRB_SIZE as u32,
+                ],
+            );
+            f.end();
+        }
+
         f.begin(&format!("fw-cfg@{FW_CFG_BASE:x}"));
         f.prop_str("compatible", "qemu,fw-cfg-mmio");
         // 0x10 long: no DMA register, so the firmware uses the data register.
@@ -709,6 +742,7 @@ impl Machine {
                     let blobs = acpi::build(&acpi::AcpiConfig {
                         cpus: self.config.cpus,
                         virtio_mmio: self.virtio.iter().map(|v| (v.base, 32 + v.spi)).collect(),
+                        tpm: self.tpm.then_some(TPM_BASE),
                     });
                     let mut f = self.fw_cfg.lock().expect("fw_cfg lock");
                     f.clear_files();

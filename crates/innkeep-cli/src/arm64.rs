@@ -76,9 +76,6 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             return Err("ARM64 guests boot UEFI firmware (--firmware, e.g. AAVMF_CODE.fd or QEMU_EFI.fd) or a kernel Image (--kernel)".into())
         }
     };
-    if args.tpm.is_some() {
-        return Err("ARM64 guests don't have a TPM yet".into());
-    }
     let config = Config {
         memory: (args.memory_mib as u64) << 20,
         cpus: args.cpus as usize,
@@ -94,6 +91,19 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         acpi: !args.no_acpi,
     };
     let mut machine = Machine::new(config, Box::new(std::io::stdout()))?;
+    if let Some(dir) = &args.tpm {
+        #[cfg(unix)]
+        {
+            let backend = crate::tpm::Swtpm::start(dir)?;
+            eprintln!("[innkeep] TPM 2.0: swtpm, state in {}", dir.display());
+            machine.add_tpm(Box::new(backend));
+        }
+        #[cfg(not(unix))]
+        return Err(format!(
+            "--tpm {}: isn't supported on this host yet (it needs swtpm over Unix sockets)",
+            dir.display()
+        ));
+    }
     // No SATA on this board: CDs and SATA disks become virtio disks, which
     // the firmware and Linux both drive.
     if let Some(iso) = &args.cdrom {

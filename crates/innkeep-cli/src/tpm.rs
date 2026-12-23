@@ -36,7 +36,7 @@ pub fn stop_all() {
 pub struct Swtpm {
     data: UnixStream,
     /// Held open: swtpm (started with --terminate) exits when it closes.
-    _ctrl: UnixStream,
+    ctrl: UnixStream,
 }
 
 fn wait_connect(path: &Path) -> std::io::Result<UnixStream> {
@@ -96,7 +96,7 @@ impl Swtpm {
         if let Ok(mut children) = CHILDREN.lock() {
             children.push(child);
         }
-        Ok(Self { data, _ctrl: ctrl })
+        Ok(Self { data, ctrl })
     }
 
     fn exchange(&mut self, command: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -114,6 +114,17 @@ impl Swtpm {
 }
 
 impl TpmBackend for Swtpm {
+    fn reset(&mut self) {
+        // CMD_INIT again: swtpm powers the TPM off and on.
+        let mut msg = CMD_INIT.to_be_bytes().to_vec();
+        msg.extend(0u32.to_be_bytes());
+        let mut result = [0u8; 4];
+        let ok = self.ctrl.write_all(&msg).is_ok() && self.ctrl.read_exact(&mut result).is_ok();
+        if !ok || result != [0; 4] {
+            eprintln!("[innkeep] TPM: swtpm didn't restart");
+        }
+    }
+
     fn execute(&mut self, command: &[u8]) -> Vec<u8> {
         self.exchange(command).unwrap_or_else(|e| {
             eprintln!("[innkeep] TPM: swtpm stopped answering: {e}");

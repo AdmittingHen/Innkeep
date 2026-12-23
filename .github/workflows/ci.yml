@@ -177,6 +177,33 @@ jobs:
           tr -d '\000' < /tmp/a64keys.log | sed 's/\x1b\[[0-9;]*[A-Za-z]/ /g' | tr -s ' ' | tail -c 1500
           python3 -c "d=open('/tmp/a64keys.ppm','rb').read().split(b'\n',3); n=len({d[3][i:i+3] for i in range(0,len(d[3]),3)}); print(d[1].decode(), n, 'colours'); assert n>=2"
           grep -aq "select boot device" /tmp/a64keys.log
+      - name: ARM64 TPM 2.0 (swtpm) measures the boot, across a reboot
+        run: |
+          sudo apt-get install -y -q swtpm > /dev/null
+          dd if=/dev/zero of=/tmp/mark.img bs=1M count=1 status=none
+          python3 tools/arm64/console-test.py /tmp/a64tpm.log 600 'REBOOT-TEST: first boot=' 'REBOOT-TEST: second boot=' -- \
+            ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --memory-mib 1024 --disk /tmp/reboot-disk.img --disk /tmp/mark.img --tpm /tmp/a64tpmstate
+          tr -d '\r' < /tmp/a64tpm.log | grep -a "TPMEventLog\|ACPI: TPM2"
+          # The firmware logged measurements on both boots, and Linux got
+          # the TPM2 table.
+          test "$(grep -ac 'TPMEventLog' /tmp/a64tpm.log)" = 2
+          grep -aq "ACPI: TPM2 .*INNKEE" /tmp/a64tpm.log
+      - name: ARM64 Secure Boot (Microsoft keys) runs signed shim and GRUB, refuses unsigned GRUB
+        run: |
+          ls /usr/share/AAVMF/
+          tools/arm64/make-secureboot-disk.sh /tmp/ubuntu-arm64/signed /tmp/sb.img
+          timeout 300 ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
+            --efi-vars /tmp/sbvars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
+            --memory-mib 1024 --disk /tmp/sb.img --no-reboot < /dev/null > /tmp/sb.log 2>&1 || true
+          tr -d '\r' < /tmp/sb.log | sed 's/\x1b\[[0-9;=?]*[a-zA-Z]//g' | grep -a "BdsDxe\|SECURE-BOOT\|innkeep"
+          grep -aq "SECURE-BOOT-GRUB-OK" /tmp/sb.log
+          timeout 120 ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
+            --efi-vars /tmp/sbvars2.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
+            --memory-mib 1024 --disk /tmp/uefi-disk.img --no-reboot < /dev/null > /tmp/sb2.log 2>&1 || true
+          tr -d '\r' < /tmp/sb2.log | sed 's/\x1b\[[0-9;=?]*[a-zA-Z]//g' | grep -a "BdsDxe" | head -5
+          grep -aq "Access Denied\|Security Violation" /tmp/sb2.log
+          ! grep -aq "GRUB: loading Linux" /tmp/sb2.log
       - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media) to a root shell
         run: |
           base=https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64

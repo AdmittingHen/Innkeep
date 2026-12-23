@@ -53,6 +53,10 @@ pub trait TpmBackend: Send {
     /// Runs one command (a complete TPM 2.0 command) and returns the
     /// complete response.
     fn execute(&mut self, command: &[u8]) -> Vec<u8>;
+
+    /// The machine was reset: the TPM restarts too (it then expects
+    /// TPM2_Startup again). The default does nothing.
+    fn reset(&mut self) {}
 }
 
 /// TPM_RC_FAILURE in a minimal response, for when the backend is gone.
@@ -65,6 +69,8 @@ pub fn failure_response() -> Vec<u8> {
 
 pub struct TpmCrb {
     backend: Box<dyn TpmBackend>,
+    /// Where the device is mapped (the buffer addresses it reports).
+    base: u64,
     loc_assigned: bool,
     idle: bool,
     int_enable: u32,
@@ -73,13 +79,27 @@ pub struct TpmCrb {
 
 impl TpmCrb {
     pub fn new(backend: Box<dyn TpmBackend>) -> Self {
+        Self::with_base(backend, TPM_CRB_BASE)
+    }
+
+    /// A TPM mapped at `base` instead of the PC address (ARM boards).
+    pub fn with_base(backend: Box<dyn TpmBackend>, base: u64) -> Self {
         Self {
             backend,
+            base,
             loc_assigned: false,
             idle: true,
             int_enable: 0,
             buffer: vec![0; BUFFER_SIZE],
         }
+    }
+
+    /// Machine reset: the interface goes back to idle and the TPM restarts.
+    pub fn reset(&mut self) {
+        self.loc_assigned = false;
+        self.idle = true;
+        self.int_enable = 0;
+        self.backend.reset();
     }
 
     fn reg(&self, off: u64) -> u32 {
@@ -99,7 +119,7 @@ impl TpmCrb {
             }
             INT_ENABLE => self.int_enable,
             CTRL_CMD_SIZE | CTRL_RSP_SIZE => BUFFER_SIZE as u32,
-            CTRL_CMD_LADDR | CTRL_RSP_ADDR => (TPM_CRB_BASE + DATA_BUFFER) as u32,
+            CTRL_CMD_LADDR | CTRL_RSP_ADDR => (self.base + DATA_BUFFER) as u32,
             // CTRL_REQ and CTRL_START bits clear as soon as the work is done,
             // which is before the guest can look.
             CTRL_EXT | CTRL_REQ | CTRL_CANCEL | CTRL_START | INT_STS | CTRL_CMD_HADDR => 0,

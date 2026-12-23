@@ -20,6 +20,8 @@ pub struct AcpiConfig {
     pub cpus: usize,
     /// (base, interrupt ID) of each virtio-mmio device.
     pub virtio_mmio: Vec<(u64, u32)>,
+    /// Base of the TPM's CRB registers, if there is a TPM.
+    pub tpm: Option<u64>,
 }
 
 const OEM_ID: &[u8; 6] = b"INNKEE";
@@ -157,6 +159,20 @@ fn spcr() -> Vec<u8> {
     table(b"SPCR", 2, &b)
 }
 
+/// TPM2: a TPM 2.0 with the CRB start method, its control area at
+/// `base + 0x40`.
+fn tpm2(base: u64) -> Vec<u8> {
+    let mut b = Vec::new();
+    b.extend_from_slice(&0u16.to_le_bytes()); // platform class: client
+    b.extend_from_slice(&0u16.to_le_bytes());
+    b.extend_from_slice(&u64le(base + 0x40));
+    b.extend_from_slice(&u32le(7)); // start method: CRB
+    b.extend_from_slice(&[0; 12]); // start-method parameters
+    b.extend_from_slice(&u32le(0)); // no log area
+    b.extend_from_slice(&u64le(0));
+    table(b"TPM2", 4, &b)
+}
+
 fn crs(items: &[Vec<u8>]) -> Vec<u8> {
     let mut t: Vec<u8> = items.concat();
     t.extend(res::end_tag());
@@ -242,6 +258,18 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
     }
     sb.extend(aml::device("PCI0", &pci));
 
+    if let Some(base) = config.tpm {
+        let mut t = aml::name_decl("_HID", &aml::string("MSFT0101"));
+        t.extend(aml::name_decl("_CID", &aml::string("MSFT0101")));
+        t.extend(aml::name_decl("_UID", &aml::integer(0)));
+        t.extend(aml::name_decl("_STA", &aml::integer(0x0F)));
+        t.extend(crs(&[res::memory32_fixed(
+            base as u32,
+            innkeep_core::devices::TPM_CRB_SIZE as u32,
+        )]));
+        sb.extend(aml::device("TPM0", &t));
+    }
+
     // The ECAM window, reserved from everything else.
     let mut r = aml::name_decl("_HID", &aml::eisa_id("PNP0C02"));
     r.extend(aml::name_decl("_UID", &aml::integer(1)));
@@ -319,15 +347,18 @@ pub fn build(config: &AcpiConfig) -> Blobs {
     // blob's address.
     tables[fadt_at + 140..fadt_at + 148].copy_from_slice(&u64le(dsdt_at as u64));
     loader.extend(add_pointer(TABLES, TABLES, (fadt_at + 140) as u32, 8));
-    let others = [
+    let mut others = vec![
         fadt_at,
         place(&mut tables, madt(config.cpus)),
         place(&mut tables, gtdt()),
         place(&mut tables, mcfg()),
         place(&mut tables, spcr()),
     ];
+    if let Some(base) = config.tpm {
+        others.push(place(&mut tables, tpm2(base)));
+    }
     let mut xsdt_body = Vec::new();
-    for at in others {
+    for &at in &others {
         xsdt_body.extend_from_slice(&u64le(at as u64));
     }
     let xsdt_at = place(&mut tables, table(b"XSDT", 1, &xsdt_body));
@@ -374,6 +405,7 @@ mod tests {
         let b = build(&AcpiConfig {
             cpus: 4,
             virtio_mmio: vec![(0x0a00_0000, 48)],
+            tpm: None,
         });
         assert_eq!(b.loader.len() % 128, 0);
         assert_eq!(&b.rsdp[..8], b"RSD PTR ");
@@ -410,6 +442,7 @@ mod dump {
         let b = super::build(&super::AcpiConfig {
             cpus: 2,
             virtio_mmio: vec![(0x0a00_0000, 48)],
+            tpm: Some(0x0c00_0000),
         });
         let mut at = 0;
         while at + 36 <= b.tables.len() {
