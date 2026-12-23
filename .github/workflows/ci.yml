@@ -32,6 +32,40 @@ jobs:
       - run: cargo run -q --bin innkeep -- backends
       - run: cargo run -q --bin innkeep -- run --demo
 
+  arm64:
+    name: ARM64 guest on the software CPU
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        id: guest
+        with:
+          path: /tmp/arm64-guest
+          key: arm64-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/init.c', 'tools/arm64/build-guest.sh') }}
+      - name: Build the ARM64 test kernel and init
+        if: steps.guest.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -q gcc-aarch64-linux-gnu flex bison bc libssl-dev libelf-dev > /dev/null
+          tools/arm64/build-guest.sh /tmp/arm64-guest
+          rm -rf /tmp/arm64-guest/linux-6.8 /tmp/arm64-guest/kbuild
+      - run: cargo build --release --bin innkeep
+      - name: Boot ARM64 Linux into the test init
+        run: |
+          set -o pipefail
+          truncate -s 4M /tmp/a64disk.img
+          printf 'INNKEEP-ARM64-DISK00' | dd of=/tmp/a64disk.img conv=notrunc status=none
+          timeout 300 ./target/release/innkeep boot --arch arm64 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/arm64-guest/initramfs.cpio --disk /tmp/a64disk.img --memory-mib 256 \
+            < /dev/null 2>&1 | tee /tmp/arm64.log
+          grep -q "INNKEEP-TEST: hello from ARM64 userspace" /tmp/arm64.log
+          grep -q "INNKEEP-TEST: child exit status: 42" /tmp/arm64.log
+          grep -q "INNKEEP-TEST: arithmetic: 1" /tmp/arm64.log
+          grep -q "INNKEEP-TEST: disk sector 0: INNKEEP-ARM64-DISK00" /tmp/arm64.log
+          grep -q "INNKEEP-TEST: slept" /tmp/arm64.log
+          grep -q "guest powered off with exit code 0" /tmp/arm64.log
+          [ "$(dd if=/tmp/a64disk.img bs=1 skip=512 count=16 status=none)" = "ARM64-WROTE-THIS" ]
+
   guest:
     name: rebuild test guest
     runs-on: ubuntu-latest
