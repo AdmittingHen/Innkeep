@@ -118,6 +118,9 @@ impl<D: VirtioDevice> VirtioPci<D> {
         let class = match kind {
             crate::virtio::TYPE_NET => 0x02_00_00,   // Ethernet controller
             crate::virtio::TYPE_BLOCK => 0x01_00_00, // SCSI-class storage, as QEMU reports
+            // Display controller: firmware puts its console on displays.
+            crate::display::gpu::TYPE_GPU => 0x03_80_00,
+            crate::virtio::console::TYPE_CONSOLE => 0x07_80_00, // communication controller
             _ => 0xFF_00_00,
         };
         let mut config = ConfigSpace::new(VENDOR_VIRTIO, DEVICE_ID_BASE + kind as u16, class, 1);
