@@ -18,6 +18,8 @@
 pub mod cpu;
 pub mod fdt;
 pub mod gic;
+#[cfg(target_arch = "x86_64")]
+mod jit;
 pub mod mmu;
 pub mod pl011;
 mod simd;
@@ -56,6 +58,15 @@ pub struct Bus {
     pub smp: bool,
     /// Serialises 128-bit store-exclusives.
     pair_lock: Mutex<()>,
+    /// Per RAM page: a generation bumped when code on it may have changed,
+    /// and whether the JIT translated code from it.
+    page_gen: Box<[std::sync::atomic::AtomicU32]>,
+    has_code: Box<[std::sync::atomic::AtomicBool]>,
+    /// Bumped to throw all translated code away (IC IALLU).
+    code_gen: std::sync::atomic::AtomicU32,
+    /// Bumped when a page becomes code: CPUs drop their fast TLBs, whose
+    /// write entries would let stores skip the code check.
+    ftlb_epoch: AtomicU64,
 }
 
 // SAFETY: `ram` points into `memory`, which the Bus keeps alive; guest
@@ -65,6 +76,7 @@ unsafe impl Sync for Bus {}
 
 impl Bus {
     fn new(memory: Arc<GuestMemory>, mmio: MmioBus, smp: bool) -> Self {
+        let pages = memory_pages(&memory);
         Self {
             ram: memory.host_address() as *mut u8,
             ram_size: memory.size() as u64,
@@ -73,6 +85,73 @@ impl Bus {
             tlb_gen: AtomicU64::new(0),
             smp,
             pair_lock: Mutex::new(()),
+            page_gen: (0..pages)
+                .map(|_| std::sync::atomic::AtomicU32::new(0))
+                .collect(),
+            has_code: (0..pages)
+                .map(|_| std::sync::atomic::AtomicBool::new(false))
+                .collect(),
+            code_gen: std::sync::atomic::AtomicU32::new(0),
+            ftlb_epoch: AtomicU64::new(0),
+        }
+    }
+
+    pub fn ram_size(&self) -> u64 {
+        self.ram_size
+    }
+
+    /// Host address of guest RAM at guest address 0.
+    pub fn ram_host(&self) -> u64 {
+        self.ram as u64
+    }
+
+    pub fn is_code(&self, pa: u64) -> bool {
+        self.has_code
+            .get((pa >> 12) as usize)
+            .is_some_and(|f| f.load(Ordering::Relaxed))
+    }
+
+    pub fn ftlb_epoch(&self) -> u64 {
+        self.ftlb_epoch.load(Ordering::Relaxed)
+    }
+
+    /// The JIT translated code from this page.
+    pub fn mark_code(&self, pa: u64) {
+        if let Some(f) = self.has_code.get((pa >> 12) as usize) {
+            if !f.swap(true, Ordering::AcqRel) {
+                self.ftlb_epoch.fetch_add(1, Ordering::AcqRel);
+            }
+        }
+    }
+
+    pub fn page_generation(&self, pa: u64) -> u32 {
+        self.page_gen
+            .get((pa >> 12) as usize)
+            .map_or(0, |g| g.load(Ordering::Acquire))
+    }
+
+    pub fn code_generation(&self) -> u32 {
+        self.code_gen.load(Ordering::Acquire)
+    }
+
+    pub fn invalidate_page(&self, pa: u64) {
+        if let Some(g) = self.page_gen.get((pa >> 12) as usize) {
+            g.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    pub fn invalidate_code(&self) {
+        self.code_gen.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// A store to RAM: translated code there is stale.
+    #[inline]
+    fn code_written(&self, pa: u64) {
+        if let Some(f) = self.has_code.get((pa >> 12) as usize) {
+            if f.load(Ordering::Relaxed) {
+                f.store(false, Ordering::Relaxed);
+                self.invalidate_page(pa);
+            }
         }
     }
 
@@ -109,6 +188,7 @@ impl Bus {
             .checked_add(size as u64)
             .is_some_and(|e| e <= self.ram_size)
         {
+            self.code_written(pa);
             // SAFETY: in bounds of guest RAM.
             unsafe {
                 let p = self.ram.add(pa as usize);
@@ -155,6 +235,7 @@ impl Bus {
             let _ = self.write(pa, size.min(8), new as u64);
             return true;
         }
+        self.code_written(pa);
         // SAFETY: in bounds of guest RAM and naturally aligned (checked by
         // the caller), as the atomic types need.
         unsafe {
@@ -187,6 +268,10 @@ impl Bus {
             }
         }
     }
+}
+
+fn memory_pages(m: &GuestMemory) -> usize {
+    m.size().div_ceil(4096)
 }
 
 /// How the guest ended.
@@ -458,6 +543,16 @@ impl Machine {
                 cpu.steps / 1_000_000,
                 cpu.steps as f64 / secs / 1e6
             );
+            #[cfg(target_arch = "x86_64")]
+            {
+                eprintln!("[innkeep] arm64: {} blocks compiled", jit::COMPILES.load(Ordering::Relaxed));
+                eprintln!("[innkeep] arm64: misses (pa, va, el, page, global, empty): {:?}", jit::MISS.iter().map(|m| m.load(Ordering::Relaxed)).collect::<Vec<_>>());
+                let mut v: Vec<(u64, usize)> = jit::STATS.iter().enumerate().map(|(i, c)| (c.load(Ordering::Relaxed), i)).collect();
+                v.sort_unstable_by(|a, b| b.cmp(a));
+                for (c, i) in v.iter().take(12) {
+                    eprintln!("[innkeep] arm64: interp {:#05x}: {c}", i);
+                }
+            }
         }
         let exit = power
             .exit

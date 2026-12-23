@@ -172,7 +172,40 @@ pub struct Cpu {
     unknown_sysregs: Vec<u32>,
     /// Physical address of the page the PC is in, and its virtual page.
     fetch_page: Option<(u64, u64)>,
+    /// The JIT, on hosts that have one.
+    #[cfg(target_arch = "x86_64")]
+    pub(crate) jit: Option<Box<crate::jit::Jit>>,
+    /// Set by JIT helpers: leave the block now.
+    pub(crate) jit_exit: bool,
+    /// A stop (WFI, firmware call, power) raised inside a JIT block.
+    pub(crate) pending_stop: Option<Stop>,
+    /// The fast TLB for guest RAM, one table per exception level.
+    pub ftlb: [[FastEntry; FAST_TLB]; 2],
+    /// The bus's fast-TLB epoch this CPU has seen.
+    pub(crate) ftlb_seen: u64,
+    /// When to look at the timers next (in instructions).
+    pub(crate) next_check: u64,
 }
+
+/// An entry of the fast TLB the JIT's generated code reads: the virtual
+/// page each kind of access may use (1 when none), and what to add to the
+/// virtual address to get the host address in guest RAM.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct FastEntry {
+    pub read: u64,
+    pub write: u64,
+    pub exec: u64,
+    pub addend: u64,
+}
+
+pub const FAST_TLB: usize = 1024;
+const NO_PAGE: FastEntry = FastEntry {
+    read: 1,
+    write: 1,
+    exec: 1,
+    addend: 0,
+};
 
 /// A synchronous exception raised by an instruction.
 #[derive(Debug, Clone, Copy)]
@@ -237,7 +270,7 @@ fn replicate(v: u64, esize: u32) -> u64 {
 }
 
 /// DecodeBitMasks from the ARM ARM: (wmask, tmask).
-fn decode_bit_masks(
+pub(crate) fn decode_bit_masks(
     n: u32,
     imms: u32,
     immr: u32,
@@ -342,6 +375,51 @@ impl Cpu {
             steps: 0,
             unknown_sysregs: Vec::new(),
             fetch_page: None,
+            #[cfg(target_arch = "x86_64")]
+            jit: crate::jit::Jit::new().map(Box::new),
+            jit_exit: false,
+            pending_stop: None,
+            ftlb: [[NO_PAGE; FAST_TLB]; 2],
+            ftlb_seen: 0,
+            next_check: 0,
+        }
+    }
+
+    /// Notes a translation of guest RAM for the generated code's fast path.
+    #[inline]
+    pub(crate) fn fill_fast(&mut self, va: u64, pa: u64, access: Access) {
+        if pa >= self.bus.ram_size() {
+            return;
+        }
+        let page = va & !0xFFF;
+        let e = &mut self.ftlb[(self.el & 1) as usize][((va >> 12) as usize) & (FAST_TLB - 1)];
+        let addend = self.bus.ram_host().wrapping_add(pa & !0xFFF).wrapping_sub(page);
+        if e.addend != addend || (e.read != page && e.write != page && e.exec != page) {
+            *e = NO_PAGE;
+            e.addend = addend;
+        }
+        match access {
+            Access::Read => e.read = page,
+            Access::Write => {
+                if !self.bus.is_code(pa) {
+                    e.write = page;
+                    e.read = page;
+                }
+            }
+            Access::Fetch => e.exec = page,
+        }
+    }
+
+    /// The fast TLB's physical address for an instruction fetch.
+    #[inline]
+    pub(crate) fn fast_fetch(&self, va: u64) -> Option<u64> {
+        let e = &self.ftlb[(self.el & 1) as usize][((va >> 12) as usize) & (FAST_TLB - 1)];
+        (e.exec == va & !0xFFF).then(|| va.wrapping_add(e.addend).wrapping_sub(self.bus.ram_host()))
+    }
+
+    pub(crate) fn flush_fast(&mut self) {
+        for t in self.ftlb.iter_mut() {
+            t.fill(NO_PAGE);
         }
     }
 
@@ -531,6 +609,40 @@ impl Cpu {
 
     // ---- memory ----
 
+    pub(crate) fn translate_pub(&mut self, va: u64, access: Access) -> Result<u64, Exception> {
+        self.translate(va, access)
+    }
+
+    pub(crate) fn check_tlb_pub(&mut self) {
+        self.check_tlb();
+    }
+
+    /// Executes one instruction at PC, handling its exception or stop as
+    /// `run` does: `Err(Some(stop))` to stop, `Err(None)` after an
+    /// exception was taken.
+    pub(crate) fn exec_one(&mut self, insn: u32) -> Result<(), Option<Stop>> {
+        match self.exec(insn) {
+            Ok(()) => Ok(()),
+            Err(e) if e.ec == 0xFFFF => {
+                self.pc = self.pc.wrapping_add(4);
+                Err(Some(if e.iss == u32::MAX {
+                    Stop::Reset
+                } else {
+                    Stop::PowerOff(e.iss)
+                }))
+            }
+            Err(e) if e.ec == 0xFFFE => {
+                self.pc = self.pc.wrapping_add(4);
+                Err(Some(Stop::Wfi))
+            }
+            Err(e) if e.ec == 0xFFFD => Err(Some(Stop::FirmwareCall)),
+            Err(e) => {
+                self.raise(e);
+                Err(None)
+            }
+        }
+    }
+
     fn translate(&mut self, va: u64, access: Access) -> Result<u64, Exception> {
         let el0 = self.el == 0;
         match crate::mmu::translate(self, va, access, el0) {
@@ -568,6 +680,7 @@ impl Cpu {
             return Ok(v);
         }
         let pa = self.translate(va, Access::Read)?;
+        self.fill_fast(va, pa, Access::Read);
         Ok(self.bus.read(pa, size))
     }
 
@@ -582,6 +695,7 @@ impl Cpu {
             return Ok(());
         }
         let pa = self.translate(va, Access::Write)?;
+        self.fill_fast(va, pa, Access::Write);
         match self.bus.write(pa, size, v) {
             Some(stop) => Err(Exception {
                 ec: 0xFFFF,
@@ -620,6 +734,7 @@ impl Cpu {
     pub fn flush_tlb(&mut self) {
         self.tlb.flush();
         self.fetch_page = None;
+        self.flush_fast();
     }
 
     /// Catches up with TLB flushes other CPUs broadcast.
@@ -637,6 +752,10 @@ impl Cpu {
     /// Runs up to `n` instructions; stops early for WFI, firmware calls and
     /// power events.
     pub fn run(&mut self, n: u64) -> Option<Stop> {
+        #[cfg(target_arch = "x86_64")]
+        if self.jit.is_some() {
+            return self.run_jit(n);
+        }
         for _ in 0..n {
             self.steps += 1;
             if self.steps & 0x3FF == 0 {
@@ -1051,7 +1170,14 @@ impl Cpu {
                         Err(f) => 1 | (u64::from(f.status()) << 1),
                     };
                 }
-                _ => {} // cache maintenance: nothing to do
+                (0, 1, 0) | (0, 5, 0) => self.bus.invalidate_code(), // IC IALLUIS, IC IALLU
+                (3, 5, 1) => {
+                    // IC IVAU: forget translated code on that page.
+                    if let Ok(pa) = self.translate(self.xr(rt), Access::Read) {
+                        self.bus.invalidate_page(pa);
+                    }
+                }
+                _ => {} // data-cache maintenance: nothing to do
             },
             8 => {
                 // TLBI: every variant flushes everything, on every CPU.
@@ -1101,7 +1227,10 @@ impl Cpu {
             reg::FPSR => self.fpsr,
             reg::ID_AA64DFR0_EL1 => 0x6,
             reg::ID_AA64MMFR0_EL1 => 0x0F00_0021, // 4K pages, 16-bit ASIDs, 36-bit PA
-            reg::CTR_EL0 => 0xB444_C004,          // 64-byte lines, no cache maintenance needed
+            // 64-byte lines; no data-cache cleaning needed, but the
+            // instruction cache must be invalidated after writing code
+            // (it tells the JIT which code changed).
+            reg::CTR_EL0 => 0x9444_C004,
             reg::DCZID_EL0 => 4,                  // DC ZVA zeroes 64 bytes
             reg::CLIDR_EL1 => 0x0A20_0023,
             reg::CCSIDR_EL1 => 0x700F_E01A,

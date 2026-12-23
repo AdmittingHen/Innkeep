@@ -1528,7 +1528,9 @@ name = "innkeep-arm64"
 version = "0.1.0"
 dependencies = [
  "innkeep-core",
+ "libc",
  "miniz_oxide 0.8.9",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
