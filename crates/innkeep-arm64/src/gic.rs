@@ -235,10 +235,10 @@ impl Gic {
             2 => 1 << from,
             _ => 0,
         };
-        for cpu in 0..n {
+        for (cpu, c) in s.cpus.iter_mut().enumerate() {
             if targets & (1 << cpu) != 0 {
-                s.cpus[cpu].sgi_sources[id] |= 1 << from;
-                s.cpus[cpu].banked[id].pending = true;
+                c.sgi_sources[id] |= 1 << from;
+                c.banked[id].pending = true;
             }
         }
         self.update(&s);
