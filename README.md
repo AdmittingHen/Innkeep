@@ -148,7 +148,7 @@ curl -fsSL https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.s
 
 The agent runs in your desktop session and talks to Innkeep over a virtio-console port (`org.innkeep.agent`), which saved VMs have unless you turn it off (`innkeep modify VM --agent off`). `innkeep modify VM --clipboard host-to-guest` (or `guest-to-host`, `off`, `both`) limits which way text flows. From the host, `innkeep agent VM status`, `clipboard-get`, `clipboard-set TEXT` and `resize WIDTH HEIGHT` work too.
 
-Screen resizing works in X11 sessions (through `xrandr`) and on Windows (for sizes its display driver offers). Wayland desktops will resize themselves once Innkeep has a virtio-gpu display. Images and files on the clipboard aren't shared yet, only text.
+Screen resizing works in X11 sessions (through `xrandr`) and on Windows (for sizes its display driver offers). With virtio-gpu graphics (the default for new Linux VMs) the screen follows the window in Wayland desktops too, with or without the agent. Images and files on the clipboard aren't shared yet, only text.
 
 ### Sound
 
