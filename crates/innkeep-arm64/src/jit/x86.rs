@@ -6,7 +6,9 @@ pub const RCX: u8 = 1;
 pub const RDX: u8 = 2;
 pub const RBX: u8 = 3;
 pub const RSP: u8 = 4;
+#[allow(dead_code)] // argument registers on System V only
 pub const RSI: u8 = 6;
+#[allow(dead_code)]
 pub const RDI: u8 = 7;
 pub const R8: u8 = 8;
 pub const R9: u8 = 9;
