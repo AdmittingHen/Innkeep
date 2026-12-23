@@ -76,6 +76,13 @@ jobs:
           grep -q "INNKEEP-TEST: smp atomic counter: 800000" /tmp/arm64-smp.log
           grep -q "INNKEEP-TEST: smp locked counter: 800000" /tmp/arm64-smp.log
           grep -q "guest powered off with exit code 0" /tmp/arm64-smp.log
+      - name: The interpreter (INNKEEP_ARM_JIT=0), which hosts without the JIT use
+        run: |
+          set -o pipefail
+          INNKEEP_ARM_JIT=0 timeout 300 ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/arm64-guest/initramfs.cpio --memory-mib 256 < /dev/null 2>&1 | tee /tmp/arm64-interp.log
+          grep -q "INNKEEP-TEST: smp atomic counter: 800000" /tmp/arm64-interp.log
+          grep -q "guest powered off with exit code 0" /tmp/arm64-interp.log
       - name: Compare the CPU test with QEMU's
         run: |
           sudo apt-get install -y -q qemu-user > /dev/null
@@ -83,6 +90,8 @@ jobs:
           qemu-aarch64 /tmp/arm64-guest/fptest | tee -a /tmp/expected.txt
           tr -d '\r' < /tmp/arm64.log | grep -aE "^(arith|bitfields|overflow|memory|atomics|sort|double|float|vector|neon) " > /tmp/ours.txt
           diff /tmp/expected.txt /tmp/ours.txt
+          tr -d '\r' < /tmp/arm64-interp.log | grep -aE "^(arith|bitfields|overflow|memory|atomics|sort|double|float|vector|neon) " > /tmp/ours-interp.txt
+          diff /tmp/expected.txt /tmp/ours-interp.txt
       - name: Ubuntu 24.04's own ARM64 kernel, with busybox
         run: |
           set -o pipefail

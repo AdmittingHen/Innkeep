@@ -545,9 +545,22 @@ impl Machine {
             );
             #[cfg(target_arch = "x86_64")]
             {
-                eprintln!("[innkeep] arm64: {} blocks compiled", jit::COMPILES.load(Ordering::Relaxed));
-                eprintln!("[innkeep] arm64: misses (pa, va, el, page, global, empty): {:?}", jit::MISS.iter().map(|m| m.load(Ordering::Relaxed)).collect::<Vec<_>>());
-                let mut v: Vec<(u64, usize)> = jit::STATS.iter().enumerate().map(|(i, c)| (c.load(Ordering::Relaxed), i)).collect();
+                eprintln!(
+                    "[innkeep] arm64: {} blocks compiled",
+                    jit::COMPILES.load(Ordering::Relaxed)
+                );
+                eprintln!(
+                    "[innkeep] arm64: misses (pa, va, el, page, global, empty): {:?}",
+                    jit::MISS
+                        .iter()
+                        .map(|m| m.load(Ordering::Relaxed))
+                        .collect::<Vec<_>>()
+                );
+                let mut v: Vec<(u64, usize)> = jit::STATS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| (c.load(Ordering::Relaxed), i))
+                    .collect();
                 v.sort_unstable_by(|a, b| b.cmp(a));
                 for (c, i) in v.iter().take(12) {
                     eprintln!("[innkeep] arm64: interp {:#05x}: {c}", i);

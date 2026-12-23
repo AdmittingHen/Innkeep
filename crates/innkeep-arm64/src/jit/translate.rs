@@ -66,6 +66,8 @@ struct Ctx {
     sp_off: i32,
     el: u32,
     smp: bool,
+    /// The virtual page of the block.
+    page: u64,
 }
 
 fn x_off(r: u32) -> i32 {
@@ -121,6 +123,29 @@ impl Ctx {
     fn exit(&mut self) {
         let f = self.a.jmp();
         self.exits.push(f);
+    }
+
+    /// Leaves for a known PC: through a jump the dispatcher may later
+    /// point straight at the next block (same page only), while the chain
+    /// budget lasts.
+    fn chain(&mut self, target: u64) {
+        if target & !0xFFF != self.page {
+            self.set_pc(target);
+            self.exit();
+            return;
+        }
+        self.a
+            .sub_mem32_imm8(RBX, offset_of!(Cpu, chain_budget) as i32, 1);
+        let out = self.a.jcc(CC_S);
+        let site = self.a.jmp();
+        let site_pos = Asm::fixup_pos(&site);
+        self.a.bind(site);
+        self.a.bind(out);
+        self.set_pc(target);
+        self.a.lea_rip(RAX, site_pos);
+        self.a
+            .store(true, RBX, offset_of!(Cpu, exit_site) as i32, RAX);
+        self.exit();
     }
 
     /// After a helper call: leave if it asked to.
@@ -238,9 +263,10 @@ impl Ctx {
     }
 }
 
-/// Translates the block at the CPU's PC (physical `pa`): the code and how
-/// many instructions it covers.
-pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32) {
+/// Translates the block at the CPU's PC (physical `pa`): the code, how many
+/// instructions it covers, and where its body starts (chained blocks jump
+/// there, past the prologue).
+pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32, usize) {
     let sp_off = if cpu.el == 0 || !cpu.spsel {
         offset_of!(Cpu, sp_el0)
     } else {
@@ -252,12 +278,16 @@ pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32) {
         sp_off,
         el: cpu.el,
         smp: cpu.bus.smp,
+        page: cpu.pc & !0xFFF,
     };
     c.a.push(RBX);
     c.a.push(R12);
     c.a.push(R13);
     c.a.sub_rsp(32);
     c.a.mov(true, RBX, A1);
+    let body = c.a.buf.len();
+    let count_at = c.a.buf.len();
+    c.a.add_mem64_imm(RBX, offset_of!(Cpu, steps) as i32, 0);
 
     let start = cpu.pc;
     let mut pc = start;
@@ -285,11 +315,13 @@ pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32) {
         }
         pc += 4;
         if pc & 0xFFF == 0 || n >= MAX_BLOCK {
-            c.set_pc(pc);
-            c.exit();
+            c.chain(pc);
             break;
         }
     }
+    // The instruction count, now known.
+    let imm = count_at + 3 + 4;
+    c.a.buf[imm..imm + 4].copy_from_slice(&n.to_le_bytes());
     for f in std::mem::take(&mut c.exits) {
         c.a.bind(f);
     }
@@ -298,7 +330,7 @@ pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32) {
     c.a.pop(R12);
     c.a.pop(RBX);
     c.a.ret();
-    (c.a.buf, n)
+    (c.a.buf, n, body)
 }
 
 /// Emits native code for `i`; `Some(true)` if it ends the block, `None`
@@ -349,7 +381,8 @@ fn dp_imm(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
             if !sf && bit(i, 22) == 1 {
                 return None;
             }
-            let (wmask, _) = decode_bit_masks(bit(i, 22), bits(i, 15, 10), bits(i, 21, 16), true, size)?;
+            let (wmask, _) =
+                decode_bit_masks(bit(i, 22), bits(i, 15, 10), bits(i, 21, 16), true, size)?;
             let opc = bits(i, 30, 29);
             c.ld(RAX, rn, sf);
             c.a.mov_imm(RCX, wmask);
@@ -422,7 +455,11 @@ fn dp_imm(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
             // EXTR (ROR when Rn == Rm): (Rn:Rm) >> lsb.
             let rm = bits(i, 20, 16);
             let lsb = bits(i, 15, 10);
-            if bits(i, 30, 29) != 0 || bit(i, 21) != 0 || (sf as u32) != bit(i, 22) || (!sf && lsb > 31) {
+            if bits(i, 30, 29) != 0
+                || bit(i, 21) != 0
+                || (sf as u32) != bit(i, 22)
+                || (!sf && lsb > 31)
+            {
                 return None;
             }
             c.ld(RAX, rm, sf);
@@ -449,17 +486,14 @@ fn branch(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
             c.a.mov_imm(RAX, next);
             c.a.store(true, RBX, x_off(30), RAX);
         }
-        c.set_pc(target);
-        c.exit();
+        c.chain(target);
         return Some(true);
     }
     let two_way = |c: &mut Ctx, taken_cc: u8, target: u64| {
         let t = c.a.jcc(taken_cc);
-        c.set_pc(next);
-        c.exit();
+        c.chain(next);
         c.a.bind(t);
-        c.set_pc(target);
-        c.exit();
+        c.chain(target);
     };
     if i & 0x7E00_0000 == 0x3400_0000 {
         let sf = bit(i, 31) == 1;
@@ -529,8 +563,8 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
                         }
                         Some(false)
                     }
-                    6 => Some(false), // ISB
-                    _ => None,        // CLREX, SB
+                    6 => None, // ISB: back to the dispatcher (code may have changed)
+                    _ => None, // CLREX, SB
                 };
             }
             (4, _) if (op1, op2) == (3, 6) => {
@@ -548,7 +582,10 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
     }
     let r = sysreg(op0, op1, crn, crm, op2);
     // Registers EL0 may touch; others only at EL1.
-    let el0_ok = matches!(r, reg::TPIDR_EL0 | reg::TPIDRRO_EL0 | reg::NZCV | reg::FPCR | reg::FPSR);
+    let el0_ok = matches!(
+        r,
+        reg::TPIDR_EL0 | reg::TPIDRRO_EL0 | reg::NZCV | reg::FPCR | reg::FPSR
+    );
     if c.el == 0 && !el0_ok && !(l && r == reg::TPIDRRO_EL0) {
         return None;
     }

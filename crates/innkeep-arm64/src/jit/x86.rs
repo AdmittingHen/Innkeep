@@ -349,6 +349,37 @@ impl Asm {
         }
     }
 
+    /// sub dword [base+disp], imm8.
+    pub fn sub_mem32_imm8(&mut self, base: u8, disp: i32, v: i8) {
+        self.rex(false, 0, base, false);
+        self.b(0x83);
+        self.modrm_mem(5, base, disp);
+        self.b(v as u8);
+    }
+
+    /// add qword [base+disp], imm32.
+    pub fn add_mem64_imm(&mut self, base: u8, disp: i32, v: i32) {
+        self.rex(true, 0, base, false);
+        self.b(0x81);
+        self.modrm_mem(0, base, disp);
+        self.d32(v as u32);
+    }
+
+    /// lea r, [rip + target - end of this instruction], for a position in
+    /// this buffer.
+    pub fn lea_rip(&mut self, r: u8, target: usize) {
+        self.rex(true, r, 0, false);
+        self.b(0x8D);
+        self.b(((r & 7) << 3) | 5);
+        let end = self.buf.len() + 4;
+        self.d32((target as i64 - end as i64) as i32 as u32);
+    }
+
+    /// Where the rel32 of a jump is.
+    pub fn fixup_pos(f: &Fixup) -> usize {
+        f.0
+    }
+
     pub fn mfence(&mut self) {
         self.buf.extend_from_slice(&[0x0F, 0xAE, 0xF0]);
     }

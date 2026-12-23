@@ -185,6 +185,10 @@ pub struct Cpu {
     pub(crate) ftlb_seen: u64,
     /// When to look at the timers next (in instructions).
     pub(crate) next_check: u64,
+    /// JIT chaining: blocks that may still run before going back to the
+    /// dispatcher, and the chain jump the last block left through.
+    pub(crate) chain_budget: i32,
+    pub(crate) exit_site: u64,
 }
 
 /// An entry of the fast TLB the JIT's generated code reads: the virtual
@@ -382,6 +386,8 @@ impl Cpu {
             ftlb: [[NO_PAGE; FAST_TLB]; 2],
             ftlb_seen: 0,
             next_check: 0,
+            chain_budget: 0,
+            exit_site: 0,
         }
     }
 
@@ -393,7 +399,11 @@ impl Cpu {
         }
         let page = va & !0xFFF;
         let e = &mut self.ftlb[(self.el & 1) as usize][((va >> 12) as usize) & (FAST_TLB - 1)];
-        let addend = self.bus.ram_host().wrapping_add(pa & !0xFFF).wrapping_sub(page);
+        let addend = self
+            .bus
+            .ram_host()
+            .wrapping_add(pa & !0xFFF)
+            .wrapping_sub(page);
         if e.addend != addend || (e.read != page && e.write != page && e.exec != page) {
             *e = NO_PAGE;
             e.addend = addend;
@@ -1231,7 +1241,7 @@ impl Cpu {
             // instruction cache must be invalidated after writing code
             // (it tells the JIT which code changed).
             reg::CTR_EL0 => 0x9444_C004,
-            reg::DCZID_EL0 => 4,                  // DC ZVA zeroes 64 bytes
+            reg::DCZID_EL0 => 4, // DC ZVA zeroes 64 bytes
             reg::CLIDR_EL1 => 0x0A20_0023,
             reg::CCSIDR_EL1 => 0x700F_E01A,
             reg::CSSELR_EL1 => self.csselr,

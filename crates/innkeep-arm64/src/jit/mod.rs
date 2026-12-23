@@ -31,8 +31,9 @@ struct Block {
     spsel: bool,
     page_gen: u32,
     global_gen: u32,
-    instructions: u32,
     code: BlockFn,
+    /// Where chained jumps enter (past the prologue).
+    body: *const u8,
 }
 
 const CACHE_BITS: u32 = 17;
@@ -40,6 +41,9 @@ const CACHE_SIZE: usize = 1 << CACHE_BITS;
 
 pub struct Jit {
     mem: exec_mem::ExecMem,
+    /// Bumped when the code buffer is emptied: chain sites before it are
+    /// gone.
+    flushes: u64,
     /// A direct-mapped cache in front of every block compiled.
     cache: Box<[Option<Block>]>,
     all: std::collections::HashMap<u64, Block, BuildPaHasher>,
@@ -81,12 +85,14 @@ impl Jit {
         }
         Some(Self {
             mem: exec_mem::ExecMem::new(64 << 20)?,
+            flushes: 0,
             cache: vec![None; CACHE_SIZE].into_boxed_slice(),
             all: std::collections::HashMap::with_hasher(BuildPaHasher),
         })
     }
 
     fn flush(&mut self) {
+        self.flushes += 1;
         self.mem.reset();
         for b in self.cache.iter_mut() {
             *b = None;
@@ -108,8 +114,11 @@ pub(crate) fn exit_block(cpu: &mut Cpu) {
 impl Cpu {
     /// Runs up to about `n` instructions through the JIT.
     pub(crate) fn run_jit(&mut self, n: u64) -> Option<Stop> {
-        let mut done = 0u64;
-        while done < n {
+        let start_steps = self.steps;
+        // The block that ran last, for chaining: its page and the JIT's
+        // flush count then.
+        let mut last: Option<(u64, u64)> = None;
+        while self.steps - start_steps < n {
             let mut look = self.kick.load(Ordering::Relaxed);
             if self.steps >= self.next_check {
                 self.next_check = self.steps + 2048;
@@ -124,27 +133,44 @@ impl Cpu {
                 self.ftlb_seen = epoch;
                 self.flush_fast();
             }
+            let site = std::mem::take(&mut self.exit_site);
             if look && self.daif & (1 << 7) == 0 && self.irq_signalled() {
                 self.kick.store(false, Ordering::Relaxed);
                 self.take_exception(0x80, self.pc);
+                last = None;
             }
             let block = match self.find_block() {
                 Ok(b) => b,
                 Err(e) => {
                     self.raise(e);
-                    done += 1;
+                    self.steps += 1;
+                    last = None;
                     continue;
                 }
             };
+            // The last block left through a chain jump to this block, on
+            // the same page: link them.
+            if let Some((page, flushes)) = last {
+                let jit = self.jit.as_mut().expect("JIT");
+                if site != 0 && page == block.pa & !0xFFF && flushes == jit.flushes {
+                    let rel = block.body as i64 - (site as i64 + 4);
+                    // SAFETY: `site` is the rel32 of a jump in this JIT's
+                    // code buffer, which hasn't been emptied since.
+                    unsafe { std::ptr::write_unaligned(site as *mut i32, rel as i32) };
+                }
+            }
             self.jit_exit = false;
+            self.chain_budget = 64;
             let cpu = self as *mut Cpu;
             // SAFETY: the block was generated for this CPU structure's
             // layout and only touches it through `cpu`.
             unsafe { (block.code)(cpu) };
-            self.steps += u64::from(block.instructions);
-            done += u64::from(block.instructions);
+            last = Some((block.pa & !0xFFF, self.jit.as_ref().expect("JIT").flushes));
             if let Some(stop) = self.pending_stop.take() {
                 return Some(stop);
+            }
+            if self.jit_exit {
+                last = None;
             }
         }
         None
@@ -202,13 +228,15 @@ impl Cpu {
     fn compile(&mut self, pa: u64, page_gen: u32, global_gen: u32) -> Block {
         COMPILES.fetch_add(1, Ordering::Relaxed);
         self.bus.mark_code(pa);
-        let (code, instructions) = translate::translate(self, pa);
+        let (code, _instructions, body) = translate::translate(self, pa);
         let jit = self.jit.as_mut().expect("JIT");
         let ptr = match jit.mem.alloc(&code) {
             Some(p) => p,
             None => {
                 jit.flush();
-                jit.mem.alloc(&code).expect("a block fits in an empty code buffer")
+                jit.mem
+                    .alloc(&code)
+                    .expect("a block fits in an empty code buffer")
             }
         };
         Block {
@@ -218,9 +246,10 @@ impl Cpu {
             spsel: self.spsel,
             page_gen,
             global_gen,
-            instructions,
             // SAFETY: the code was written for this signature.
             code: unsafe { std::mem::transmute::<*const u8, BlockFn>(ptr) },
+            // SAFETY: within the block just copied in.
+            body: unsafe { ptr.add(body) },
         }
     }
 }
@@ -228,8 +257,10 @@ impl Cpu {
 // ---- helpers the generated code calls ----
 
 /// Runs one instruction in the interpreter (`pc`: its address).
-pub static STATS: [std::sync::atomic::AtomicU64; 2048] = [const { std::sync::atomic::AtomicU64::new(0) }; 2048];
-pub static MISS: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
+pub static STATS: [std::sync::atomic::AtomicU64; 2048] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 2048];
+pub static MISS: [std::sync::atomic::AtomicU64; 6] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 6];
 pub static COMPILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub(crate) unsafe extern "C" fn interp(cpu: *mut Cpu, pc: u64, insn: u64) {
     STATS[(insn >> 21) as usize & 2047].fetch_add(1, Ordering::Relaxed);
