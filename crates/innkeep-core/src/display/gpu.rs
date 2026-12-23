@@ -495,10 +495,16 @@ impl VirtioDevice for VirtioGpu {
             } else if index == CONTROL_QUEUE {
                 let (kind, payload) = self.command(&req, mem);
                 if std::env::var_os("INNKEEP_DEBUG_GPU").is_some() {
+                    let words: Vec<String> = (HEADER..req.len().min(HEADER + 32))
+                        .step_by(4)
+                        .filter_map(|i| u32_at(&req, i))
+                        .map(|v| v.to_string())
+                        .collect();
                     eprintln!(
-                        "[innkeep] gpu: {:#06x} -> {kind:#06x} ({} bytes)",
+                        "[innkeep] gpu: {:#06x} -> {kind:#06x} ({} bytes) {}",
                         u32_at(&req, 0).unwrap_or(0),
-                        req.len()
+                        req.len(),
+                        words.join(" ")
                     );
                 }
                 let mut resp = vec![0u8; HEADER];
