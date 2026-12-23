@@ -20,6 +20,10 @@
 //! | 0x0a00_0000... | virtio-mmio devices, 0x200 apart (SPI 16...) |
 //! | 0x4000_0000    | RAM; the kernel 2 MiB in                    |
 
+// The JIT's bookkeeping (fast TLB, block exits) goes unused on hosts with
+// no JIT.
+#![cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+
 pub mod cpu;
 pub mod fdt;
 pub mod flash;
