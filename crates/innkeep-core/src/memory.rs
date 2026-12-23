@@ -35,8 +35,10 @@ pub struct Region {
 pub struct GuestMemory {
     ptr: NonNull<u8>,
     layout: Layout,
-    /// Bytes at guest address 0; the rest starts at [`HIGH_RAM_START`].
+    /// Bytes at guest address `base`; the rest starts at [`HIGH_RAM_START`].
     low_size: usize,
+    /// Guest address of the first byte (0 on PCs; ARM boards put RAM higher).
+    base: u64,
 }
 
 // SAFETY: the allocation is owned by this struct for its whole life and never
@@ -58,7 +60,20 @@ impl GuestMemory {
             ptr,
             layout,
             low_size: size,
+            base: 0,
         })
+    }
+
+    /// `size` bytes of RAM at guest address `base`, in one piece.
+    pub fn new_at(base: u64, size: usize) -> Result<Self> {
+        let mut m = Self::new(size)?;
+        m.base = base;
+        Ok(m)
+    }
+
+    /// Guest address of the start of RAM.
+    pub fn base(&self) -> u64 {
+        self.base
     }
 
     /// Guest RAM of `size` bytes, laid out like a PC: up to 3 GiB at
@@ -74,15 +89,15 @@ impl GuestMemory {
         self.layout.size()
     }
 
-    /// Where RAM at address 0 ends.
+    /// Where the first piece of RAM ends.
     pub fn low_end(&self) -> u64 {
-        self.low_size as u64
+        self.base + self.low_size as u64
     }
 
     /// The pieces of RAM, for mapping and memory maps.
     pub fn regions(&self) -> Vec<Region> {
         let mut r = vec![Region {
-            guest_addr: 0,
+            guest_addr: self.base,
             host_offset: 0,
             size: self.low_size,
         }];
@@ -96,7 +111,7 @@ impl GuestMemory {
         r
     }
 
-    /// Host address of the start of the allocation (guest address 0).
+    /// Host address of the start of the allocation (guest address `base`).
     pub fn host_address(&self) -> u64 {
         self.ptr.as_ptr() as u64
     }
@@ -107,8 +122,9 @@ impl GuestMemory {
         let oob = Error::MemoryOutOfRange { addr, len };
         let end = addr.checked_add(len as u64).ok_or(oob)?;
         let low = self.low_size as u64;
-        if end <= low {
-            return usize::try_from(addr).map_err(|_| Error::MemoryOutOfRange { addr, len });
+        if addr >= self.base && end <= self.base + low {
+            return usize::try_from(addr - self.base)
+                .map_err(|_| Error::MemoryOutOfRange { addr, len });
         }
         let high_size = (self.size() - self.low_size) as u64;
         if addr >= HIGH_RAM_START && end <= HIGH_RAM_START + high_size && high_size > 0 {

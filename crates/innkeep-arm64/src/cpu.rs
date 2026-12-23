@@ -394,7 +394,7 @@ impl Cpu {
     /// Notes a translation of guest RAM for the generated code's fast path.
     #[inline]
     pub(crate) fn fill_fast(&mut self, va: u64, pa: u64, access: Access) {
-        if pa >= self.bus.ram_size() {
+        if self.bus.ram_offset(pa & !0xFFF, 0x1000).is_none() {
             return;
         }
         let page = va & !0xFFF;

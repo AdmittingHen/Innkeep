@@ -1,27 +1,34 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! An ARM64 machine emulated in software, so ARM64 guests run on any host
-//! (an x86 PC included). Like QEMU's `virt` board, simplified: RAM, a GICv2
-//! interrupt controller, the generic timer, a PL011 serial port, PSCI
-//! firmware and virtio-mmio devices, described to the guest by a device
-//! tree. It boots Linux `Image` kernels directly.
+//! (an x86 PC included). It follows QEMU's `virt` board, so the same UEFI
+//! firmware (edk2's ArmVirtQemu, "AAVMF") runs on it: RAM, two CFI flash
+//! chips (firmware code and variables), a GICv2 interrupt controller, the
+//! generic timer, a PL011 serial port, a PL031 clock, PSCI firmware calls
+//! and virtio-mmio devices, described to the guest by a device tree. It
+//! boots UEFI firmware or Linux `Image` kernels directly.
 //!
-//! Memory map:
+//! Memory map (as on QEMU's `virt`):
 //!
-//! | address        | what                                   |
-//! |----------------|----------------------------------------|
-//! | 0 ...          | RAM (up to 2 GiB); the kernel at 2 MiB |
-//! | 0x9000_0000    | GIC distributor                        |
-//! | 0x9001_0000    | GIC CPU interface                      |
-//! | 0x9100_0000    | PL011 UART (SPI 1)                     |
-//! | 0x9200_0000... | virtio-mmio devices (SPI 16...)        |
+//! | address        | what                                        |
+//! |----------------|---------------------------------------------|
+//! | 0              | flash 0: UEFI firmware code (64 MiB)        |
+//! | 0x0400_0000    | flash 1: UEFI variables (64 MiB)            |
+//! | 0x0800_0000    | GIC distributor                             |
+//! | 0x0801_0000    | GIC CPU interface                           |
+//! | 0x0900_0000    | PL011 UART (SPI 1)                          |
+//! | 0x0901_0000    | PL031 real-time clock (SPI 2)               |
+//! | 0x0a00_0000... | virtio-mmio devices, 0x200 apart (SPI 16...) |
+//! | 0x4000_0000    | RAM; the kernel 2 MiB in                    |
 
 pub mod cpu;
 pub mod fdt;
+pub mod flash;
 pub mod gic;
 #[cfg(target_arch = "x86_64")]
 mod jit;
 pub mod mmu;
 pub mod pl011;
+pub mod pl031;
 mod simd;
 
 use std::io::Write;
@@ -29,26 +36,35 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use innkeep_core::bus::{DeviceAction, MmioBus};
+use innkeep_core::bus::{DeviceAction, MmioBus, Shared};
 use innkeep_core::memory::GuestMemory;
-use innkeep_core::virtio::{VirtioDevice, VirtioMmio, MMIO_REGION_SIZE};
+use innkeep_core::virtio::{VirtioDevice, VirtioMmio};
 
 use cpu::{Cpu, Stop};
 use gic::{Gic, GicLines};
 
-pub const GICD_BASE: u64 = 0x9000_0000;
-pub const GICC_BASE: u64 = 0x9001_0000;
-pub const UART_BASE: u64 = 0x9100_0000;
+pub const FLASH_SIZE: u64 = 0x0400_0000;
+pub const FLASH_CODE_BASE: u64 = 0;
+pub const FLASH_VARS_BASE: u64 = 0x0400_0000;
+pub const GICD_BASE: u64 = 0x0800_0000;
+pub const GICC_BASE: u64 = 0x0801_0000;
+pub const UART_BASE: u64 = 0x0900_0000;
 pub const UART_SPI: u32 = 1;
-pub const VIRTIO_BASE: u64 = 0x9200_0000;
+pub const RTC_BASE: u64 = 0x0901_0000;
+pub const RTC_SPI: u32 = 2;
+pub const VIRTIO_BASE: u64 = 0x0a00_0000;
+pub const VIRTIO_STRIDE: u64 = 0x200;
+pub const VIRTIO_SLOTS: usize = 32;
 pub const VIRTIO_FIRST_SPI: u32 = 16;
-/// RAM ends below the devices.
-pub const MAX_RAM: u64 = 0x8000_0000;
-const KERNEL_ADDR: u64 = 0x20_0000;
+pub const RAM_BASE: u64 = 0x4000_0000;
+pub const MAX_RAM: u64 = 16 << 30;
+const KERNEL_ADDR: u64 = RAM_BASE + 0x20_0000;
 
 /// Guest-physical memory as the CPUs see it: RAM, else devices.
 pub struct Bus {
+    /// Host address of guest RAM (guest address `ram_base`).
     ram: *mut u8,
+    ram_base: u64,
     ram_size: u64,
     memory: Arc<GuestMemory>,
     mmio: Mutex<MmioBus>,
@@ -79,6 +95,7 @@ impl Bus {
         let pages = memory_pages(&memory);
         Self {
             ram: memory.host_address() as *mut u8,
+            ram_base: memory.base(),
             ram_size: memory.size() as u64,
             memory,
             mmio: Mutex::new(mmio),
@@ -100,14 +117,29 @@ impl Bus {
         self.ram_size
     }
 
-    /// Host address of guest RAM at guest address 0.
+    /// Host address that guest address 0 would have if RAM started there:
+    /// add a guest RAM address to get its host address.
     pub fn ram_host(&self) -> u64 {
-        self.ram as u64
+        (self.ram as u64).wrapping_sub(self.ram_base)
+    }
+
+    /// Whether `size` bytes at `pa` are RAM; gives the offset into RAM.
+    #[inline]
+    pub fn ram_offset(&self, pa: u64, size: u64) -> Option<u64> {
+        let off = pa.wrapping_sub(self.ram_base);
+        off.checked_add(size)
+            .is_some_and(|e| e <= self.ram_size)
+            .then_some(off)
+    }
+
+    #[inline]
+    fn page(&self, pa: u64) -> usize {
+        (pa.wrapping_sub(self.ram_base) >> 12) as usize
     }
 
     pub fn is_code(&self, pa: u64) -> bool {
         self.has_code
-            .get((pa >> 12) as usize)
+            .get(self.page(pa))
             .is_some_and(|f| f.load(Ordering::Relaxed))
     }
 
@@ -117,7 +149,7 @@ impl Bus {
 
     /// The JIT translated code from this page.
     pub fn mark_code(&self, pa: u64) {
-        if let Some(f) = self.has_code.get((pa >> 12) as usize) {
+        if let Some(f) = self.has_code.get(self.page(pa)) {
             if !f.swap(true, Ordering::AcqRel) {
                 self.ftlb_epoch.fetch_add(1, Ordering::AcqRel);
             }
@@ -126,7 +158,7 @@ impl Bus {
 
     pub fn page_generation(&self, pa: u64) -> u32 {
         self.page_gen
-            .get((pa >> 12) as usize)
+            .get(self.page(pa))
             .map_or(0, |g| g.load(Ordering::Acquire))
     }
 
@@ -135,7 +167,7 @@ impl Bus {
     }
 
     pub fn invalidate_page(&self, pa: u64) {
-        if let Some(g) = self.page_gen.get((pa >> 12) as usize) {
+        if let Some(g) = self.page_gen.get(self.page(pa)) {
             g.fetch_add(1, Ordering::AcqRel);
         }
     }
@@ -147,7 +179,7 @@ impl Bus {
     /// A store to RAM: translated code there is stale.
     #[inline]
     fn code_written(&self, pa: u64) {
-        if let Some(f) = self.has_code.get((pa >> 12) as usize) {
+        if let Some(f) = self.has_code.get(self.page(pa)) {
             if f.load(Ordering::Relaxed) {
                 f.store(false, Ordering::Relaxed);
                 self.invalidate_page(pa);
@@ -161,13 +193,10 @@ impl Bus {
 
     #[inline]
     pub fn read(&self, pa: u64, size: usize) -> u64 {
-        if pa
-            .checked_add(size as u64)
-            .is_some_and(|e| e <= self.ram_size)
-        {
+        if let Some(off) = self.ram_offset(pa, size as u64) {
             // SAFETY: in bounds of guest RAM.
             unsafe {
-                let p = self.ram.add(pa as usize);
+                let p = self.ram.add(off as usize);
                 match size {
                     1 => u64::from(*p),
                     2 => u64::from(std::ptr::read_unaligned(p as *const u16)),
@@ -184,14 +213,11 @@ impl Bus {
 
     #[inline]
     pub fn write(&self, pa: u64, size: usize, v: u64) -> Option<Stop> {
-        if pa
-            .checked_add(size as u64)
-            .is_some_and(|e| e <= self.ram_size)
-        {
+        if let Some(off) = self.ram_offset(pa, size as u64) {
             self.code_written(pa);
             // SAFETY: in bounds of guest RAM.
             unsafe {
-                let p = self.ram.add(pa as usize);
+                let p = self.ram.add(off as usize);
                 match size {
                     1 => *p = v as u8,
                     2 => std::ptr::write_unaligned(p as *mut u16, v as u16),
@@ -227,19 +253,16 @@ impl Bus {
     /// Store-exclusive: writes `new` if memory still holds `old`.
     pub fn compare_exchange(&self, pa: u64, size: usize, old: u128, new: u128) -> bool {
         use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU8};
-        let in_ram = pa
-            .checked_add(size as u64)
-            .is_some_and(|e| e <= self.ram_size);
-        if !in_ram {
+        let Some(off) = self.ram_offset(pa, size as u64) else {
             // Devices: no reservation to lose.
             let _ = self.write(pa, size.min(8), new as u64);
             return true;
-        }
+        };
         self.code_written(pa);
         // SAFETY: in bounds of guest RAM and naturally aligned (checked by
         // the caller), as the atomic types need.
         unsafe {
-            let p = self.ram.add(pa as usize);
+            let p = self.ram.add(off as usize);
             let sc = Ordering::SeqCst;
             match size {
                 1 => AtomicU8::from_ptr(p)
@@ -284,9 +307,24 @@ pub enum Exit {
 pub struct Config {
     pub memory: u64,
     pub cpus: usize,
-    pub kernel: Vec<u8>,
-    pub initrd: Option<Vec<u8>>,
-    pub cmdline: String,
+    pub boot: Boot,
+    /// Restart when the guest resets, instead of stopping.
+    pub reboot: bool,
+}
+
+/// What the machine starts.
+pub enum Boot {
+    /// A Linux kernel `Image`, entered directly with a device tree.
+    Kernel {
+        kernel: Vec<u8>,
+        initrd: Option<Vec<u8>>,
+        cmdline: String,
+    },
+    /// UEFI firmware in flash 0 (edk2 ArmVirtQemu); its variables in flash 1.
+    Firmware {
+        code: Vec<u8>,
+        vars: flash::VarStore,
+    },
 }
 
 struct VirtioSlot {
@@ -301,17 +339,21 @@ pub struct Machine {
     pub uart: pl011::Pl011,
     virtio: Vec<VirtioSlot>,
     config: Config,
+    /// Device resets, run when the guest resets the machine.
+    resets: Vec<Box<dyn Fn() + Send>>,
 }
 
 impl Machine {
-    pub fn new(config: Config, console: Box<dyn Write + Send>) -> Result<Self, String> {
+    pub fn new(mut config: Config, console: Box<dyn Write + Send>) -> Result<Self, String> {
         if config.memory < 64 << 20 || config.memory > MAX_RAM {
             return Err(format!(
                 "ARM64 guests take 64 MiB to {} MiB of memory",
                 MAX_RAM >> 20
             ));
         }
-        let memory = Arc::new(GuestMemory::new(config.memory as usize).map_err(|e| e.to_string())?);
+        let memory = Arc::new(
+            GuestMemory::new_at(RAM_BASE, config.memory as usize).map_err(|e| e.to_string())?,
+        );
         if config.cpus == 0 || config.cpus > 8 {
             return Err("ARM64 guests take 1 to 8 CPUs".into());
         }
@@ -329,6 +371,20 @@ impl Machine {
         );
         let uart = pl011::Pl011::new(Arc::new(GicLines(Arc::clone(&gic))), UART_SPI, console);
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
+        mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
+        let mut resets: Vec<Box<dyn Fn() + Send>> = Vec::new();
+        if let Boot::Firmware { code, vars } = &mut config.boot {
+            if code.len() as u64 > FLASH_SIZE {
+                return Err("the firmware is larger than the 64 MiB flash".into());
+            }
+            let (code, code_handle) = Shared::new(flash::Flash::new(std::mem::take(code), None));
+            let (vars, vars_handle) = Shared::new(flash::Flash::new_vars(vars)?);
+            mmio.insert(FLASH_CODE_BASE, FLASH_SIZE, Box::new(code));
+            mmio.insert(FLASH_VARS_BASE, FLASH_SIZE, Box::new(vars));
+            for f in [code_handle, vars_handle] {
+                resets.push(Box::new(move || f.lock().expect("flash lock").reset()));
+            }
+        }
         Ok(Self {
             memory,
             mmio,
@@ -336,6 +392,7 @@ impl Machine {
             uart,
             virtio: Vec::new(),
             config,
+            resets,
         })
     }
 
@@ -345,13 +402,7 @@ impl Machine {
 
     /// Adds a virtio device on the virtio-mmio transport.
     pub fn add_virtio<D: VirtioDevice + 'static>(&mut self, device: D) {
-        let n = self.virtio.len() as u64;
-        let base = VIRTIO_BASE + n * MMIO_REGION_SIZE;
-        let spi = VIRTIO_FIRST_SPI + n as u32;
-        let dev = VirtioMmio::new(device, Arc::clone(&self.memory))
-            .with_irq(Arc::new(GicLines(Arc::clone(&self.gic))), spi);
-        self.mmio.insert(base, MMIO_REGION_SIZE, Box::new(dev));
-        self.virtio.push(VirtioSlot { base, spi });
+        let _ = self.add_virtio_shared(device);
     }
 
     /// Adds a virtio device and returns it shared, for devices fed from
@@ -361,19 +412,26 @@ impl Machine {
         device: D,
     ) -> Arc<Mutex<VirtioMmio<D>>> {
         let n = self.virtio.len() as u64;
-        let base = VIRTIO_BASE + n * MMIO_REGION_SIZE;
+        assert!((n as usize) < VIRTIO_SLOTS, "too many virtio devices");
+        let base = VIRTIO_BASE + n * VIRTIO_STRIDE;
         let spi = VIRTIO_FIRST_SPI + n as u32;
         let dev = VirtioMmio::new(device, Arc::clone(&self.memory))
             .with_irq(Arc::new(GicLines(Arc::clone(&self.gic))), spi);
-        let (dev, shared) = innkeep_core::bus::Shared::new(dev);
-        self.mmio.insert(base, MMIO_REGION_SIZE, Box::new(dev));
+        let (dev, shared) = Shared::new(dev);
+        self.mmio.insert(base, VIRTIO_STRIDE, Box::new(dev));
+        let handle = Arc::clone(&shared);
+        self.resets.push(Box::new(move || {
+            handle.lock().expect("virtio lock").reset()
+        }));
         self.virtio.push(VirtioSlot { base, spi });
         shared
     }
 
-    fn device_tree(&self, initrd: Option<(u64, u64)>) -> Vec<u8> {
+    fn device_tree(&self, cmdline: Option<&str>, initrd: Option<(u64, u64)>) -> Vec<u8> {
         const GIC: u32 = 1;
         const CLK: u32 = 2;
+        let hi = |v: u64| (v >> 32) as u32;
+        let lo = |v: u64| v as u32;
         let mut f = fdt::Fdt::new();
         f.begin("");
         f.prop_u32("#address-cells", 2);
@@ -383,7 +441,9 @@ impl Machine {
         f.prop_u32("interrupt-parent", GIC);
 
         f.begin("chosen");
-        f.prop_str("bootargs", &self.config.cmdline);
+        if let Some(cmdline) = cmdline {
+            f.prop_str("bootargs", cmdline);
+        }
         f.prop_str("stdout-path", &format!("/pl011@{UART_BASE:x}"));
         if let Some((start, end)) = initrd {
             f.prop_u64("linux,initrd-start", start);
@@ -391,18 +451,31 @@ impl Machine {
         }
         f.end();
 
-        f.begin("memory@0");
+        f.begin(&format!("memory@{RAM_BASE:x}"));
         f.prop_str("device_type", "memory");
-        f.prop_cells(
-            "reg",
-            &[
-                0,
-                0,
-                (self.config.memory >> 32) as u32,
-                self.config.memory as u32,
-            ],
-        );
+        let m = self.config.memory;
+        f.prop_cells("reg", &[hi(RAM_BASE), lo(RAM_BASE), hi(m), lo(m)]);
         f.end();
+
+        if matches!(self.config.boot, Boot::Firmware { .. }) {
+            f.begin("flash@0");
+            f.prop_str("compatible", "cfi-flash");
+            f.prop_cells(
+                "reg",
+                &[
+                    0,
+                    lo(FLASH_CODE_BASE),
+                    0,
+                    lo(FLASH_SIZE),
+                    0,
+                    lo(FLASH_VARS_BASE),
+                    0,
+                    lo(FLASH_SIZE),
+                ],
+            );
+            f.prop_u32("bank-width", 4);
+            f.end();
+        }
 
         f.begin("cpus");
         f.prop_u32("#address-cells", 1);
@@ -420,6 +493,10 @@ impl Machine {
         f.begin("psci");
         f.prop_strs("compatible", &["arm,psci-1.0", "arm,psci-0.2", "arm,psci"]);
         f.prop_str("method", "hvc");
+        f.prop_u32("cpu_suspend", 0xC400_0001);
+        f.prop_u32("cpu_off", 0x8400_0002);
+        f.prop_u32("cpu_on", 0xC400_0003);
+        f.prop_u32("migrate", 0xC400_0005);
         f.end();
 
         f.begin(&format!("intc@{GICD_BASE:x}"));
@@ -428,16 +505,7 @@ impl Machine {
         f.prop_null("interrupt-controller");
         f.prop_cells(
             "reg",
-            &[
-                0,
-                GICD_BASE as u32,
-                0,
-                0x1000,
-                0,
-                GICC_BASE as u32,
-                0,
-                0x2000,
-            ],
+            &[0, lo(GICD_BASE), 0, 0x10000, 0, lo(GICC_BASE), 0, 0x10000],
         );
         f.prop_u32("phandle", GIC);
         f.end();
@@ -445,7 +513,7 @@ impl Machine {
         // PPIs on every CPU, level-high: secure, non-secure, virtual, hyp.
         let ppi_flags = (((1u32 << self.config.cpus) - 1) << 8) | 4;
         f.begin("timer");
-        f.prop_str("compatible", "arm,armv8-timer");
+        f.prop_strs("compatible", &["arm,armv8-timer", "arm,armv7-timer"]);
         f.prop_cells(
             "interrupts",
             &[
@@ -465,16 +533,24 @@ impl Machine {
 
         f.begin(&format!("pl011@{UART_BASE:x}"));
         f.prop_strs("compatible", &["arm,pl011", "arm,primecell"]);
-        f.prop_cells("reg", &[0, UART_BASE as u32, 0, 0x1000]);
+        f.prop_cells("reg", &[0, lo(UART_BASE), 0, 0x1000]);
         f.prop_cells("interrupts", &[0, UART_SPI, 4]);
         f.prop_cells("clocks", &[CLK, CLK]);
         f.prop_strs("clock-names", &["uartclk", "apb_pclk"]);
         f.end();
 
+        f.begin(&format!("pl031@{RTC_BASE:x}"));
+        f.prop_strs("compatible", &["arm,pl031", "arm,primecell"]);
+        f.prop_cells("reg", &[0, lo(RTC_BASE), 0, 0x1000]);
+        f.prop_cells("interrupts", &[0, RTC_SPI, 4]);
+        f.prop_cells("clocks", &[CLK]);
+        f.prop_str("clock-names", "apb_pclk");
+        f.end();
+
         for v in &self.virtio {
             f.begin(&format!("virtio_mmio@{:x}", v.base));
             f.prop_str("compatible", "virtio,mmio");
-            f.prop_cells("reg", &[0, v.base as u32, 0, MMIO_REGION_SIZE as u32]);
+            f.prop_cells("reg", &[0, lo(v.base), 0, VIRTIO_STRIDE as u32]);
             f.prop_cells("interrupts", &[0, v.spi, 4]);
             f.prop_null("dma-coherent");
             f.end();
@@ -483,9 +559,24 @@ impl Machine {
         f.finish()
     }
 
-    /// Loads the kernel, initrd and device tree; returns the boot CPU.
+    /// Loads what the machine boots; returns where CPU 0 starts and its x0.
     fn load(&mut self) -> Result<(u64, u64), String> {
-        let kernel = decompress_if_gzip(&self.config.kernel)?;
+        let (kernel, initrd, cmdline) = match &self.config.boot {
+            Boot::Firmware { .. } => {
+                // The firmware looks for the device tree at the start of RAM.
+                let dtb = self.device_tree(None, None);
+                self.memory
+                    .write(RAM_BASE, &dtb)
+                    .map_err(|e| e.to_string())?;
+                return Ok((FLASH_CODE_BASE, RAM_BASE));
+            }
+            Boot::Kernel {
+                kernel,
+                initrd,
+                cmdline,
+            } => (kernel, initrd.as_deref(), cmdline.clone()),
+        };
+        let kernel = decompress_if_gzip(kernel)?;
         if kernel.len() < 64 || &kernel[56..60] != b"ARM\x64" {
             return Err("not an ARM64 Linux kernel Image (no ARM\\x64 magic)".into());
         }
@@ -493,11 +584,10 @@ impl Machine {
         let image_size =
             u64::from_le_bytes(kernel[16..24].try_into().expect("8")).max(kernel.len() as u64);
         let load = KERNEL_ADDR + text_offset;
-        let ram = self.config.memory;
-        let dtb_addr = ram - (2 << 20);
+        let dtb_addr = RAM_BASE + self.config.memory - (2 << 20);
         let mut initrd_range = None;
         let mut limit = dtb_addr;
-        if let Some(initrd) = &self.config.initrd {
+        if let Some(initrd) = initrd {
             let start = (dtb_addr - initrd.len() as u64) & !0xFFF;
             if start < load + image_size {
                 return Err("not enough memory for the kernel and initrd".into());
@@ -514,7 +604,7 @@ impl Machine {
         self.memory
             .write(load, &kernel)
             .map_err(|e| e.to_string())?;
-        let dtb = self.device_tree(initrd_range);
+        let dtb = self.device_tree(Some(&cmdline), initrd_range);
         if dtb.len() > 2 << 20 {
             return Err("device tree too large".into());
         }
@@ -524,15 +614,32 @@ impl Machine {
         Ok((load, dtb_addr))
     }
 
-    /// Boots the guest and runs it until it powers off or resets.
+    /// Boots the guest and runs it until it powers off (or resets, without
+    /// `reboot`).
     pub fn run(mut self) -> Result<Exit, String> {
-        let (entry, dtb) = self.load()?;
-        let ncpu = self.config.cpus;
         let bus = Arc::new(Bus::new(
             Arc::clone(&self.memory),
             std::mem::take(&mut self.mmio),
-            ncpu > 1,
+            self.config.cpus > 1,
         ));
+        loop {
+            let (entry, x0) = self.load()?;
+            let exit = self.run_once(&bus, entry, x0)?;
+            if exit != Exit::Reset || !self.config.reboot {
+                return Ok(exit);
+            }
+            eprintln!("[innkeep] guest reset: restarting");
+            for r in &self.resets {
+                r();
+            }
+            self.gic.reset();
+            bus.invalidate_code();
+            bus.tlb_flush();
+        }
+    }
+
+    fn run_once(&self, bus: &Arc<Bus>, entry: u64, x0: u64) -> Result<Exit, String> {
+        let ncpu = self.config.cpus;
         let power = Arc::new(Power {
             exit: Mutex::new(None),
             cpus: (0..ncpu).map(|_| CpuSlot::default()).collect(),
@@ -541,7 +648,7 @@ impl Machine {
         *power.cpus[0].state.lock().expect("cpu state") = CpuState::On;
         let mut threads = Vec::new();
         for id in 1..ncpu {
-            let (bus, gic, power) = (Arc::clone(&bus), Arc::clone(&self.gic), Arc::clone(&power));
+            let (bus, gic, power) = (Arc::clone(bus), Arc::clone(&self.gic), Arc::clone(&power));
             threads.push(
                 std::thread::Builder::new()
                     .name(format!("cpu{id}"))
@@ -549,9 +656,9 @@ impl Machine {
                     .map_err(|e| e.to_string())?,
             );
         }
-        let mut cpu = Cpu::new(0, bus, self.gic.clone(), power.start);
+        let mut cpu = Cpu::new(0, Arc::clone(bus), self.gic.clone(), power.start);
         cpu.pc = entry;
-        cpu.x[0] = dtb;
+        cpu.x[0] = x0;
         run_cpu(&mut cpu, &self.gic, &power);
         if std::env::var_os("INNKEEP_DEBUG_ARM").is_some() {
             let secs = power.start.elapsed().as_secs_f64();
@@ -675,9 +782,19 @@ fn run_cpu(cpu: &mut Cpu, gic: &Arc<Gic>, power: &Power) -> bool {
     gic::CURRENT_CPU.with(|c| c.set(id));
     cpu.kick = Arc::clone(&gic.kicks[id]);
     let wake = Arc::clone(&gic.wakes[id]);
+    // INNKEEP_DEBUG_ARM=pc: where each CPU is, once a second.
+    let trace_pc = std::env::var("INNKEEP_DEBUG_ARM").is_ok_and(|v| v == "pc");
+    let mut last_trace = Instant::now();
     loop {
         if power.done() {
             return false;
+        }
+        if trace_pc && last_trace.elapsed() >= Duration::from_secs(1) {
+            last_trace = Instant::now();
+            eprintln!(
+                "[innkeep] arm64: cpu{id} pc {:#x} el{} lr {:#x}",
+                cpu.pc, cpu.el, cpu.x[30]
+            );
         }
         match cpu.run(100_000) {
             None => {}

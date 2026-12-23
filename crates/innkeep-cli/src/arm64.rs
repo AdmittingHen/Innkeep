@@ -7,7 +7,8 @@ use std::io::Read;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use innkeep_arm64::{Config, Exit, Machine, UART_BASE};
+use innkeep_arm64::flash::VarStore;
+use innkeep_arm64::{Boot, Config, Exit, Machine, UART_BASE};
 use innkeep_core::display::{Display, VirtioGpu};
 use innkeep_core::input::{Input, InputSink};
 use innkeep_core::virtio::{self, VirtioInput, VirtioMmio, VirtioNet};
@@ -48,25 +49,53 @@ impl InputSink for Keyboard {
 }
 
 pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
-    let kernel = match &args.kernel {
-        Some(k) => read_file(k)?,
-        None => return Err("ARM64 guests boot a kernel Image: give --kernel".into()),
+    let boot = match (&args.kernel, &args.firmware) {
+        (Some(k), _) => {
+            let cmdline = if args.cmdline == DEFAULT_CMDLINE {
+                format!("console=ttyAMA0 earlycon=pl011,{UART_BASE:#x} panic=-1")
+            } else {
+                args.cmdline.clone()
+            };
+            Boot::Kernel {
+                kernel: read_file(k)?,
+                initrd: args.initrd.as_ref().map(read_file).transpose()?,
+                cmdline,
+            }
+        }
+        (None, Some(fw)) => {
+            if args.initrd.is_some() {
+                return Err("--initrd needs --kernel".into());
+            }
+            Boot::Firmware {
+                code: read_file(fw)?,
+                vars: VarStore {
+                    path: args.efi_vars.clone(),
+                    template: args.efi_vars_template.as_ref().map(read_file).transpose()?,
+                },
+            }
+        }
+        (None, None) => {
+            return Err("ARM64 guests boot UEFI firmware (--firmware, e.g. AAVMF_CODE.fd or QEMU_EFI.fd) or a kernel Image (--kernel)".into())
+        }
     };
-    let initrd = args.initrd.as_ref().map(read_file).transpose()?;
-    let cmdline = if args.cmdline == DEFAULT_CMDLINE {
-        format!("console=ttyAMA0 earlycon=pl011,{UART_BASE:#x} panic=-1")
-    } else {
-        args.cmdline.clone()
-    };
+    if args.tpm.is_some() {
+        return Err("ARM64 guests don't have a TPM yet".into());
+    }
     let config = Config {
         memory: (args.memory_mib as u64) << 20,
         cpus: args.cpus as usize,
-        kernel,
-        initrd,
-        cmdline,
+        boot,
+        reboot: !args.no_reboot,
     };
     let mut machine = Machine::new(config, Box::new(std::io::stdout()))?;
-    for path in &args.disk {
+    // No SATA on this board: CDs and SATA disks become virtio disks, which
+    // the firmware and Linux both drive.
+    if let Some(iso) = &args.cdrom {
+        let cd =
+            virtio::VirtioBlock::open(iso, true).map_err(|e| format!("{}: {e}", iso.display()))?;
+        machine.add_virtio(cd);
+    }
+    for path in args.disk.iter().chain(&args.sata_disk) {
         let disk = virtio::VirtioBlock::open(path, args.read_only)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         machine.add_virtio(disk);

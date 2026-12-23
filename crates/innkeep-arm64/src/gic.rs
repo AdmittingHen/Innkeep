@@ -81,42 +81,60 @@ pub struct Gic {
     pub wakes: Vec<Arc<Wake>>,
 }
 
+fn fresh_state(ncpu: usize) -> State {
+    let mut spis = [Line::default(); SPIS];
+    for l in spis.iter_mut() {
+        l.priority = 0xA0;
+    }
+    let cpus = (0..ncpu)
+        .map(|_| {
+            let mut banked = [Line::default(); 32];
+            for (i, l) in banked.iter_mut().enumerate() {
+                l.edge = i < 16;
+                l.priority = 0xA0;
+            }
+            CpuIface {
+                ctlr: 0,
+                pmr: 0,
+                bpr: 2,
+                running: Vec::new(),
+                banked,
+                sgi_sources: [0; 16],
+            }
+        })
+        .collect();
+    State {
+        ctlr: 0,
+        spis,
+        targets: [1; SPIS],
+        cpus,
+    }
+}
+
 impl Gic {
     pub fn new(ncpu: usize) -> Arc<Self> {
-        let mut spis = [Line::default(); SPIS];
-        for l in spis.iter_mut() {
-            l.priority = 0xA0;
-        }
-        let cpus = (0..ncpu)
-            .map(|_| {
-                let mut banked = [Line::default(); 32];
-                for (i, l) in banked.iter_mut().enumerate() {
-                    l.edge = i < 16;
-                    l.priority = 0xA0;
-                }
-                CpuIface {
-                    ctlr: 0,
-                    pmr: 0,
-                    bpr: 2,
-                    running: Vec::new(),
-                    banked,
-                    sgi_sources: [0; 16],
-                }
-            })
-            .collect();
         Arc::new(Self {
-            state: Mutex::new(State {
-                ctlr: 0,
-                spis,
-                targets: [1; SPIS],
-                cpus,
-            }),
+            state: Mutex::new(fresh_state(ncpu)),
             signal: (0..ncpu).map(|_| AtomicBool::new(false)).collect(),
             kicks: (0..ncpu)
                 .map(|_| Arc::new(AtomicBool::new(false)))
                 .collect(),
             wakes: (0..ncpu).map(|_| Arc::new(Wake::default())).collect(),
         })
+    }
+
+    /// Back to the power-on state, for a machine reset. Device lines keep
+    /// their levels.
+    pub fn reset(&self) {
+        let mut st = self.state.lock().expect("gic lock");
+        let mut fresh = fresh_state(st.cpus.len());
+        for (f, old) in fresh.spis.iter_mut().zip(st.spis.iter()) {
+            f.level = old.level;
+        }
+        *st = fresh;
+        for s in &self.signal {
+            s.store(false, Ordering::Relaxed);
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {

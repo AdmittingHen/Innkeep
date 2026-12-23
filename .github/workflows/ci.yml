@@ -124,6 +124,36 @@ jobs:
           grep -q "guest powered off with exit code 0" /tmp/devices.log
           head -2 /tmp/a64screen.ppm | tail -1 | grep -q "^1280 800"
           python3 -c "d=open('/tmp/a64screen.ppm','rb').read(); n=sum(1 for b in d[-1280*800*3:] if b > 100); print('lit bytes:', n); assert n > 1000"
+      - name: ARM64 UEFI firmware (AAVMF) boots GRUB and Ubuntu's kernel from a disk
+        run: |
+          sudo apt-get install -y -q qemu-efi-aarch64 mtools grub-common > /dev/null
+          tools/arm64/make-uefi-disk.sh /tmp/ubuntu-arm64/grub /tmp/ubuntu-arm64/vmlinuz \
+            /tmp/ubuntu-arm64/initramfs.cpio /tmp/uefi-disk.img
+          python3 tools/arm64/console-test.py /tmp/uefi.log 600 'UBUNTU-TEST: md5=' -- \
+            ./target/release/innkeep boot --arch arm64 --cpus 2 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --efi-vars /tmp/a64vars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.fd \
+            --memory-mib 1024 --disk /tmp/uefi-disk.img
+          tr -d '\r' < /tmp/uefi.log | grep -a "UEFI firmware\|GRUB\|EFI stub\|UBUNTU-TEST"
+          grep -q "GRUB: loading Linux" /tmp/uefi.log
+          grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/uefi.log
+      - name: ARM64 UEFI shell, reset and variables kept in a file
+        run: |
+          python3 tools/arm64/console-test.py /tmp/shell.log 300 'Shell>=reset' 'Shell>=reset -s' -- \
+            ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --efi-vars /tmp/a64vars.fd --memory-mib 512
+          grep -c "UEFI firmware" /tmp/shell.log | grep -q 2
+          grep -aq "B.o.o.t.0" /tmp/a64vars.fd
+      - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media) to a root shell
+        run: |
+          base=https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64
+          iso=$(curl -fsSL $base/latest-releases.yaml | grep -o 'alpine-virt-[0-9.]*-aarch64.iso' | head -1)
+          echo "$iso"
+          curl -fsSL "$base/$iso" -o /tmp/alpine.iso
+          python3 tools/arm64/console-test.py /tmp/alpine.log 1200 'login:=root' 'localhost:~#=uname -m; poweroff' -- \
+            ./target/release/innkeep boot --arch arm64 --cpus 2 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --memory-mib 1024 --cdrom /tmp/alpine.iso || { tr -d '\r' < /tmp/alpine.log | tail -60; exit 1; }
+          tr -d '\r' < /tmp/alpine.log | tail -15
+          grep -aq "^aarch64" <(tr -d '\r' < /tmp/alpine.log)
 
   guest:
     name: rebuild test guest

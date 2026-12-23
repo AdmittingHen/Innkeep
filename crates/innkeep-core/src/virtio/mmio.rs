@@ -145,7 +145,9 @@ impl<D: VirtioDevice> VirtioMmio<D> {
         self.queues.get_mut(self.queue_sel as usize)
     }
 
-    fn reset(&mut self) {
+    /// Device reset, as when the driver writes 0 to the status register
+    /// (and on a machine reset).
+    pub fn reset(&mut self) {
         self.device.reset();
         for q in &mut self.queues {
             q.reset();
@@ -196,8 +198,13 @@ impl<D: VirtioDevice> VirtioMmio<D> {
             },
             REG_QUEUE_SEL => self.queue_sel = v,
             REG_QUEUE_NUM => {
+                // Like QEMU, ignore sizes that aren't a power of two up to
+                // the maximum (edk2's virtio-mmio library writes 0 here and
+                // relies on that), keeping the maximum.
                 if let Some(q) = self.selected_queue() {
-                    q.size = v as u16;
+                    if v.is_power_of_two() && v <= u32::from(q.max_size) {
+                        q.size = v as u16;
+                    }
                 }
             }
             REG_QUEUE_READY => {
