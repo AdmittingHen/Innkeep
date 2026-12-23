@@ -38,6 +38,7 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
+#include <errno.h>
 #include <string.h>
 #include <math.h>
 #include <sound/asound.h>
@@ -713,11 +714,17 @@ static void test_gl(void) {
         say("INNKEEP-TEST: gl: submit failed\n", 0, 0);
         return;
     }
-    struct vgpu_xfer x = {.bo_handle = c.bo_handle, .box = {0, 0, 0, 64, 64, 1}, .stride = 64 * 4};
+    // Stride 0: the host works it out (the kernel refuses others for
+    // non-blob resources).
+    struct vgpu_xfer x = {.bo_handle = c.bo_handle, .box = {0, 0, 0, 64, 64, 1}};
     struct vgpu_wait w = {c.bo_handle, 0};
     struct vgpu_map m = {.handle = c.bo_handle};
-    if (vgpu(fd, 6, &x, sizeof x) != 0 || vgpu(fd, 8, &w, sizeof w) != 0 || vgpu(fd, 1, &m, sizeof m) != 0) {
-        say("INNKEEP-TEST: gl: read back failed\n", 0, 0);
+    const char *step = vgpu(fd, 6, &x, sizeof x) != 0   ? "transfer"
+                       : vgpu(fd, 8, &w, sizeof w) != 0 ? "wait"
+                       : vgpu(fd, 1, &m, sizeof m) != 0 ? "map"
+                                                        : NULL;
+    if (step) {
+        say("INNKEEP-TEST: gl: read back failed at %s: %s\n", step, strerror(errno));
         return;
     }
     uint8_t *p = mmap(NULL, c.size, PROT_READ, MAP_SHARED, fd, m.offset);
