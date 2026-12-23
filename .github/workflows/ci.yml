@@ -223,6 +223,16 @@ jobs:
           sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true
           find /lib/modules/$(uname -r) \( -name 'dummy_hcd*' -o -name 'g_mass_storage*' -o -name 'vhci*' \) || true
           if ! sudo modprobe dummy_hcd 2>/dev/null; then
+            # Not shipped: build it (one file) against this kernel's headers.
+            sudo apt-get install -y -q "linux-headers-$(uname -r)" > /dev/null 2>&1 || true
+            v=$(uname -r | cut -d. -f1,2); v=${v%.0}
+            mkdir -p /tmp/dh && echo 'obj-m := dummy_hcd.o' > /tmp/dh/Makefile
+            curl -fsSL "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain/drivers/usb/gadget/udc/dummy_hcd.c?h=v$v" -o /tmp/dh/dummy_hcd.c || true
+            make -s -C "/lib/modules/$(uname -r)/build" M=/tmp/dh modules > /tmp/dh/build.log 2>&1 || tail -5 /tmp/dh/build.log
+            sudo modprobe udc_core 2>/dev/null || true
+            sudo insmod /tmp/dh/dummy_hcd.ko 2>&1 || true
+          fi
+          if ! grep -q dummy_hcd /proc/modules; then
             echo "::notice::no dummy_hcd on this runner kernel; skipping the passthrough test"
             exit 0
           fi
