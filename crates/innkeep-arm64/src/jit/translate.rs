@@ -901,7 +901,12 @@ fn load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
     let size = bits(i, 31, 30);
     let opc = bits(i, 23, 22);
     if opc == 2 && size == 3 {
-        return if bit(i, 24) == 1 || bit(i, 21) == 1 || bits(i, 11, 10) == 0 {
+        // PRFM (scaled immediate, register offset) and PRFUM. The same
+        // bits with bit 21 set and bits 11:10 clear are LSE atomics.
+        let prfm = bit(i, 24) == 1
+            || (bit(i, 21) == 0 && bits(i, 11, 10) == 0)
+            || (bit(i, 21) == 1 && bits(i, 11, 10) == 2);
+        return if prfm {
             Some(()) // PRFM: nothing to do
         } else {
             None

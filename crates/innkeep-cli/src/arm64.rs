@@ -91,6 +91,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         },
         boot,
         reboot: !args.no_reboot,
+        acpi: !args.no_acpi,
     };
     let mut machine = Machine::new(config, Box::new(std::io::stdout()))?;
     // No SATA on this board: CDs and SATA disks become virtio disks, which

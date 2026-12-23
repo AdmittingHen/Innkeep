@@ -28,6 +28,7 @@
 // no JIT.
 #![cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 
+pub mod acpi;
 pub mod cpu;
 pub mod fdt;
 pub mod flash;
@@ -324,6 +325,9 @@ pub struct Config {
     pub virtio_pci: bool,
     /// Restart when the guest resets, instead of stopping.
     pub reboot: bool,
+    /// Give firmware ACPI tables (through fw_cfg), so operating systems
+    /// use ACPI rather than the device tree.
+    pub acpi: bool,
 }
 
 /// What the machine starts.
@@ -353,6 +357,7 @@ pub struct Machine {
     pub uart: pl011::Pl011,
     virtio: Vec<VirtioSlot>,
     pci: Arc<Mutex<innkeep_core::pci::PciBus>>,
+    fw_cfg: Arc<Mutex<fw_cfg::FwCfg>>,
     intx_counts: Arc<[std::sync::atomic::AtomicU32; 4]>,
     config: Config,
     /// Device resets, run when the guest resets the machine.
@@ -389,7 +394,8 @@ impl Machine {
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
         mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
         mmio.insert(V2M_BASE, 0x1000, Box::new(gic::V2m(Arc::clone(&gic))));
-        mmio.insert(FW_CFG_BASE, 0x18, Box::new(fw_cfg::FwCfg::new()));
+        let (fw_cfg_dev, fw_cfg) = Shared::new(fw_cfg::FwCfg::new());
+        mmio.insert(FW_CFG_BASE, 0x18, Box::new(fw_cfg_dev));
         let pci = Arc::new(Mutex::new(innkeep_core::pci::PciBus::with_window(
             pcie::PCIE_MMIO_BASE,
         )));
@@ -423,6 +429,7 @@ impl Machine {
             uart,
             virtio: Vec::new(),
             pci,
+            fw_cfg,
             intx_counts: Arc::new(Default::default()),
             config,
             resets,
@@ -698,6 +705,17 @@ impl Machine {
     fn load(&mut self) -> Result<(u64, u64), String> {
         let (kernel, initrd, cmdline) = match &self.config.boot {
             Boot::Firmware { .. } => {
+                if self.config.acpi {
+                    let blobs = acpi::build(&acpi::AcpiConfig {
+                        cpus: self.config.cpus,
+                        virtio_mmio: self.virtio.iter().map(|v| (v.base, 32 + v.spi)).collect(),
+                    });
+                    let mut f = self.fw_cfg.lock().expect("fw_cfg lock");
+                    f.clear_files();
+                    f.add_file("etc/acpi/rsdp", blobs.rsdp);
+                    f.add_file("etc/acpi/tables", blobs.tables);
+                    f.add_file("etc/table-loader", blobs.loader);
+                }
                 // The firmware looks for the device tree at the start of RAM.
                 let dtb = self.device_tree(None, None);
                 self.memory

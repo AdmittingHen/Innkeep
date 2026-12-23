@@ -298,6 +298,14 @@ pub mod resource {
         o
     }
 
+    /// Extended Interrupt: one level-triggered, active-high, exclusive GSI
+    /// (what ARM's GIC takes).
+    pub fn interrupt_level(gsi: u32) -> Vec<u8> {
+        let mut o = vec![0x89, 6, 0, 0x01, 1];
+        o.extend_from_slice(&gsi.to_le_bytes());
+        o
+    }
+
     pub fn end_tag() -> Vec<u8> {
         vec![0x79, 0]
     }

@@ -106,6 +106,66 @@ __attribute__((noinline)) static u64 atomics(u64 a) {
     return r;
 }
 
+// ARMv8.1 atomics (LSE), written out so they're used whatever -march says.
+#define LSE(insn, reg, opnd, mem) \
+    ({ u64 _o; __asm__ volatile(".arch armv8.1-a\n" insn " %" reg "1, %" reg "0, %2" \
+        : "=&r"(_o) : "r"(opnd), "Q"(mem) : "memory"); _o; })
+static volatile u64 m64;
+static volatile u32 m32;
+static volatile unsigned short m16;
+static volatile unsigned char m8;
+__attribute__((noinline)) static u64 lse(u64 a, u64 b) {
+    u64 r = 0;
+    m64 = a; m32 = (u32)a; m16 = (unsigned short)a; m8 = (unsigned char)a;
+    r += LSE("ldadd", "x", b, m64);     r ^= m64;
+    r += LSE("ldclral", "x", b, m64);   r ^= m64;
+    r += LSE("ldeora", "x", b, m64);    r ^= m64;
+    r += LSE("ldsetl", "x", b, m64);    r ^= m64;
+    r += LSE("ldsmax", "x", b, m64);    r ^= m64;
+    r += LSE("ldsmin", "x", a, m64);    r ^= m64;
+    r += LSE("ldumax", "x", b ^ a, m64); r ^= m64;
+    r += LSE("ldumin", "x", b, m64);    r ^= m64;
+    r += LSE("swpal", "x", a * 3, m64); r ^= m64;
+    r += LSE("ldadd", "w", b, m32);     r ^= m32;
+    r += LSE("ldsmax", "w", b, m32);    r ^= m32;
+    r += LSE("ldsmin", "w", a >> 7, m32); r ^= m32;
+    r += LSE("swp", "w", b * 5, m32);   r ^= m32;
+    r += LSE("ldaddh", "w", b, m16);    r ^= m16;
+    r += LSE("ldsmaxh", "w", b, m16);   r ^= m16;
+    r += LSE("ldeorb", "w", b, m8);     r ^= m8;
+    r += LSE("ldsminb", "w", b >> 3, m8); r ^= m8;
+    // ST forms (no result register).
+    __asm__ volatile(".arch armv8.1-a\nstadd %1, %0" : "+Q"(m64) : "r"(b) : "memory");
+    __asm__ volatile(".arch armv8.1-a\nstsetl %w1, %0" : "+Q"(m32) : "r"(b) : "memory");
+    r ^= m64 + m32;
+    // CAS: one that matches, one that doesn't.
+    u64 cmp = m64;
+    __asm__ volatile(".arch armv8.1-a\ncasal %0, %2, %1" : "+r"(cmp), "+Q"(m64) : "r"(a) : "memory");
+    r += cmp ^ m64;
+    cmp = b;
+    __asm__ volatile(".arch armv8.1-a\ncas %0, %2, %1" : "+r"(cmp), "+Q"(m64) : "r"(a + 1) : "memory");
+    r += cmp ^ m64;
+    u32 cw = m32;
+    __asm__ volatile(".arch armv8.1-a\ncasa %w0, %w2, %1" : "+r"(cw), "+Q"(m32) : "r"(b) : "memory");
+    r ^= cw + m32;
+    unsigned cb = m8;
+    __asm__ volatile(".arch armv8.1-a\ncasb %w0, %w2, %1" : "+r"(cb), "+Q"(m8) : "r"(a) : "memory");
+    r ^= cb + m8;
+    // CASP on a 16-byte pair.
+    static volatile u64 pair[2] __attribute__((aligned(16)));
+    pair[0] = a; pair[1] = b;
+    register u64 c0 __asm__("x4") = a, c1 __asm__("x5") = b;
+    register u64 n0 __asm__("x6") = a ^ b, n1 __asm__("x7") = a + b;
+    __asm__ volatile(".arch armv8.1-a\ncaspal x4, x5, x6, x7, %2"
+                     : "+r"(c0), "+r"(c1), "+Q"(pair) : "r"(n0), "r"(n1) : "memory");
+    r += c0 ^ c1 ^ pair[0] ^ pair[1];
+    // LDAPR (RCPC).
+    u64 v;
+    __asm__ volatile(".arch armv8.3-a\nldapr %0, %1" : "=r"(v) : "Q"(m64) : "memory");
+    r ^= v;
+    return r;
+}
+
 // Shell sort: branches, loads and stores.
 static void sort(u64 *a, int n) {
     for (int gap = n / 2; gap > 0; gap /= 2)
@@ -133,6 +193,9 @@ int main(void) {
     h = 0;
     for (int i = 0; i < 1000; i++) mix(atomics(rnd()));
     hex("atomics ", h);
+    h = 0;
+    for (int i = 0; i < 2000; i++) mix(lse(rnd(), rnd() >> (i & 63)));
+    hex("lse ", h);
     static u64 arr[2000];
     for (int i = 0; i < 2000; i++) arr[i] = rnd();
     sort(arr, 2000);

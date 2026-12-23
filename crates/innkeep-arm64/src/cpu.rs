@@ -52,6 +52,8 @@ pub mod reg {
     pub const REVIDR_EL1: u32 = sysreg(3, 0, 0, 0, 6);
     pub const ID_AA64PFR0_EL1: u32 = sysreg(3, 0, 0, 4, 0);
     pub const ID_AA64DFR0_EL1: u32 = sysreg(3, 0, 0, 5, 0);
+    pub const ID_AA64ISAR0_EL1: u32 = sysreg(3, 0, 0, 6, 0);
+    pub const ID_AA64ISAR1_EL1: u32 = sysreg(3, 0, 0, 6, 1);
     pub const ID_AA64MMFR0_EL1: u32 = sysreg(3, 0, 0, 7, 0);
     pub const SCTLR_EL1: u32 = sysreg(3, 0, 1, 0, 0);
     pub const ACTLR_EL1: u32 = sysreg(3, 0, 1, 0, 1);
@@ -1233,6 +1235,10 @@ impl Cpu {
             reg::MPIDR_EL1 => 0x8000_0000 | self.id as u64,
             reg::REVIDR_EL1 => 0,
             reg::ID_AA64PFR0_EL1 => 0x0000_0011, // EL0/EL1 AArch64, FP and AdvSIMD
+            // ARMv8.1 atomics (LSE) and CRC32.
+            reg::ID_AA64ISAR0_EL1 => 0x0021_0000,
+            // LDAPR (RCPC).
+            reg::ID_AA64ISAR1_EL1 => 0x0010_0000,
             reg::FPCR => self.fpcr,
             reg::FPSR => self.fpsr,
             reg::ID_AA64DFR0_EL1 => 0x6,
@@ -1438,8 +1444,9 @@ impl Cpu {
                 }
                 let off = extend(self.xr(rm), option, shift);
                 (self.xsp(rn).wrapping_add(off), None)
+            } else if bits(i, 11, 10) == 0 && bit(i, 26) == 0 {
+                return self.atomic_op(i);
             } else {
-                // Atomic memory operations (LSE) and others: not offered.
                 return Err(Exception::undefined());
             };
             // LDTR/STTR at EL1 access as EL0.
@@ -1539,6 +1546,10 @@ impl Cpu {
                 // LDXR/LDAXR, STXR/STLXR; LDXP/STXP for pairs.
                 let pair = o1 == 1;
                 if pair && size < 2 {
+                    // CASP (LSE) shares this space with LDXP/STXP.
+                    if rt2 == 31 && o1 == 1 {
+                        return self.cas_pair(i);
+                    }
                     return Err(Exception::undefined());
                 }
                 let total = if pair { 2 * bytes } else { bytes };
@@ -1597,8 +1608,127 @@ impl Cpu {
                     self.write(addr, bytes, v)?;
                 }
             }
-            _ => return Err(Exception::undefined()), // CAS (LSE): not offered
+            (1, 1) if rt2 == 31 => {
+                // CAS, CASA, CASL, CASAL (and the B/H forms).
+                let cmp = self.xr(rs) & ones(8 * bytes as u32);
+                let new = self.xr(rt) & ones(8 * bytes as u32);
+                let old = self.atomic_rmw(addr, bytes, |old| (old == cmp).then_some(new))?;
+                self.set_x(rs, old, size == 3);
+            }
+            _ => return Err(Exception::undefined()),
         }
+        Ok(())
+    }
+
+    /// CASP: compare and swap a pair of registers (size 4 or 8 each).
+    fn cas_pair(&mut self, i: u32) -> Exec {
+        let sf = bit(i, 30) == 1;
+        let rs = bits(i, 20, 16);
+        let rt = bits(i, 4, 0);
+        let rn = bits(i, 9, 5);
+        if rs & 1 == 1 || rt & 1 == 1 {
+            return Err(Exception::undefined());
+        }
+        let half = if sf { 8 } else { 4 };
+        let mask = ones(8 * half as u32);
+        let join = |lo: u64, hi: u64| u128::from(lo & mask) | (u128::from(hi & mask) << (8 * half));
+        let cmp = join(self.xr(rs), self.xr(rs + 1));
+        let new = join(self.xr(rt), self.xr(rt + 1));
+        let addr = self.xsp(rn);
+        let total = 2 * half;
+        if addr & (total as u64 - 1) != 0 {
+            return Err(Exception {
+                ec: ec::DABORT_SAME,
+                iss: 0x21 | (1 << 6),
+                far: Some(addr),
+                next: false,
+            });
+        }
+        let pa = self.translate(addr, Access::Write)?;
+        let old = loop {
+            let old = if total == 16 {
+                u128::from(self.bus.read(pa, 8)) | (u128::from(self.bus.read(pa + 8, 8)) << 64)
+            } else {
+                u128::from(self.bus.read(pa, 8))
+            };
+            if old != cmp || self.bus.compare_exchange(pa, total, old, new) {
+                break old;
+            }
+        };
+        self.set_x(rs, (old as u64) & mask, sf);
+        self.set_x(rs + 1, ((old >> (8 * half)) as u64) & mask, sf);
+        Ok(())
+    }
+
+    /// Reads `bytes` at `addr` and, if `f` gives a new value, stores it,
+    /// atomically (against the other CPUs too). Returns the old value.
+    fn atomic_rmw(
+        &mut self,
+        addr: u64,
+        bytes: usize,
+        f: impl Fn(u64) -> Option<u64>,
+    ) -> Result<u64, Exception> {
+        if addr & (bytes as u64 - 1) != 0 {
+            return Err(Exception {
+                ec: ec::DABORT_SAME,
+                iss: 0x21 | (1 << 6),
+                far: Some(addr),
+                next: false,
+            });
+        }
+        let pa = self.translate(addr, Access::Write)?;
+        loop {
+            let old = self.bus.read(pa, bytes);
+            let Some(new) = f(old) else {
+                return Ok(old);
+            };
+            if self
+                .bus
+                .compare_exchange(pa, bytes, u128::from(old), u128::from(new))
+            {
+                return Ok(old);
+            }
+        }
+    }
+
+    /// LSE atomic memory operations: LDADD, LDCLR, LDEOR, LDSET, LD[SU]MAX,
+    /// LD[SU]MIN (and their ST aliases), SWP; and LDAPR (RCPC).
+    fn atomic_op(&mut self, i: u32) -> Exec {
+        let size = bits(i, 31, 30);
+        let bytes = 1usize << size;
+        let width = 8 * bytes as u32;
+        let rs = bits(i, 20, 16);
+        let rn = bits(i, 9, 5);
+        let rt = bits(i, 4, 0);
+        let o3 = bit(i, 15);
+        let opc = bits(i, 14, 12);
+        let addr = self.xsp(rn);
+        if o3 == 1 && opc == 4 && rs == 31 {
+            // LDAPR: a load-acquire.
+            let v = self.read(addr, bytes)?;
+            self.set_x(rt, v, true);
+            return Ok(());
+        }
+        let mask = ones(width);
+        let operand = self.xr(rs) & mask;
+        let sx = |v: u64| sext(v, width) as i64;
+        let old = match (o3, opc) {
+            (0, 0) => self.atomic_rmw(addr, bytes, |o| Some(o.wrapping_add(operand) & mask))?,
+            (0, 1) => self.atomic_rmw(addr, bytes, |o| Some(o & !operand))?,
+            (0, 2) => self.atomic_rmw(addr, bytes, |o| Some(o ^ operand))?,
+            (0, 3) => self.atomic_rmw(addr, bytes, |o| Some(o | operand))?,
+            (0, 4) => self.atomic_rmw(addr, bytes, |o| {
+                Some(if sx(o) >= sx(operand) { o } else { operand })
+            })?,
+            (0, 5) => self.atomic_rmw(addr, bytes, |o| {
+                Some(if sx(o) <= sx(operand) { o } else { operand })
+            })?,
+            (0, 6) => self.atomic_rmw(addr, bytes, |o| Some(o.max(operand)))?,
+            (0, 7) => self.atomic_rmw(addr, bytes, |o| Some(o.min(operand)))?,
+            (1, 0) => self.atomic_rmw(addr, bytes, |_| Some(operand))?,
+            _ => return Err(Exception::undefined()),
+        };
+        self.set_x(rt, old, size == 3);
         Ok(())
     }
 

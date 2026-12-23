@@ -150,6 +150,10 @@ jobs:
             --memory-mib 1024 --disk /tmp/uefi-disk.img
           tr -d '\r' < /tmp/uefi.log | grep -a "UEFI firmware\|GRUB\|EFI stub\|UBUNTU-TEST"
           grep -q "GRUB: loading Linux" /tmp/uefi.log
+          # The firmware hands Linux ACPI tables (not the device tree).
+          grep -aq "ACPI: XSDT .*INNKEE" /tmp/uefi.log
+          grep -aq "ACPI: PCI Root Bridge \[PCI0\]" /tmp/uefi.log
+          grep -aq "cpu, features: .*atomics" /tmp/uefi.log
           grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/uefi.log
       - name: ARM64 guest reboots through the firmware, variables kept in a file
         run: |
@@ -159,8 +163,10 @@ jobs:
           truncate -s 1M /tmp/mark.img
           python3 tools/arm64/console-test.py /tmp/reboot.log 600 'REBOOT-TEST: first boot=' 'REBOOT-TEST: second boot=' -- \
             ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
-            --efi-vars /tmp/a64vars.fd --memory-mib 1024 --disk /tmp/reboot-disk.img --disk /tmp/mark.img
+            --efi-vars /tmp/a64vars.fd --memory-mib 1024 --disk /tmp/reboot-disk.img --disk /tmp/mark.img --no-acpi
           test "$(grep -ac 'UEFI firmware' /tmp/reboot.log)" = 2
+          # --no-acpi: Linux describes the machine from the device tree.
+          ! grep -aq "ACPI: XSDT" /tmp/reboot.log
           grep -aq "B.o.o.t.0" /tmp/a64vars.fd
       - name: ARM64 firmware draws on the screen and takes keys from the USB keyboard
         run: |

@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 innkeep-core.workspace = true
+innkeep-boot.workspace = true
 miniz_oxide = "0.8"
 
 [target.'cfg(unix)'.dependencies]

@@ -36,6 +36,11 @@ impl FwCfg {
         }
     }
 
+    /// Forgets all named files.
+    pub fn clear_files(&mut self) {
+        self.files.clear();
+    }
+
     /// Adds a named file (like QEMU's `-fw_cfg name=...`).
     pub fn add_file(&mut self, name: &str, data: Vec<u8>) {
         self.files.push((name.to_string(), data));
