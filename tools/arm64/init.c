@@ -53,6 +53,21 @@ int main(void) {
     waitpid(pid, &status, 0);
     say_num("INNKEEP-TEST: child exit status: ", WEXITSTATUS(status));
 
+    // The differential CPU test, if it's here: its output lines are
+    // compared with QEMU's.
+    struct stat st;
+    if (stat("/cputest", &st) == 0) {
+        pid_t t = fork();
+        if (t == 0) {
+            char *argv[] = {"/cputest", 0};
+            char *envp[] = {0};
+            execve("/cputest", argv, envp);
+            exit(127);
+        }
+        waitpid(t, &status, 0);
+        say_num("INNKEEP-TEST: cputest exit: ", WEXITSTATUS(status));
+    }
+
     // Some arithmetic the compiler can't fold away.
     volatile unsigned long a = 1234567, b = 7654321;
     unsigned long p = a * b, q = p / 13, r = p % 13;

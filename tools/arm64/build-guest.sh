@@ -30,5 +30,7 @@ cp "$build/arch/arm64/boot/Image" "$out/Image"
 nolibc="$KSRC/tools/include/nolibc"
 ${cross}gcc -static -nostdlib -fno-stack-protector -mgeneral-regs-only -Os \
     -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/init" "$here/init.c" -lgcc
-python3 "$here/../test-initramfs/mkcpio.py" "$out/init" "$out/initramfs.cpio"
+${cross}gcc -static -nostdlib -fno-stack-protector -mgeneral-regs-only -mno-outline-atomics -O2 \
+    -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/cputest" "$here/cputest.c" -lgcc
+python3 "$here/../test-initramfs/mkcpio.py" "$out/init" "$out/initramfs.cpio" "$out/cputest"
 echo "built $out/Image and $out/initramfs.cpio"

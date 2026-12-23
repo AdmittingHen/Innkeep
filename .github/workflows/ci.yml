@@ -42,7 +42,7 @@ jobs:
         id: guest
         with:
           path: /tmp/arm64-guest
-          key: arm64-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/init.c', 'tools/arm64/build-guest.sh') }}
+          key: arm64-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/build-guest.sh') }}
       - name: Build the ARM64 test kernel and init
         if: steps.guest.outputs.cache-hit != 'true'
         run: |
@@ -65,6 +65,12 @@ jobs:
           grep -q "INNKEEP-TEST: slept" /tmp/arm64.log
           grep -q "guest powered off with exit code 0" /tmp/arm64.log
           [ "$(dd if=/tmp/a64disk.img bs=1 skip=512 count=16 status=none)" = "ARM64-WROTE-THIS" ]
+      - name: Compare the CPU test with QEMU's
+        run: |
+          sudo apt-get install -y -q qemu-user > /dev/null
+          qemu-aarch64 /tmp/arm64-guest/cputest | tee /tmp/expected.txt
+          grep -aE "^(arith|bitfields|overflow|memory|atomics|sort) " /tmp/arm64.log > /tmp/ours.txt
+          diff /tmp/expected.txt /tmp/ours.txt
 
   guest:
     name: rebuild test guest
