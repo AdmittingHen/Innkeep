@@ -84,7 +84,8 @@ struct Resource {
     /// Host copy, 4 bytes per pixel, blue first. For 3D resources it is
     /// read back from the GPU, and only once shown.
     pixels: Vec<u8>,
-    /// Lives in the 3D renderer.
+    /// Lives in the 3D renderer (only on Linux hosts so far).
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     is_3d: bool,
 }
 
