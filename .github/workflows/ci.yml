@@ -136,12 +136,16 @@ jobs:
           tr -d '\r' < /tmp/uefi.log | grep -a "UEFI firmware\|GRUB\|EFI stub\|UBUNTU-TEST"
           grep -q "GRUB: loading Linux" /tmp/uefi.log
           grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/uefi.log
-      - name: ARM64 UEFI shell, reset and variables kept in a file
+      - name: ARM64 guest reboots through the firmware, variables kept in a file
         run: |
-          python3 tools/arm64/console-test.py /tmp/shell.log 300 'Shell>=reset' 'Shell>=reset -s' -- \
+          mkdir -p /tmp/rbroot && cp tools/arm64/reboot-init.sh /tmp/rbroot/init
+          python3 tools/test-initramfs/mkcpio.py /tmp/rbroot/init /tmp/reboot.cpio /tmp/ubuntu-arm64/root/busybox
+          tools/arm64/make-uefi-disk.sh /tmp/ubuntu-arm64/grub /tmp/ubuntu-arm64/vmlinuz /tmp/reboot.cpio /tmp/reboot-disk.img
+          truncate -s 1M /tmp/mark.img
+          python3 tools/arm64/console-test.py /tmp/reboot.log 600 'REBOOT-TEST: first boot=' 'REBOOT-TEST: second boot=' -- \
             ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
-            --efi-vars /tmp/a64vars.fd --memory-mib 512
-          grep -c "UEFI firmware" /tmp/shell.log | grep -q 2
+            --efi-vars /tmp/a64vars.fd --memory-mib 1024 --disk /tmp/reboot-disk.img --disk /tmp/mark.img
+          test "$(grep -ac 'UEFI firmware' /tmp/reboot.log)" = 2
           grep -aq "B.o.o.t.0" /tmp/a64vars.fd
       - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media) to a root shell
         run: |
