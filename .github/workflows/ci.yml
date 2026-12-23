@@ -214,6 +214,24 @@ jobs:
           grep -a "usb\|xhci\|USB" /tmp/usb.log | head -30 || true
           grep -q "INNKEEP-TEST: usb tablet: found" /tmp/usb.log
           grep -q "INNKEEP-TEST: usb disk sector 0: INNKEEP-USB-SECTOR00" /tmp/usb.log
+      - name: Pass a host USB device through (the kernel's USB gadget on a dummy host)
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -q "linux-modules-extra-$(uname -r)" > /dev/null 2>&1 || true
+          if ! sudo modprobe dummy_hcd 2>/dev/null; then
+            echo "::notice::no dummy_hcd on this runner kernel; skipping the passthrough test"
+            exit 0
+          fi
+          truncate -s 8M /tmp/gadget.img
+          printf 'INNKEEP-HOST-USB-SEC' | dd of=/tmp/gadget.img conv=notrunc status=none
+          sudo modprobe g_mass_storage file=/tmp/gadget.img removable=1
+          sleep 3
+          grep -H . /sys/bus/usb/devices/*/idVendor /sys/bus/usb/devices/*/idProduct || true
+          sudo chmod -R a+rw /dev/bus/usb
+          timeout 90 ./target/release/innkeep boot --kernel /tmp/vmlinuz --initrd /tmp/usb.cpio \
+            --usb-host 0525:a4a5 < /dev/null 2>&1 | tee /tmp/usbhost.log
+          grep -a "usb\|USB" /tmp/usbhost.log | head -30 || true
+          grep -q "INNKEEP-TEST: usb host disk sector 0: INNKEEP-HOST-USB-SEC" /tmp/usbhost.log
       - name: The same with the I/O APIC in userspace (split irqchip, as on Windows)
         run: |
           set -o pipefail

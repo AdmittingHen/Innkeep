@@ -222,6 +222,9 @@ struct Interrupter {
     erstsz: u32,
     erstba: u64,
     erdp: u64,
+    /// Event Handler Busy: set with an interrupt, cleared when the driver
+    /// writes ERDP; no new interrupt while set.
+    ehb: bool,
     /// Event ring segments (base, TRB count).
     segments: Vec<(u64, u32)>,
     segment: usize,
@@ -239,6 +242,7 @@ impl Default for Interrupter {
             erstsz: 0,
             erstba: 0,
             erdp: 0,
+            ehb: false,
             segments: Vec::new(),
             segment: 0,
             index: 0,
@@ -508,11 +512,19 @@ impl State {
                 i.cycle = !i.cycle;
             }
         }
-        self.usbsts |= STS_EINT;
-        if self.intr.iman & 1 == 0 {
-            self.intr.iman |= 1;
-            self.update_irq(true);
+        self.interrupt();
+    }
+
+    /// Asserts the interrupter unless the driver is still busy with the
+    /// last interrupt.
+    fn interrupt(&mut self) {
+        if self.intr.ehb {
+            return;
         }
+        self.intr.ehb = true;
+        self.usbsts |= STS_EINT;
+        self.intr.iman |= 1;
+        self.update_irq(true);
     }
 
     fn flush_backlog(&mut self) {
@@ -528,6 +540,8 @@ impl State {
         if let Some((addr, data)) = self.msi {
             if want && edge {
                 self.irq.signal_msi(addr, data);
+                // With MSI, IP clears itself once the message is sent.
+                self.intr.iman &= !1;
             }
         } else if let Some(line) = self.intx {
             let level = want && !self.intx_disabled;
@@ -1204,7 +1218,7 @@ impl State {
                 0x28 => self.intr.erstsz,
                 0x30 => self.intr.erstba as u32,
                 0x34 => (self.intr.erstba >> 32) as u32,
-                0x38 => self.intr.erdp as u32,
+                0x38 => self.intr.erdp as u32 | (u32::from(self.intr.ehb) << 3),
                 0x3C => (self.intr.erdp >> 32) as u32,
                 _ => 0,
             },
@@ -1280,6 +1294,9 @@ impl State {
                     // EHB (bit 3) is write-1-to-clear; the rest is the
                     // dequeue pointer.
                     self.intr.erdp = lo(self.intr.erdp) & !0xF;
+                    if v & 8 != 0 {
+                        self.intr.ehb = false;
+                    }
                     self.after_erdp();
                 }
                 0x3C => {
@@ -1306,9 +1323,8 @@ impl State {
         let i = &self.intr;
         if let Some(&(base, _)) = i.segments.get(i.segment) {
             let enq = base + u64::from(i.index) * 16;
-            if enq != i.erdp & !0xF && self.intr.iman & 1 == 0 {
-                self.intr.iman |= 1;
-                self.update_irq(true);
+            if enq != i.erdp & !0xF {
+                self.interrupt();
             }
         }
     }

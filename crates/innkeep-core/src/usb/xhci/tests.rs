@@ -354,3 +354,47 @@ fn event_ring_wraps_and_backlogs() {
     }
     assert_eq!(n, 40);
 }
+
+struct CountMsi(std::sync::atomic::AtomicUsize);
+impl IrqLine for CountMsi {
+    fn set_level(&self, _irq: u32, _high: bool) {}
+    fn signal_msi(&self, _a: u64, _d: u32) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn msi_clears_pending_and_waits_for_the_handler() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let msi = Arc::new(CountMsi(Default::default()));
+    let mut d = Driver::new();
+    d.hc = Xhci::new(Arc::clone(&d.mem), msi.clone(), 0, None);
+    d.hc.lock().msi = Some((0xFEE0_0000, 0x41));
+    d.start();
+    let ring = |d: &mut Driver, n: u64| {
+        for _ in 0..n {
+            d.trb(d.cmd, 0, 0, (CMD_NOOP << 10) | 1);
+            d.cmd += 16;
+        }
+        d.w(DOORBELLS, 0);
+    };
+    // Two events at once: one interrupt, and IP doesn't stay set.
+    ring(&mut d, 2);
+    assert_eq!(msi.0.load(SeqCst), 1);
+    assert_eq!(d.r(RUNTIME + 0x20) & 1, 0);
+    // More events while the handler is busy (EHB set): no interrupt yet.
+    ring(&mut d, 1);
+    assert_eq!(msi.0.load(SeqCst), 1);
+    // This driver clears EHB with every event it takes: while events
+    // remain, each clear interrupts again.
+    d.event().unwrap();
+    assert_eq!(msi.0.load(SeqCst), 2);
+    d.event().unwrap();
+    assert_eq!(msi.0.load(SeqCst), 3);
+    d.event().unwrap();
+    assert!(d.event().is_none());
+    assert_eq!(msi.0.load(SeqCst), 3);
+    // Nothing left: the next event interrupts at once.
+    ring(&mut d, 1);
+    assert_eq!(msi.0.load(SeqCst), 4);
+}

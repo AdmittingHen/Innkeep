@@ -10,6 +10,8 @@ mod diskcmd;
 mod snapshot;
 #[cfg(unix)]
 mod tpm;
+#[cfg(target_os = "linux")]
+mod usbhost;
 mod vm;
 mod vnc;
 #[cfg(feature = "window")]
@@ -779,6 +781,13 @@ struct BootArgs {
     #[arg(long, value_name = "FILE[,ro]")]
     usb_disk: Vec<String>,
 
+    /// Pass a USB device on this computer through to the guest
+    /// (repeatable; implies --usb; Linux hosts): `VENDOR:PRODUCT` as lsusb
+    /// shows it, or its bus-port name such as `1-2`. The host stops using
+    /// it while the VM runs.
+    #[arg(long, value_name = "VID:PID|BUS-PORT")]
+    usb_host: Vec<String>,
+
     /// Which way the clipboard may flow with the guest agent: both,
     /// host-to-guest, guest-to-host or off.
     #[arg(long, default_value = "both", value_name = "MODE")]
@@ -1094,7 +1103,7 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         devices.add_sound(sink)?;
         eprintln!("[innkeep] sound: Intel HD Audio, {description}");
     }
-    if args.usb || !args.usb_disk.is_empty() {
+    if args.usb || !args.usb_disk.is_empty() || !args.usb_host.is_empty() {
         let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
         let (tablet, feed) = innkeep_core::usb::hid::Tablet::new();
         usb.push(Box::new(tablet));
@@ -1107,6 +1116,17 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             let disk = innkeep_core::usb::storage::MassStorage::open(Path::new(file), ro)
                 .map_err(|e| format!("cannot open USB disk {file}: {e}"))?;
             usb.push(Box::new(disk));
+        }
+        for spec in &args.usb_host {
+            #[cfg(target_os = "linux")]
+            {
+                let dev = usbhost::HostDevice::open(&usbhost::find(spec)?)?;
+                usb.push(Box::new(dev));
+            }
+            #[cfg(not(target_os = "linux"))]
+            return Err(format!(
+                "--usb-host {spec}: passing host USB devices through works on Linux hosts only so far"
+            ));
         }
         for (port, name) in devices.add_usb(usb)? {
             eprintln!("[innkeep] USB port {port}: {name}");

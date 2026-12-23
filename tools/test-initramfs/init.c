@@ -619,11 +619,17 @@ static int sysfs_find(const char *dir, const char *match_file, const char *match
 static void test_usb(void) {
     if (access("/usb.order", R_OK) != 0) return;
     say("INNKEEP-TEST: usb driver load: %s\n", load_listed("/usb.order") == 0 ? "ok" : "failed", 0);
-    char entry[256];
+    char entry[256], ignore[256];
     int tablet = 0, disk = 0;
+    const char *label = "usb disk";
     for (int i = 0; i < 100 && !(tablet && disk); i++) {
-        if (!tablet) tablet = sysfs_find("/sys/class/input", "name", "Innkeep USB Tablet", entry, sizeof entry);
+        if (!tablet) tablet = sysfs_find("/sys/class/input", "name", "Innkeep USB Tablet", ignore, sizeof ignore);
         if (!disk) disk = sysfs_find("/sys/block", "device/vendor", "Innkeep", entry, sizeof entry);
+        // A host device passed through: the Linux mass-storage gadget.
+        if (!disk && sysfs_find("/sys/block", "device/vendor", "Linux", entry, sizeof entry)) {
+            disk = 1;
+            label = "usb host disk";
+        }
         if (!(tablet && disk)) usleep(100000);
     }
     say("INNKEEP-TEST: usb tablet: %s\n", tablet ? "found" : "missing", 0);
@@ -639,9 +645,9 @@ static void test_usb(void) {
         if (fd < 0) usleep(100000);
     }
     if (fd < 0 || read(fd, buf, 20) != 20) {
-        say("INNKEEP-TEST: usb disk: unreadable\n", 0, 0);
+        say("INNKEEP-TEST: %s: unreadable\n", label, 0);
     } else {
-        say("INNKEEP-TEST: usb disk sector 0: %s\n", buf, 0);
+        say("INNKEEP-TEST: %s sector 0: %s\n", label, buf);
     }
     if (fd >= 0) close(fd);
 }
