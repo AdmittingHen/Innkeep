@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Fetches Ubuntu 24.04's ARM64 kernel and a static busybox from
+# ports.ubuntu.com and builds an initramfs that runs ubuntu-init.sh:
+#
+#   tools/arm64/fetch-ubuntu.sh OUT_DIR    ->  OUT_DIR/vmlinuz, OUT_DIR/initramfs.cpio
+set -eu
+out=$(realpath -m "$1")
+here=$(cd "$(dirname "$0")" && pwd)
+mirror=http://ports.ubuntu.com/ubuntu-ports
+mkdir -p "$out/debs" "$out/x" "$out/root"
+index() {
+    for suite in noble-updates noble; do
+        curl -fsSL "$mirror/dists/$suite/$1/binary-arm64/Packages.gz" | gunzip
+    done
+}
+index main > "$out/Packages"
+field() { # package field
+    awk -v p="$1" -v f="$2" '$1=="Package:"{cur=$2} cur==p && $1==f":"{print $2; exit}' "$out/Packages"
+}
+kernel=$(awk '$1=="Package:"{cur=$2} cur=="linux-image-generic" && $1=="Depends:"{print; exit}' "$out/Packages" |
+    grep -o 'linux-image-[0-9][0-9.-]*-generic' | head -1)
+for pkg in "$kernel" busybox-static; do
+    curl -fsSL "$mirror/$(field "$pkg" Filename)" -o "$out/debs/$pkg.deb"
+    dpkg-deb -x "$out/debs/$pkg.deb" "$out/x"
+done
+cp "$out"/x/boot/vmlinuz-* "$out/vmlinuz"
+cp "$out/x/usr/bin/busybox" "$out/root/busybox"
+cp "$here/ubuntu-init.sh" "$out/root/init"
+chmod +x "$out/root/init"
+python3 "$here/../test-initramfs/mkcpio.py" "$out/root/init" "$out/initramfs.cpio" "$out/root/busybox"
+echo "fetched $kernel"
