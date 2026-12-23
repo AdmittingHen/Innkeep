@@ -438,6 +438,10 @@ jobs:
         run: |
           timeout 30 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV.fd --memory-mib 512 \
             --display-device virtio-gpu --screenshot /tmp/fwgpu.ppm < /dev/null > /tmp/fwgpu.log 2>&1 || true
+          INNKEEP_DEBUG_GPU=1 timeout 20 ./target/release/innkeep boot --firmware /tmp/fw/CLOUDHV-DEBUG.fd --memory-mib 512 \
+            --display-device virtio-gpu --firmware-log /tmp/fwgpu-fw.log < /dev/null > /tmp/fwgpu-dbg.log 2>&1 || true
+          grep -a "gpu:" /tmp/fwgpu-dbg.log | sort | uniq -c | sort -rn | head -20
+          grep -ai "gpu\|gop" /tmp/fwgpu-fw.log | head -40
           python3 tools/ppm2png.py /tmp/fwgpu.ppm /tmp/firmware-virtio-gpu-screen.png
           python3 -c "d=open('/tmp/fwgpu.ppm','rb').read().split(b'\n',3); print(d[1].decode(), len({d[3][i:i+3] for i in range(0,len(d[3]),3)}),'colours'); assert len({d[3][i:i+3] for i in range(0,len(d[3]),3)})>=2"
       - name: Firmware menus take keys from the virtual keyboard

@@ -494,6 +494,13 @@ impl VirtioDevice for VirtioGpu {
                 0
             } else if index == CONTROL_QUEUE {
                 let (kind, payload) = self.command(&req, mem);
+                if std::env::var_os("INNKEEP_DEBUG_GPU").is_some() {
+                    eprintln!(
+                        "[innkeep] gpu: {:#06x} -> {kind:#06x} ({} bytes)",
+                        u32_at(&req, 0).unwrap_or(0),
+                        req.len()
+                    );
+                }
                 let mut resp = vec![0u8; HEADER];
                 resp[0..4].copy_from_slice(&kind.to_le_bytes());
                 // Echo the fence: commands complete in order, at once.
