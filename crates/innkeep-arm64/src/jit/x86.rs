@@ -332,31 +332,41 @@ impl Asm {
 
     /// Zero-extending load of `bytes` from [base] into dst.
     pub fn load_sized(&mut self, bytes: u32, dst: u8, base: u8) {
+        self.load_sized_at(bytes, dst, base, 0);
+    }
+
+    /// Zero-extending load of `bytes` from [base+disp] into dst.
+    pub fn load_sized_at(&mut self, bytes: u32, dst: u8, base: u8, disp: i32) {
         match bytes {
-            8 => self.load(true, dst, base, 0),
-            4 => self.load(false, dst, base, 0),
+            8 => self.load(true, dst, base, disp),
+            4 => self.load(false, dst, base, disp),
             _ => {
                 self.rex(false, dst, base, false);
                 self.b(0x0F);
                 self.b(if bytes == 2 { 0xB7 } else { 0xB6 });
-                self.modrm_mem(dst, base, 0);
+                self.modrm_mem(dst, base, disp);
             }
         }
     }
 
     /// Store of the low `bytes` of src to [base].
     pub fn store_sized(&mut self, bytes: u32, base: u8, src: u8) {
+        self.store_sized_at(bytes, base, 0, src);
+    }
+
+    /// Store of the low `bytes` of src to [base+disp].
+    pub fn store_sized_at(&mut self, bytes: u32, base: u8, disp: i32, src: u8) {
         match bytes {
-            8 => self.store(true, base, 0, src),
-            4 => self.store(false, base, 0, src),
+            8 => self.store(true, base, disp, src),
+            4 => self.store(false, base, disp, src),
             2 => {
                 self.b(0x66);
-                self.store(false, base, 0, src);
+                self.store(false, base, disp, src);
             }
             _ => {
                 self.rex(false, src, base, src >= 4);
                 self.b(0x88);
-                self.modrm_mem(src, base, 0);
+                self.modrm_mem(src, base, disp);
             }
         }
     }

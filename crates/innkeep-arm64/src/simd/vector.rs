@@ -739,6 +739,15 @@ impl Cpu {
                 0b1000 => acc as i128 + a_narrow * b,
                 0b1010 => acc as i128 - a_narrow * b,
                 0b1100 => a_narrow * b,
+                // SQDMULL, SQDMLAL, SQDMLSL: doubled, saturating.
+                0b1101 | 0b1001 | 0b1011 if !u && esize > 8 => {
+                    let p = sext_e(sat_signed(2 * a_narrow * b, wide), wide) as i128;
+                    match opcode {
+                        0b1101 => p,
+                        0b1001 => sext_e(acc, wide) as i128 + p,
+                        _ => sext_e(acc, wide) as i128 - p,
+                    }
+                }
                 0b1110 if !u && esize == 8 => {
                     let (x, y) = (elem(hn, 8, e), elem(hm, 8, e));
                     (0..8).fold(0i128, |r, k| {
@@ -751,12 +760,16 @@ impl Cpu {
                 }
                 _ => return 0,
             };
+            if matches!(opcode, 0b1001 | 0b1011) {
+                return sat_signed(r, wide);
+            }
             (r as u64) & ones(wide)
         });
         if !matches!(
             opcode,
             0b0000 | 0b0001 | 0b0010 | 0b0011 | 0b0101 | 0b0111 | 0b1000 | 0b1010 | 0b1100
         ) && !(opcode == 0b1110 && !u && esize == 8)
+            && !(matches!(opcode, 0b1001 | 0b1011 | 0b1101) && !u && esize > 8)
         {
             return undef();
         }

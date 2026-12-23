@@ -466,6 +466,7 @@ fn native(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
         0b0100 | 0b0110 | 0b1100 | 0b1110 => load_store(c, i, pc).map(|()| false),
         0b0101 | 0b1101 => dp_reg(c, i).map(|()| false),
         0b0111 => neon::vector(c, i, pc).map(|()| false),
+        0b1111 if i & 0xDF3E_0C00 == 0x5E30_0800 => neon::scalar_pairwise(c, i, pc).map(|()| false),
         0b1111 => fp(c, i, pc).map(|()| false),
         _ => None,
     }
@@ -1351,7 +1352,7 @@ fn atomic(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
 /// FP/SIMD register loads and stores (B, H, S, D, Q; pairs of S, D, Q):
 /// moved through general registers.
 fn simd_load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
-    if bits(i, 31, 31) == 0 && bits(i, 29, 24) == 0b001100 {
+    if bits(i, 31, 31) == 0 && bits(i, 29, 25) == 0b00110 {
         return neon::ld1_st1(c, i, pc);
     }
     let rt = bits(i, 4, 0);
