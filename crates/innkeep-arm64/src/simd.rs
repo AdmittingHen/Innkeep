@@ -136,6 +136,11 @@ thread_local! {
     static FP_RAISED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+/// Notes that a saturating instruction saturated (FPSR.QC).
+pub(crate) fn raise_qc() {
+    FP_RAISED.with(|r| r.set(r.get() | 1 << 27));
+}
+
 impl Drop for Fp {
     fn drop(&mut self) {
         let f = self.flags.get();
@@ -279,7 +284,9 @@ impl Fp {
                     let q = ops[0].sqrt();
                     (q, (-q).mul_add(q, ops[0]))
                 }
-                Op::Fma => (ops[0].mul_add(ops[1], ops[2]), 0.0),
+                // Single-precision products are exact in f64, so the
+                // sign of a*b + c - r comes exactly from an expansion.
+                Op::Fma => (r, exact_sum_sign(&[ops[0] * ops[1], ops[2], -r])),
             };
             let e = reference - r;
             if e == 0.0 {
@@ -389,10 +396,14 @@ impl Fp {
     fn fma(&self, c: u64, a: u64, b: u64, dbl: bool) -> u64 {
         if let Some(n) = self.nans(&[c, a, b], dbl) {
             self.snan_flags(&[c, a, b], dbl);
-            // inf * 0 is invalid even with a quiet NaN addend.
+            // inf * 0 is invalid even with a quiet NaN addend, and then
+            // gives the default NaN (FPMulAdd).
             let (x, y) = (Self::to_f64(a, dbl), Self::to_f64(b, dbl));
             if (x.is_infinite() && y == 0.0) || (x == 0.0 && y.is_infinite()) {
                 self.raise(IOC);
+                if !is_snan(c, dbl) {
+                    return self.default_nan(dbl);
+                }
             }
             return n;
         }
@@ -673,7 +684,7 @@ fn f32_to_f16(x: f32) -> u16 {
 }
 
 /// AdvSIMDExpandImm.
-fn expand_imm(op: u32, cmode: u32, imm8: u64) -> u64 {
+pub(crate) fn expand_imm(op: u32, cmode: u32, imm8: u64) -> u64 {
     let rep32 = |x: u64| x | (x << 32);
     let rep16 = |x: u64| rep32(x | (x << 16));
     match cmode >> 1 {

@@ -510,7 +510,6 @@ impl Asm {
     }
 
     /// movq xmm, r64.
-    #[allow(dead_code)]
     pub fn movq_to_xmm(&mut self, x: u8, r: u8) {
         self.sse_rr(Some(0x66), true, 0x6E, x, r);
     }
@@ -562,6 +561,74 @@ impl Asm {
         self.modrm_rr(dst, src2);
     }
 
+    // ---- Packed SSE (xmm0-xmm7; generated code uses xmm0-xmm5, which
+    // every host ABI lets a function clobber) ----
+
+    /// prefix 0F <op...> /r, register to register (xmm `reg`, xmm or GPR
+    /// `rm`), then an optional immediate.
+    pub fn sse_ops(&mut self, prefix: Option<u8>, op: &[u8], reg: u8, rm: u8, imm: Option<u8>) {
+        if let Some(p) = prefix {
+            self.b(p);
+        }
+        self.rex(false, reg, rm, false);
+        self.b(0x0F);
+        for &o in op {
+            self.b(o);
+        }
+        self.modrm_rr(reg, rm);
+        if let Some(i) = imm {
+            self.b(i);
+        }
+    }
+
+    /// A packed operation, dst = dst op src. `op` is what follows the
+    /// 0F escape; the 66 prefix is given separately (`p66`).
+    pub fn packed(&mut self, p66: bool, op: &[u8], dst: u8, src: u8) {
+        self.sse_ops(p66.then_some(0x66), op, dst, src, None);
+    }
+
+    /// The same with an immediate byte.
+    pub fn packed_imm(&mut self, p66: bool, op: &[u8], dst: u8, src: u8, imm: u8) {
+        self.sse_ops(p66.then_some(0x66), op, dst, src, Some(imm));
+    }
+
+    /// Shift every lane by an immediate: `op` 0x71 (16-bit), 0x72 (32),
+    /// 0x73 (64); `ext` 2 logical right, 4 arithmetic right, 6 left.
+    pub fn pshift_imm(&mut self, op: u8, ext: u8, x: u8, n: u8) {
+        self.sse_ops(Some(0x66), &[op], ext, x, Some(n));
+    }
+
+    /// movdqu xmm, [base+disp].
+    pub fn movdqu_load(&mut self, x: u8, base: u8, disp: i32) {
+        self.sse_mem(Some(0xF3), 0x6F, x, base, disp);
+    }
+
+    /// movdqu [base+disp], xmm.
+    pub fn movdqu_store(&mut self, base: u8, disp: i32, x: u8) {
+        self.sse_mem(Some(0xF3), 0x7F, x, base, disp);
+    }
+
+    /// movq xmm, [base+disp] (the upper half cleared).
+    pub fn movq_load(&mut self, x: u8, base: u8, disp: i32) {
+        self.sse_mem(Some(0xF3), 0x7E, x, base, disp);
+    }
+
+    /// movq xmm, xmm: keeps the low half, clears the upper one.
+    pub fn movq_rr(&mut self, dst: u8, src: u8) {
+        self.sse_ops(Some(0xF3), &[0x7E], dst, src, None);
+    }
+
+    /// movaps xmm, xmm.
+    pub fn movaps(&mut self, dst: u8, src: u8) {
+        self.sse_ops(None, &[0x28], dst, src, None);
+    }
+
+    /// pmovmskb / movmskps / movmskpd r32, xmm: `op` (0xD7 with 66,
+    /// 0x50 without, 0x50 with 66).
+    pub fn movmsk(&mut self, p66: bool, op: u8, r: u8, x: u8) {
+        self.sse_ops(p66.then_some(0x66), &[op], r, x, None);
+    }
+
     pub fn sub_rsp(&mut self, n: i8) {
         self.b(0x48);
         self.b(0x83);
@@ -602,6 +669,37 @@ mod tests {
         a.stmxcsr(RBX, 0x40); // stmxcsr [rbx+0x40]
         a.fma231(true, 0xB9, 0, 1, 2); // vfmadd231sd xmm0, xmm1, xmm2
         a.fma231(false, 0xBF, 0, 1, 2); // vfnmsub231ss xmm0, xmm1, xmm2
+        let packed = a.buf.len();
+        a.packed(true, &[0xFE], 0, 1); // paddd xmm0, xmm1
+        a.packed(true, &[0x38, 0x40], 2, 3); // pmulld xmm2, xmm3
+        a.packed_imm(false, &[0xC2], 4, 5, 3); // cmpunordps xmm4, xmm5
+        a.packed_imm(true, &[0x3A, 0x0F], 0, 1, 7); // palignr xmm0, xmm1, 7
+        a.pshift_imm(0x72, 4, 1, 5); // psrad xmm1, 5
+        a.movdqu_load(0, RBX, 0x100); // movdqu xmm0, [rbx+0x100]
+        a.movdqu_store(RBX, 0x110, 2); // movdqu [rbx+0x110], xmm2
+        a.movq_load(1, RBX, 0x120); // movq xmm1, [rbx+0x120]
+        a.movq_rr(0, 0); // movq xmm0, xmm0
+        a.movaps(3, 4); // movaps xmm3, xmm4
+        a.movmsk(true, 0xD7, RAX, 1); // pmovmskb eax, xmm1
+        a.movmsk(false, 0x50, RCX, 2); // movmskps ecx, xmm2
+        assert_eq!(
+            a.buf[packed..],
+            [
+                0x66, 0x0F, 0xFE, 0xC1, //
+                0x66, 0x0F, 0x38, 0x40, 0xD3, //
+                0x0F, 0xC2, 0xE5, 0x03, //
+                0x66, 0x0F, 0x3A, 0x0F, 0xC1, 0x07, //
+                0x66, 0x0F, 0x72, 0xE1, 0x05, //
+                0xF3, 0x0F, 0x6F, 0x83, 0x00, 0x01, 0, 0, //
+                0xF3, 0x0F, 0x7F, 0x93, 0x10, 0x01, 0, 0, //
+                0xF3, 0x0F, 0x7E, 0x8B, 0x20, 0x01, 0, 0, //
+                0xF3, 0x0F, 0x7E, 0xC0, //
+                0x0F, 0x28, 0xDC, //
+                0x66, 0x0F, 0xD7, 0xC1, //
+                0x0F, 0x50, 0xCA, //
+            ]
+        );
+        a.buf.truncate(packed);
         assert_eq!(
             a.buf[base..],
             [

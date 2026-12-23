@@ -15,14 +15,22 @@ fn shape(q: bool, size: u32, scalar: bool) -> (u32, usize) {
     (esize, lanes)
 }
 
+/// Saturates to a signed lane, noting saturation in FPSR.QC.
 fn sat_signed(v: i128, esize: u32) -> u64 {
     let max = (1i128 << (esize - 1)) - 1;
     let min = -(1i128 << (esize - 1));
+    if v < min || v > max {
+        super::raise_qc();
+    }
     (v.clamp(min, max) as i64 as u64) & ones(esize)
 }
 
+/// Saturates to an unsigned lane, noting saturation in FPSR.QC.
 fn sat_unsigned(v: i128, esize: u32) -> u64 {
     let max = (1i128 << esize) - 1;
+    if v < 0 || v > max {
+        super::raise_qc();
+    }
     v.clamp(0, max) as u64
 }
 
@@ -265,11 +273,28 @@ impl Cpu {
                 (0b11010, false, true) => fp.sub(x, y, dbl),
                 (0b11010, true, true) => fp.abs(fp.sub(x, y, dbl), dbl),
                 (0b11011, _, false) => fp.mul(x, y, dbl),
-                (0b11100, false, false) => cmp(fx == fy),
-                (0b11100, true, false) => cmp(fx >= fy),
-                (0b11100, true, true) => cmp(fx > fy),
-                (0b11101, true, false) => cmp(fx.abs() >= fy.abs()),
-                (0b11101, true, true) => cmp(fx.abs() > fy.abs()),
+                // Compares: FCMEQ is quiet, the ordered ones signal on
+                // any NaN.
+                (0b11100, false, false) => {
+                    fp.compare_flags(x, y, dbl, false);
+                    cmp(fx == fy)
+                }
+                (0b11100, true, false) => {
+                    fp.compare_flags(x, y, dbl, true);
+                    cmp(fx >= fy)
+                }
+                (0b11100, true, true) => {
+                    fp.compare_flags(x, y, dbl, true);
+                    cmp(fx > fy)
+                }
+                (0b11101, true, false) => {
+                    fp.compare_flags(x, y, dbl, true);
+                    cmp(fx.abs() >= fy.abs())
+                }
+                (0b11101, true, true) => {
+                    fp.compare_flags(x, y, dbl, true);
+                    cmp(fx.abs() > fy.abs())
+                }
                 (0b11110, _, false) => fp.max_min(x, y, dbl, true, false),
                 (0b11110, _, true) => fp.max_min(x, y, dbl, false, false),
                 (0b11111, true, false) => fp.div(x, y, dbl),
@@ -528,6 +553,10 @@ impl Cpu {
             let x = elem(n, esize, e);
             let fx = Fp::to_f64(x, dbl);
             let cmp = |c: bool| all(esize, c);
+            if matches!(opcode, 0b01100..=0b01110) && a_bit {
+                // Compares with zero: FCMEQ quiet, the others signal.
+                fp.compare_flags(x, 0, dbl, !(opcode == 0b01101 && !u));
+            }
             *slot = match (opcode, u, a_bit) {
                 (0b01100, false, true) => cmp(fx > 0.0),
                 (0b01100, true, true) => cmp(fx >= 0.0),

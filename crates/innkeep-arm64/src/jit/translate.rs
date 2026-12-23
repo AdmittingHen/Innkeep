@@ -60,6 +60,8 @@ const fn cond_mask(c: u32) -> u32 {
     m
 }
 
+mod neon;
+
 struct Ctx {
     a: Asm,
     exits: Vec<Fixup>,
@@ -78,6 +80,11 @@ struct Ctx {
     /// operations has run since, so stale flags are ones already merged
     /// into FPSR.
     mx_clean: bool,
+    /// Host SSE extensions beyond SSE2.
+    sse3: bool,
+    ssse3: bool,
+    sse41: bool,
+    sse42: bool,
 }
 
 fn x_off(r: u32) -> i32 {
@@ -392,6 +399,10 @@ pub(super) fn translate(cpu: &Cpu, pa: u64) -> (Vec<u8>, u32, usize) {
         ram_host: cpu.bus.ram_host(),
         fma: std::is_x86_feature_detected!("fma"),
         mx_clean: false,
+        sse3: std::is_x86_feature_detected!("sse3"),
+        ssse3: std::is_x86_feature_detected!("ssse3"),
+        sse41: std::is_x86_feature_detected!("sse4.1"),
+        sse42: std::is_x86_feature_detected!("sse4.2"),
     };
     c.a.push(RBX);
     c.a.push(R12);
@@ -454,7 +465,8 @@ fn native(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
         0b1010 | 0b1011 => branch(c, i, pc),
         0b0100 | 0b0110 | 0b1100 | 0b1110 => load_store(c, i, pc).map(|()| false),
         0b0101 | 0b1101 => dp_reg(c, i).map(|()| false),
-        0b0111 | 0b1111 => fp(c, i, pc).map(|()| false),
+        0b0111 => neon::vector(c, i, pc).map(|()| false),
+        0b1111 => fp(c, i, pc).map(|()| false),
         _ => None,
     }
 }
@@ -1339,6 +1351,9 @@ fn atomic(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
 /// FP/SIMD register loads and stores (B, H, S, D, Q; pairs of S, D, Q):
 /// moved through general registers.
 fn simd_load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
+    if bits(i, 31, 31) == 0 && bits(i, 29, 24) == 0b001100 {
+        return neon::ld1_st1(c, i, pc);
+    }
     let rt = bits(i, 4, 0);
     let rn = bits(i, 9, 5);
     let pair = bits(i, 29, 27) == 0b101;
@@ -1370,8 +1385,10 @@ fn simd_load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
                 3 => (bytes, 1, load, imm, 3),
                 _ => return None,
             }
+        } else if bits(i, 11, 10) == 2 && bits(i, 15, 13) & 2 != 0 {
+            (bytes, 1, load, 0, 4) // register offset
         } else {
-            return None; // register offset: rarer, the interpreter does it
+            return None;
         }
     } else {
         return None;
@@ -1381,7 +1398,19 @@ fn simd_load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
     let mut slow = vec![c.fp_enabled()];
     // R12: the address (post-index: the base).
     c.ld_sp(R12, rn, true);
-    if wb_kind != 1 {
+    if wb_kind == 4 {
+        // Xn + (extended Xm, scaled when S is set).
+        c.ld(RCX, bits(i, 20, 16), true);
+        match bits(i, 15, 13) {
+            2 => c.a.mov(false, RCX, RCX),
+            6 => c.a.extend(true, 32, true, RCX, RCX),
+            _ => {}
+        }
+        if bit(i, 12) == 1 {
+            c.a.shift_imm(Shift::Shl, true, RCX, bytes.trailing_zeros() as u8);
+        }
+        c.a.alu(Alu::Add, true, R12, RCX);
+    } else if wb_kind != 1 {
         c.a.alu_imm(Alu::Add, true, R12, offset as i32);
     }
     c.a.mov(true, RAX, R12);
