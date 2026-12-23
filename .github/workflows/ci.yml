@@ -81,7 +81,7 @@ jobs:
           sudo apt-get install -y -q qemu-user > /dev/null
           qemu-aarch64 /tmp/arm64-guest/cputest | tee /tmp/expected.txt
           qemu-aarch64 /tmp/arm64-guest/fptest | tee -a /tmp/expected.txt
-          grep -aE "^(arith|bitfields|overflow|memory|atomics|sort|double|float|vector|neon) " /tmp/arm64.log > /tmp/ours.txt
+          tr -d '\r' < /tmp/arm64.log | grep -aE "^(arith|bitfields|overflow|memory|atomics|sort|double|float|vector|neon) " > /tmp/ours.txt
           diff /tmp/expected.txt /tmp/ours.txt
       - name: Ubuntu 24.04's own ARM64 kernel, with busybox
         run: |
