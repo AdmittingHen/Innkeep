@@ -1048,7 +1048,10 @@ impl State {
                 } else {
                     events.push((*addr, code, (len - chunk) as u32, false));
                 }
-                reported = true;
+                // After a short packet the rest of the data stays quiet; an
+                // event for a TRB with IOC (a setup stage, say: edk2 asks
+                // for one) doesn't hide the data stage's own event.
+                reported = short;
                 if cc != CC_SUCCESS {
                     return;
                 }

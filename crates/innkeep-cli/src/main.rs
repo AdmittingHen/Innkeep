@@ -851,9 +851,10 @@ struct BootArgs {
     #[arg(long, value_name = "FILE")]
     screenshot: Option<PathBuf>,
 
-    /// How virtio devices connect: `pci` (default) or `mmio`.
-    #[arg(long, value_enum, default_value_t = Transport::Pci)]
-    virtio: Transport,
+    /// How virtio devices connect: `pci` or `mmio`. Default: `pci`, except
+    /// for ARM64 guests booting a kernel directly (`mmio`).
+    #[arg(long, value_enum)]
+    virtio: Option<Transport>,
 
     /// Network device. `user`: NAT inside Innkeep, no setup needed (the
     /// guest gets 10.0.2.15 by DHCP); add `,hostfwd=tcp:HOSTPORT-:GUESTPORT`
@@ -1028,7 +1029,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     let kernel = args.kernel.as_ref().map(read_file).transpose()?;
     let firmware = args.firmware.as_ref().map(read_file).transpose()?;
     let initrd = args.initrd.as_ref().map(read_file).transpose()?;
-    if firmware.is_some() && (args.no_acpi || args.virtio != Transport::Pci) {
+    if firmware.is_some()
+        && (args.no_acpi || args.virtio.unwrap_or(Transport::Pci) != Transport::Pci)
+    {
         return Err(
             "--firmware needs ACPI and PCI devices (drop --no-acpi and --virtio mmio)".into(),
         );
@@ -1095,7 +1098,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     };
 
     // Virtio devices, on PCI or MMIO.
-    let mut devices = DeviceSetup::new(args.virtio, Arc::clone(&memory), Arc::clone(&irq_line));
+    let mut devices = DeviceSetup::new(
+        args.virtio.unwrap_or(Transport::Pci),
+        Arc::clone(&memory),
+        Arc::clone(&irq_line),
+    );
     for path in &args.disk {
         let disk = virtio::VirtioBlock::open(path, args.read_only)
             .map_err(|e| format!("cannot open disk {}: {e}", path.display()))?;

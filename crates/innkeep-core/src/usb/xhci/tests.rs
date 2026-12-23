@@ -398,3 +398,43 @@ fn msi_clears_pending_and_waits_for_the_handler() {
     ring(&mut d, 1);
     assert_eq!(msi.0.load(SeqCst), 4);
 }
+
+/// edk2's xHCI driver asks for an event on every stage of a control
+/// transfer and counts the bytes from the data stage's own event.
+#[test]
+fn every_control_stage_with_ioc_gets_its_event() {
+    let mut d = Driver::new();
+    let (tablet, _feed) = Tablet::new();
+    assert_eq!(d.hc.attach(Box::new(tablet)), Some(5));
+    d.start();
+    d.reset_port(5);
+    let slot = d.enumerate(5, 0x7000);
+    d.mem.write(BUF, &[0u8; 18]).unwrap();
+    let setup = d.queue(
+        1,
+        u64::from_le_bytes([0x80, 6, 0, 1, 0, 0, 18, 0]),
+        8,
+        (TRB_SETUP << 10) | TRB_IDT | TRB_IOC | (3 << 16),
+    );
+    let data = d.queue(
+        1,
+        BUF,
+        18,
+        (TRB_DATA << 10) | TRB_DIR_IN | TRB_ISP | TRB_IOC,
+    );
+    let status = d.queue(1, 0, 0, (TRB_STATUS << 10) | TRB_IOC);
+    d.w(DOORBELLS + 4 * slot as u64, 1);
+    let mut got = Vec::new();
+    for _ in 0..3 {
+        let e = d.wait_event();
+        got.push((e.param, e.status >> 24, e.status & 0xFF_FFFF));
+    }
+    assert_eq!(
+        got,
+        vec![
+            (setup, CC_SUCCESS, 0),
+            (data, CC_SUCCESS, 0),
+            (status, CC_SUCCESS, 0)
+        ]
+    );
+}

@@ -81,6 +81,9 @@ impl PciDevice for HostBridge {
 pub struct PciBus {
     slots: Vec<Option<Box<dyn PciDevice>>>,
     address: u32,
+    /// Guest address where the BAR window (this bus as an MMIO device)
+    /// is mapped.
+    window: u64,
 }
 
 impl Default for PciBus {
@@ -94,7 +97,25 @@ impl PciBus {
     pub fn new() -> Self {
         let mut slots: Vec<Option<Box<dyn PciDevice>>> = (0..MAX_SLOTS).map(|_| None).collect();
         slots[0] = Some(Box::new(HostBridge::default()));
-        Self { slots, address: 0 }
+        Self {
+            slots,
+            address: 0,
+            window: PCI_MMIO_BASE,
+        }
+    }
+
+    /// A bus whose BAR window is mapped at `base` instead of
+    /// [`PCI_MMIO_BASE`] (other boards put it elsewhere).
+    pub fn with_window(base: u64) -> Self {
+        Self {
+            window: base,
+            ..Self::new()
+        }
+    }
+
+    /// A device in `slot`, if any (e.g. to reset it).
+    pub fn device_dyn(&mut self, slot: usize) -> Option<&mut dyn PciDevice> {
+        self.slots.get_mut(slot)?.as_deref_mut()
     }
 
     /// The next free slot number.
@@ -242,17 +263,17 @@ impl PioDevice for PciBus {
     }
 }
 
-/// The BAR window. Map it at [`PCI_MMIO_BASE`].
+/// The BAR window. Map it at [`PCI_MMIO_BASE`] (or the `with_window` base).
 impl MmioDevice for PciBus {
     fn read(&mut self, offset: u64, data: &mut [u8]) {
-        match self.bar_at(PCI_MMIO_BASE + offset) {
+        match self.bar_at(self.window + offset) {
             Some((dev, bar, off)) => dev.bar_read(bar, off, data),
             None => data.fill(0xFF),
         }
     }
 
     fn write(&mut self, offset: u64, data: &[u8]) -> DeviceAction {
-        match self.bar_at(PCI_MMIO_BASE + offset) {
+        match self.bar_at(self.window + offset) {
             Some((dev, bar, off)) => dev.bar_write(bar, off, data),
             None => DeviceAction::Continue,
         }

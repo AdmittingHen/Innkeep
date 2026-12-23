@@ -277,7 +277,9 @@ impl<D: VirtioDevice> VirtioPci<D> {
         }
     }
 
-    fn reset(&mut self) {
+    /// Device reset, as when the driver writes 0 to the status register
+    /// (and on a machine reset).
+    pub fn reset(&mut self) {
         self.device.reset();
         for q in &mut self.queues {
             q.reset();

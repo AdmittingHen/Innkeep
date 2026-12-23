@@ -124,6 +124,21 @@ jobs:
           grep -q "guest powered off with exit code 0" /tmp/devices.log
           head -2 /tmp/a64screen.ppm | tail -1 | grep -q "^1280 800"
           python3 -c "d=open('/tmp/a64screen.ppm','rb').read(); n=sum(1 for b in d[-1280*800*3:] if b > 100); print('lit bytes:', n); assert n > 1000"
+      - name: ARM64 devices on PCI (virtio-pci with MSIs) and USB (xHCI keyboard and tablet)
+        run: |
+          python3 tools/usernet-host-test.py /tmp/pcidev.log 18081 > /tmp/pcihost.log 2>&1 &
+          python3 tools/arm64/console-test.py /tmp/pcidev.log 300 'DEVICES-TEST: done=' -- \
+            ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci --usb \
+            --net user,hostfwd=tcp:127.0.0.1:18081-:8080 --screenshot /tmp/pci.ppm
+          sleep 1
+          tr -d '\r' < /tmp/pcidev.log | grep -a "DEVICES-TEST\|GICv2m"
+          cat /tmp/pcihost.log
+          grep -q "DEVICES-TEST: tcp INNKEEP-TCP-HELLO pong" /tmp/pcidev.log
+          grep -q "DEVICES-TEST: mode 1280x800" /tmp/pcidev.log
+          grep -q "DEVICES-TEST: input .*USB Keyboard.*USB Tablet" /tmp/pcidev.log
+          grep -q "DEVICES-TEST: msi [1-9]" /tmp/pcidev.log
+          grep -q "forwarded port says: INNKEEP-FWD-OK" /tmp/pcihost.log
       - name: ARM64 UEFI firmware (AAVMF) boots GRUB and Ubuntu's kernel from a disk
         run: |
           sudo apt-get install -y -q qemu-efi-aarch64 mtools grub-common > /dev/null
@@ -147,6 +162,15 @@ jobs:
             --efi-vars /tmp/a64vars.fd --memory-mib 1024 --disk /tmp/reboot-disk.img --disk /tmp/mark.img
           test "$(grep -ac 'UEFI firmware' /tmp/reboot.log)" = 2
           grep -aq "B.o.o.t.0" /tmp/a64vars.fd
+      - name: ARM64 firmware draws on the screen and takes keys from the USB keyboard
+        run: |
+          python3 tools/vnc-keys.py 127.0.0.1:5902 /tmp/a64keys.log "Press any key to enter the Boot Manager Menu" 0xff0d > /tmp/a64keys-client.log 2>&1 &
+          timeout 120 ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --memory-mib 512 --vnc 127.0.0.1:5902 --screenshot /tmp/a64keys.ppm < /dev/null > /tmp/a64keys.log 2>&1 || true
+          cat /tmp/a64keys-client.log
+          tr -d '\000' < /tmp/a64keys.log | sed 's/\x1b\[[0-9;]*[A-Za-z]/ /g' | tr -s ' ' | tail -c 1500
+          python3 -c "d=open('/tmp/a64keys.ppm','rb').read().split(b'\n',3); n=len({d[3][i:i+3] for i in range(0,len(d[3]),3)}); print(d[1].decode(), n, 'colours'); assert n>=2"
+          grep -aq "select boot device" /tmp/a64keys.log
       - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media) to a root shell
         run: |
           base=https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64

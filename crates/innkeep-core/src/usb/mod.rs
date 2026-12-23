@@ -4,6 +4,7 @@
 //! storage from a disk image; and, on Linux hosts, real USB devices).
 
 pub mod hid;
+pub mod keyboard;
 pub mod storage;
 pub mod xhci;
 

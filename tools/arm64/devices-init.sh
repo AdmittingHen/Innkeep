@@ -26,6 +26,7 @@ echo "usernet listening"
 echo "DEVICES-TEST: drm $(ls /sys/class/drm | tr '\n' ' ')"
 echo "DEVICES-TEST: mode $(cat /sys/class/drm/card0-Virtual-1/modes 2>/dev/null | head -1)"
 echo "DEVICES-TEST: input $(cat /sys/class/input/input*/name 2>/dev/null | tr '\n' ',')"
+echo "DEVICES-TEST: msi $(grep -c MSI /proc/interrupts)"
 printf '\n\n   INNKEEP ARM64 ON THE SCREEN\n' > /dev/tty1
 sleep 3
 echo "DEVICES-TEST: done"

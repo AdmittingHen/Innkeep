@@ -5,28 +5,26 @@
 
 use std::io::Read;
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use innkeep_arm64::flash::VarStore;
+use innkeep_arm64::pcie::VirtioHandle;
 use innkeep_arm64::{Boot, Config, Exit, Machine, UART_BASE};
 use innkeep_core::display::{Display, VirtioGpu};
 use innkeep_core::input::{Input, InputSink};
-use innkeep_core::virtio::{self, VirtioInput, VirtioMmio, VirtioNet};
+use innkeep_core::virtio::{self, VirtioInput, VirtioNet};
 
 use crate::{read_file, BootArgs, DEFAULT_CMDLINE, GPU_BUFFER_BYTES};
 
-type InputDev = Arc<Mutex<VirtioMmio<VirtioInput>>>;
+type InputDev = VirtioHandle<VirtioInput>;
 
-/// Runs `f` on the input device and sends the events, if the guest's
-/// driver is ready.
+/// Runs `f` on the input device and sends the events (on the event queue),
+/// if the guest's driver is ready.
 fn feed(dev: &InputDev, f: impl Fn(&mut VirtioInput)) {
-    let mut d = dev.lock().expect("input lock");
-    if d.driver_ready() {
-        d.with_queues(|i, q, m| {
-            f(i);
-            i.flush(q, m)
-        });
-    }
+    dev.with_queues(0, |i, q, m| {
+        f(i);
+        i.flush(q, m)
+    });
 }
 
 struct Tablet(InputDev);
@@ -84,6 +82,13 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
     let config = Config {
         memory: (args.memory_mib as u64) << 20,
         cpus: args.cpus as usize,
+        // Firmware boots: virtio on PCI, where the firmware looks for disks,
+        // network cards and displays (and operating systems expect them).
+        // Kernels booted directly default to virtio-mmio.
+        virtio_pci: match args.virtio {
+            Some(t) => t == crate::Transport::Pci,
+            None => matches!(boot, Boot::Firmware { .. }),
+        },
         boot,
         reboot: !args.no_reboot,
     };
@@ -108,10 +113,8 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             .spawn(move || {
                 let mut buf = vec![0u8; 65_536];
                 while let Ok(n) = (parts.recv)(&mut buf) {
-                    let mut d = net.lock().expect("net lock");
-                    if d.driver_ready() {
-                        d.with_queues(|n_, q, m| n_.receive(q, m, &buf[..n]));
-                    }
+                    // Queue 0 receives.
+                    net.with_queues(0, |n_, q, m| n_.receive(q, m, &buf[..n]));
                 }
             })
             .map_err(|e| e.to_string())?;
@@ -121,6 +124,10 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
     // keyboard on virtio-input.
     let wants_display =
         args.display || args.window || args.vnc.is_some() || args.screenshot.is_some();
+    // Keyboard and tablet on USB with firmware (which, like boot loaders,
+    // only drives USB keyboards) or --usb; otherwise on virtio-input.
+    let usb_input =
+        wants_display && (args.usb || (args.firmware.is_some() && args.kernel.is_none()));
     let input = Input::new();
     let display = if wants_display {
         let d = Display::new(GPU_BUFFER_BYTES).map_err(|e| e.to_string())?;
@@ -138,19 +145,67 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         };
         let gpu = machine.add_virtio_shared(gpu);
         d.set_resize_hook(Arc::new(move || {
-            let mut g = gpu.lock().expect("gpu lock");
-            if g.device.take_resize() {
-                g.config_changed();
+            if gpu.device(|g| g.take_resize()) {
+                gpu.config_changed();
             }
         }));
-        let tablet = machine.add_virtio_shared(VirtioInput::new());
-        let keyboard = machine.add_virtio_shared(VirtioInput::keyboard());
-        input.connect(Arc::new(Tablet(tablet)));
-        input.connect(Arc::new(Keyboard(keyboard)));
+        if !usb_input {
+            let tablet = machine.add_virtio_shared(VirtioInput::new());
+            let keyboard = machine.add_virtio_shared(VirtioInput::keyboard());
+            input.connect(Arc::new(Tablet(tablet)));
+            input.connect(Arc::new(Keyboard(keyboard)));
+        }
         Some(d)
     } else {
         None
     };
+
+    // USB: a keyboard and tablet when booting firmware (which, like boot
+    // loaders, only drives USB keyboards), plus any USB disks.
+    if usb_input || args.usb || !args.usb_disk.is_empty() {
+        let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
+        if usb_input || args.usb {
+            let (tablet, tablet_feed) = innkeep_core::usb::hid::Tablet::new();
+            let (keyboard, keyboard_feed) = innkeep_core::usb::keyboard::Keyboard::new();
+            usb.push(Box::new(keyboard));
+            usb.push(Box::new(tablet));
+            input.connect(Arc::new(keyboard_feed));
+            input.connect(Arc::new(tablet_feed));
+        }
+        for spec in &args.usb_disk {
+            let (file, ro) = match spec.strip_suffix(",ro") {
+                Some(f) => (f, true),
+                None => (spec.as_str(), args.read_only),
+            };
+            let disk =
+                innkeep_core::usb::storage::MassStorage::open(std::path::Path::new(file), ro)
+                    .map_err(|e| format!("cannot open USB disk {file}: {e}"))?;
+            usb.push(Box::new(disk));
+        }
+        if !args.usb_host.is_empty() {
+            return Err("--usb-host isn't supported for ARM64 guests yet".into());
+        }
+        let memory = Arc::clone(machine.memory());
+        let mut ports = Vec::new();
+        let mut err = None;
+        machine.add_pci(|irq, bar, spi| {
+            let mut xhci = innkeep_core::usb::xhci::Xhci::new(memory, irq, bar, Some(spi));
+            for dev in usb {
+                let name = dev.name();
+                match xhci.attach(dev) {
+                    Some(port) => ports.push((port, name)),
+                    None => err = Some(format!("no free USB port for the {name}")),
+                }
+            }
+            Box::new(xhci)
+        })?;
+        if let Some(e) = err {
+            return Err(e);
+        }
+        for (port, name) in ports {
+            eprintln!("[innkeep] USB port {port}: {name}");
+        }
+    }
     if let Some(d) = &display {
         if let Some(addr) = &args.vnc {
             crate::vnc::start(addr, d.clone(), input.clone())?;

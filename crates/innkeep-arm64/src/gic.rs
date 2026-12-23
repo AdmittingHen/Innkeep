@@ -12,7 +12,7 @@ use innkeep_core::bus::{DeviceAction, MmioDevice};
 
 use crate::cpu::CpuIrq;
 
-pub const SPIS: usize = 64;
+pub const SPIS: usize = 128;
 const IRQS: usize = 32 + SPIS;
 const SPURIOUS: u32 = 1023;
 pub const PPI_VTIMER: usize = 27;
@@ -452,6 +452,55 @@ pub struct GicLines(pub Arc<Gic>);
 impl IrqLine for GicLines {
     fn set_level(&self, irq: u32, high: bool) {
         self.0.set_spi(irq as usize, high);
+    }
+
+    /// MSIs go to the GICv2m frame: the data is the interrupt ID to raise.
+    fn signal_msi(&self, address: u64, data: u32) {
+        if address == crate::V2M_BASE + V2M_SETSPI {
+            self.0.msi(data);
+        }
+    }
+}
+
+/// GICv2m: where devices write MSIs, and the SPIs it hands out.
+const V2M_SETSPI: u64 = 0x040;
+pub const V2M_FIRST_SPI: u32 = 48;
+pub const V2M_SPIS: u32 = 64;
+
+impl Gic {
+    /// An MSI for interrupt ID `intid`: latch it pending, edge-style.
+    pub fn msi(&self, intid: u32) {
+        let first = 32 + V2M_FIRST_SPI;
+        if (first..first + V2M_SPIS).contains(&intid) {
+            let spi = (intid - 32) as usize;
+            let mut st = self.lock();
+            st.spis[spi].pending = true;
+            self.update(&st);
+        }
+    }
+}
+
+/// The GICv2m MSI frame on the bus.
+pub struct V2m(pub Arc<Gic>);
+
+impl MmioDevice for V2m {
+    fn read(&mut self, offset: u64, data: &mut [u8]) {
+        let v = match offset & !3 {
+            // MSI_TYPER: first interrupt ID and how many.
+            0x008 => ((32 + V2M_FIRST_SPI) << 16) | V2M_SPIS,
+            _ => 0,
+        };
+        read32(v, offset, data);
+    }
+
+    fn write(&mut self, offset: u64, data: &[u8]) -> DeviceAction {
+        if offset == V2M_SETSPI {
+            let mut b = [0u8; 4];
+            let n = data.len().min(4);
+            b[..n].copy_from_slice(&data[..n]);
+            self.0.msi(u32::from_le_bytes(b));
+        }
+        DeviceAction::Continue
     }
 }
 

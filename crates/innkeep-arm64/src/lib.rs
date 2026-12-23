@@ -15,9 +15,13 @@
 //! | 0x0400_0000    | flash 1: UEFI variables (64 MiB)            |
 //! | 0x0800_0000    | GIC distributor                             |
 //! | 0x0801_0000    | GIC CPU interface                           |
+//! | 0x0802_0000    | GICv2m MSI frame (SPIs 48-111)              |
 //! | 0x0900_0000    | PL011 UART (SPI 1)                          |
 //! | 0x0901_0000    | PL031 real-time clock (SPI 2)               |
+//! | 0x0902_0000    | fw_cfg (QEMU firmware configuration)        |
 //! | 0x0a00_0000... | virtio-mmio devices, 0x200 apart (SPI 16...) |
+//! | 0x1000_0000    | PCIe memory window (BARs)                   |
+//! | 0x3f00_0000    | PCIe configuration space (ECAM); INTx SPI 3-6 |
 //! | 0x4000_0000    | RAM; the kernel 2 MiB in                    |
 
 // The JIT's bookkeeping (fast TLB, block exits) goes unused on hosts with
@@ -27,10 +31,12 @@
 pub mod cpu;
 pub mod fdt;
 pub mod flash;
+pub mod fw_cfg;
 pub mod gic;
 #[cfg(target_arch = "x86_64")]
 mod jit;
 pub mod mmu;
+pub mod pcie;
 pub mod pl011;
 pub mod pl031;
 mod simd;
@@ -52,10 +58,12 @@ pub const FLASH_CODE_BASE: u64 = 0;
 pub const FLASH_VARS_BASE: u64 = 0x0400_0000;
 pub const GICD_BASE: u64 = 0x0800_0000;
 pub const GICC_BASE: u64 = 0x0801_0000;
+pub const V2M_BASE: u64 = 0x0802_0000;
 pub const UART_BASE: u64 = 0x0900_0000;
 pub const UART_SPI: u32 = 1;
 pub const RTC_BASE: u64 = 0x0901_0000;
 pub const RTC_SPI: u32 = 2;
+pub const FW_CFG_BASE: u64 = 0x0902_0000;
 pub const VIRTIO_BASE: u64 = 0x0a00_0000;
 pub const VIRTIO_STRIDE: u64 = 0x200;
 pub const VIRTIO_SLOTS: usize = 32;
@@ -312,6 +320,8 @@ pub struct Config {
     pub memory: u64,
     pub cpus: usize,
     pub boot: Boot,
+    /// Put virtio devices on PCI (virtio-pci) rather than virtio-mmio.
+    pub virtio_pci: bool,
     /// Restart when the guest resets, instead of stopping.
     pub reboot: bool,
 }
@@ -342,6 +352,8 @@ pub struct Machine {
     gic: Arc<Gic>,
     pub uart: pl011::Pl011,
     virtio: Vec<VirtioSlot>,
+    pci: Arc<Mutex<innkeep_core::pci::PciBus>>,
+    intx_counts: Arc<[std::sync::atomic::AtomicU32; 4]>,
     config: Config,
     /// Device resets, run when the guest resets the machine.
     resets: Vec<Box<dyn Fn() + Send>>,
@@ -376,6 +388,21 @@ impl Machine {
         let uart = pl011::Pl011::new(Arc::new(GicLines(Arc::clone(&gic))), UART_SPI, console);
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
         mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
+        mmio.insert(V2M_BASE, 0x1000, Box::new(gic::V2m(Arc::clone(&gic))));
+        mmio.insert(FW_CFG_BASE, 0x18, Box::new(fw_cfg::FwCfg::new()));
+        let pci = Arc::new(Mutex::new(innkeep_core::pci::PciBus::with_window(
+            pcie::PCIE_MMIO_BASE,
+        )));
+        mmio.insert(
+            pcie::PCIE_ECAM_BASE,
+            pcie::PCIE_ECAM_SIZE,
+            Box::new(innkeep_core::pci::PciEcam(Arc::clone(&pci))),
+        );
+        mmio.insert(
+            pcie::PCIE_MMIO_BASE,
+            pcie::PCIE_MMIO_SIZE,
+            Box::new(innkeep_core::bus::Shared(Arc::clone(&pci))),
+        );
         let mut resets: Vec<Box<dyn Fn() + Send>> = Vec::new();
         if let Boot::Firmware { code, vars } = &mut config.boot {
             if code.len() as u64 > FLASH_SIZE {
@@ -395,6 +422,8 @@ impl Machine {
             gic,
             uart,
             virtio: Vec::new(),
+            pci,
+            intx_counts: Arc::new(Default::default()),
             config,
             resets,
         })
@@ -404,31 +433,72 @@ impl Machine {
         &self.memory
     }
 
-    /// Adds a virtio device on the virtio-mmio transport.
+    /// Adds a virtio device (on PCI or virtio-mmio, as configured).
     pub fn add_virtio<D: VirtioDevice + 'static>(&mut self, device: D) {
         let _ = self.add_virtio_shared(device);
     }
 
-    /// Adds a virtio device and returns it shared, for devices fed from
-    /// outside (network frames, input events, display resizes).
+    /// Adds a virtio device and returns a handle to it, for devices fed
+    /// from outside (network frames, input events, display resizes).
     pub fn add_virtio_shared<D: VirtioDevice + 'static>(
         &mut self,
         device: D,
-    ) -> Arc<Mutex<VirtioMmio<D>>> {
-        let n = self.virtio.len() as u64;
-        assert!((n as usize) < VIRTIO_SLOTS, "too many virtio devices");
-        let base = VIRTIO_BASE + n * VIRTIO_STRIDE;
-        let spi = VIRTIO_FIRST_SPI + n as u32;
-        let dev = VirtioMmio::new(device, Arc::clone(&self.memory))
-            .with_irq(Arc::new(GicLines(Arc::clone(&self.gic))), spi);
-        let (dev, shared) = Shared::new(dev);
-        self.mmio.insert(base, VIRTIO_STRIDE, Box::new(dev));
-        let handle = Arc::clone(&shared);
-        self.resets.push(Box::new(move || {
-            handle.lock().expect("virtio lock").reset()
-        }));
-        self.virtio.push(VirtioSlot { base, spi });
-        shared
+    ) -> pcie::VirtioHandle<D> {
+        let handle = if self.config.virtio_pci {
+            let mut bus = self.pci.lock().expect("pci lock");
+            let slot = bus.next_slot().expect("a free PCI slot");
+            let spi = pcie::intx_spi(slot);
+            let irq = Arc::new(pcie::PciIrq::new(
+                Arc::clone(&self.gic),
+                Arc::clone(&self.intx_counts),
+            ));
+            let dev = innkeep_core::pci::VirtioPci::new(
+                device,
+                Arc::clone(&self.memory),
+                irq,
+                pcie::slot_window(slot),
+                Some(spi),
+            );
+            bus.insert(slot, Box::new(dev));
+            pcie::VirtioHandle::Pci(Arc::clone(&self.pci), slot)
+        } else {
+            let n = self.virtio.len() as u64;
+            assert!((n as usize) < VIRTIO_SLOTS, "too many virtio devices");
+            let base = VIRTIO_BASE + n * VIRTIO_STRIDE;
+            let spi = VIRTIO_FIRST_SPI + n as u32;
+            let dev = VirtioMmio::new(device, Arc::clone(&self.memory))
+                .with_irq(Arc::new(GicLines(Arc::clone(&self.gic))), spi);
+            let (dev, shared) = Shared::new(dev);
+            self.mmio.insert(base, VIRTIO_STRIDE, Box::new(dev));
+            self.virtio.push(VirtioSlot { base, spi });
+            pcie::VirtioHandle::Mmio(shared)
+        };
+        let h = handle.clone();
+        self.resets.push(Box::new(move || h.reset()));
+        handle
+    }
+
+    /// Adds a PCI device; `make` gets its interrupt line, where its BARs
+    /// start, and its INTx SPI. Returns the slot.
+    pub fn add_pci(
+        &mut self,
+        make: impl FnOnce(
+            Arc<dyn innkeep_core::backend::IrqLine>,
+            u64,
+            u32,
+        ) -> Box<dyn innkeep_core::pci::PciDevice>,
+    ) -> Result<usize, String> {
+        let mut bus = self.pci.lock().expect("pci lock");
+        let slot = bus.next_slot().ok_or("no free PCI slot")?;
+        let irq = Arc::new(pcie::PciIrq::new(
+            Arc::clone(&self.gic),
+            Arc::clone(&self.intx_counts),
+        ));
+        bus.insert(
+            slot,
+            make(irq, pcie::slot_window(slot), pcie::intx_spi(slot)),
+        );
+        Ok(slot)
     }
 
     fn device_tree(&self, cmdline: Option<&str>, initrd: Option<(u64, u64)>) -> Vec<u8> {
@@ -503,16 +573,70 @@ impl Machine {
         f.prop_u32("migrate", 0xC400_0005);
         f.end();
 
+        const V2M: u32 = 3;
         f.begin(&format!("intc@{GICD_BASE:x}"));
         f.prop_str("compatible", "arm,cortex-a15-gic");
         f.prop_u32("#interrupt-cells", 3);
         f.prop_null("interrupt-controller");
+        f.prop_u32("#address-cells", 2);
+        f.prop_u32("#size-cells", 2);
+        f.prop_null("ranges");
         f.prop_cells(
             "reg",
             &[0, lo(GICD_BASE), 0, 0x10000, 0, lo(GICC_BASE), 0, 0x10000],
         );
         f.prop_u32("phandle", GIC);
+        f.begin(&format!("v2m@{V2M_BASE:x}"));
+        f.prop_str("compatible", "arm,gic-v2m-frame");
+        f.prop_null("msi-controller");
+        f.prop_cells("reg", &[0, lo(V2M_BASE), 0, 0x1000]);
+        f.prop_u32("phandle", V2M);
         f.end();
+        f.end();
+
+        {
+            use pcie::*;
+            f.begin(&format!("pcie@{PCIE_MMIO_BASE:x}"));
+            f.prop_str("compatible", "pci-host-ecam-generic");
+            f.prop_str("device_type", "pci");
+            f.prop_u32("#address-cells", 3);
+            f.prop_u32("#size-cells", 2);
+            f.prop_u32("#interrupt-cells", 1);
+            f.prop_u32("linux,pci-domain", 0);
+            f.prop_cells("bus-range", &[0, 0]);
+            f.prop_null("dma-coherent");
+            f.prop_cells("reg", &[0, lo(PCIE_ECAM_BASE), 0, lo(PCIE_ECAM_SIZE)]);
+            f.prop_cells(
+                "ranges",
+                &[
+                    0x0100_0000,
+                    0,
+                    0,
+                    0,
+                    lo(PCIE_PIO_BASE),
+                    0,
+                    lo(PCIE_PIO_SIZE),
+                    0x0200_0000,
+                    0,
+                    lo(PCIE_MMIO_BASE),
+                    0,
+                    lo(PCIE_MMIO_BASE),
+                    0,
+                    lo(PCIE_MMIO_SIZE),
+                ],
+            );
+            f.prop_u32("msi-parent", V2M);
+            let mut map = Vec::new();
+            for slot in 0..4u32 {
+                for pin in 1..=4u32 {
+                    let spi = PCIE_FIRST_SPI + (slot + pin - 1) % 4;
+                    map.extend_from_slice(&[slot << 11, 0, 0, pin, GIC, 0, 0, 0, spi, 4]);
+                }
+            }
+            f.prop_cells("interrupt-map", &map);
+            f.prop_cells("interrupt-map-mask", &[0x1800, 0, 0, 7]);
+            f.end();
+        }
 
         // PPIs on every CPU, level-high: secure, non-secure, virtual, hyp.
         let ppi_flags = (((1u32 << self.config.cpus) - 1) << 8) | 4;
@@ -541,6 +665,13 @@ impl Machine {
         f.prop_cells("interrupts", &[0, UART_SPI, 4]);
         f.prop_cells("clocks", &[CLK, CLK]);
         f.prop_strs("clock-names", &["uartclk", "apb_pclk"]);
+        f.end();
+
+        f.begin(&format!("fw-cfg@{FW_CFG_BASE:x}"));
+        f.prop_str("compatible", "qemu,fw-cfg-mmio");
+        // 0x10 long: no DMA register, so the firmware uses the data register.
+        f.prop_cells("reg", &[0, lo(FW_CFG_BASE), 0, 0x10]);
+        f.prop_null("dma-coherent");
         f.end();
 
         f.begin(&format!("pl031@{RTC_BASE:x}"));
