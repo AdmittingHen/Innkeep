@@ -28,8 +28,27 @@ on:
         default: "4"
 
 jobs:
+  link:
+    # Fido needs Windows to run; it only asks Microsoft for a link here.
+    name: Ask Microsoft for an ISO link
+    runs-on: windows-latest
+    outputs:
+      url: ${{ steps.fido.outputs.url }}
+    steps:
+      - id: fido
+        if: inputs.iso_url == ''
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://raw.githubusercontent.com/pbatard/Fido/master/Fido.ps1 -OutFile Fido.ps1
+          ./Fido.ps1 -Win 11 -Arch List
+          ./Fido.ps1 -Win 11 -Rel Latest -Ed List -Arch arm64
+          $url = ./Fido.ps1 -Win 11 -Rel Latest -Ed Pro -Lang English -Arch arm64 -GetUrl | Select-Object -Last 1
+          Write-Output "link: $($url.Substring(0, [Math]::Min(60, $url.Length)))..."
+          "url=$url" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
   install:
     name: Windows 11 on Arm installer
+    needs: link
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -53,14 +72,9 @@ jobs:
       - name: Get the Windows 11 ARM64 ISO
         if: steps.iso.outputs.cache-hit != 'true'
         env:
-          ISO_URL: ${{ inputs.iso_url }}
+          ISO_URL: ${{ inputs.iso_url || needs.link.outputs.url }}
         run: |
           url="$ISO_URL"
-          if [ -z "$url" ]; then
-            curl -fsSL https://raw.githubusercontent.com/pbatard/Fido/master/Fido.ps1 -o /tmp/Fido.ps1
-            pwsh -NoProfile -File /tmp/Fido.ps1 -Win 11 -Arch List || true
-            url=$(pwsh -NoProfile -File /tmp/Fido.ps1 -Win 11 -Rel Latest -Ed Pro -Lang English -Arch arm64 -GetUrl | tail -1)
-          fi
           case "$url" in
             https://*) ;;
             *) echo "no ISO link (got: $url); paste one from the Microsoft page as iso_url"; exit 1 ;;
