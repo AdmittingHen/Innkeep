@@ -111,6 +111,18 @@ pub trait CpuIrq: Send + Sync {
     fn timer(&self, cpu: usize, virtual_timer: bool, level: bool);
     /// Whether the interrupt controller signals an IRQ to this CPU.
     fn irq_pending(&self, cpu: usize) -> bool;
+    /// Whether the controller's CPU interface is system registers (GICv3).
+    fn sysreg_interface(&self) -> bool {
+        false
+    }
+    /// Reads one of the controller's system registers, if `reg` is one.
+    fn sysreg_read(&self, _cpu: usize, _reg: u32) -> Option<u64> {
+        None
+    }
+    /// Writes one of its system registers; false if `reg` isn't one.
+    fn sysreg_write(&self, _cpu: usize, _reg: u32, _v: u64) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1249,7 +1261,9 @@ impl Cpu {
             reg::MIDR_EL1 => 0x410F_D083, // Cortex-A72-like
             reg::MPIDR_EL1 => 0x8000_0000 | self.id as u64,
             reg::REVIDR_EL1 => 0,
-            reg::ID_AA64PFR0_EL1 => 0x0000_0011, // EL0/EL1 AArch64, FP and AdvSIMD
+            // EL0/EL1 AArch64, FP and AdvSIMD, and with a GICv3 its system
+            // register interface.
+            reg::ID_AA64PFR0_EL1 => 0x0000_0011 | u64::from(self.irq.sysreg_interface()) << 24,
             // ARMv8.1 atomics (LSE) and CRC32.
             reg::ID_AA64ISAR0_EL1 => 0x0021_0000,
             // LDAPR (RCPC).
@@ -1300,6 +1314,10 @@ impl Cpu {
             reg::CNTP_CTL_EL0 => self.timer_mrs(false, 1),
             reg::CNTP_CVAL_EL0 => self.timer_mrs(false, 2),
             _ => {
+                // The interrupt controller's registers (GICv3).
+                if let Some(v) = self.irq.sysreg_read(self.id, r) {
+                    return v;
+                }
                 // Other ID registers read as zero (feature absent); other
                 // registers too, noted once.
                 let id_space = (r >> 14) == 3 && ((r >> 11) & 7) == 0 && ((r >> 7) & 0xF) == 0;
@@ -1360,7 +1378,11 @@ impl Cpu {
             reg::CNTP_CTL_EL0 => self.timer_msr(false, 1, v),
             reg::CNTP_CVAL_EL0 => self.timer_msr(false, 2, v),
             reg::OSLAR_EL1 | reg::OSDLR_EL1 | reg::ACTLR_EL1 => {}
-            _ => self.note_unknown(r),
+            _ => {
+                if !self.irq.sysreg_write(self.id, r, v) {
+                    self.note_unknown(r);
+                }
+            }
         }
     }
 

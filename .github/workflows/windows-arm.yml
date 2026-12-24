@@ -26,6 +26,10 @@ on:
         description: Virtual CPUs
         required: false
         default: "4"
+      gic:
+        description: Interrupt controller (2 or 3)
+        required: false
+        default: "3"
 
 jobs:
   link:
@@ -85,12 +89,13 @@ jobs:
         env:
           MINUTES: ${{ inputs.minutes }}
           CPUS: ${{ inputs.cpus }}
+          GIC: ${{ inputs.gic }}
         run: |
           ./target/release/innkeep disk create /tmp/win.qcow2 --size 64G
           mkdir -p /tmp/shots
           python3 tools/vnc-keys.py 127.0.0.1:5905 /tmp/win.log "BdsDxe: starting" \
             $(for i in $(seq 1 40); do printf '0xff0d '; done) > /tmp/keys.log 2>&1 &
-          INNKEEP_DEBUG_ARM=1 ./target/release/innkeep boot --arch arm64 --cpus "$CPUS" --memory-mib 4096 \
+          INNKEEP_DEBUG_ARM=1 ./target/release/innkeep boot --arch arm64 --gic "$GIC" --cpus "$CPUS" --memory-mib 4096 \
             --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
             --efi-vars /tmp/winvars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
             --tpm /tmp/wintpm --usb-cdrom /tmp/win.iso --nvme-disk /tmp/win.qcow2 \

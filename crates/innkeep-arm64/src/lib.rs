@@ -2,7 +2,7 @@
 //! An ARM64 machine emulated in software, so ARM64 guests run on any host
 //! (an x86 PC included). It follows QEMU's `virt` board, so the same UEFI
 //! firmware (edk2's ArmVirtQemu, "AAVMF") runs on it: RAM, two CFI flash
-//! chips (firmware code and variables), a GICv2 interrupt controller, the
+//! chips (firmware code and variables), a GICv2 or GICv3 interrupt controller, the
 //! generic timer, a PL011 serial port, a PL031 clock, PSCI firmware calls
 //! and virtio-mmio devices, described to the guest by a device tree. It
 //! boots UEFI firmware or Linux `Image` kernels directly.
@@ -14,8 +14,10 @@
 //! | 0              | flash 0: UEFI firmware code (64 MiB)        |
 //! | 0x0400_0000    | flash 1: UEFI variables (64 MiB)            |
 //! | 0x0800_0000    | GIC distributor                             |
-//! | 0x0801_0000    | GIC CPU interface                           |
+//! | 0x0801_0000    | GICv2 CPU interface                         |
 //! | 0x0802_0000    | GICv2m MSI frame (SPIs 48-111)              |
+//! | 0x0808_0000    | GICv3 ITS                                   |
+//! | 0x080a_0000    | GICv3 redistributors (128 KiB per CPU)      |
 //! | 0x0900_0000    | PL011 UART (SPI 1)                          |
 //! | 0x0901_0000    | PL031 real-time clock (SPI 2)               |
 //! | 0x0902_0000    | fw_cfg (QEMU firmware configuration)        |
@@ -62,6 +64,8 @@ pub const FLASH_VARS_BASE: u64 = 0x0400_0000;
 pub const GICD_BASE: u64 = 0x0800_0000;
 pub const GICC_BASE: u64 = 0x0801_0000;
 pub const V2M_BASE: u64 = 0x0802_0000;
+pub const ITS_BASE: u64 = 0x0808_0000;
+pub const GICR_BASE: u64 = 0x080A_0000;
 pub const UART_BASE: u64 = 0x0900_0000;
 pub const UART_SPI: u32 = 1;
 pub const RTC_BASE: u64 = 0x0901_0000;
@@ -332,6 +336,9 @@ pub struct Config {
     /// Give firmware ACPI tables (through fw_cfg), so operating systems
     /// use ACPI rather than the device tree.
     pub acpi: bool,
+    /// The interrupt controller: 2 (GICv2, with a GICv2m MSI frame) or 3
+    /// (GICv3; MSIs through the distributor's message-based SPIs).
+    pub gic_version: u8,
 }
 
 /// What the machine starts.
@@ -385,22 +392,41 @@ impl Machine {
         if config.cpus == 0 || config.cpus > 8 {
             return Err("ARM64 guests take 1 to 8 CPUs".into());
         }
-        let gic = Gic::new(config.cpus);
+        if !matches!(config.gic_version, 2 | 3) {
+            return Err("the GIC version is 2 or 3".into());
+        }
+        let gic = Gic::with_version(config.cpus, config.gic_version);
         let mut mmio = MmioBus::new();
         mmio.insert(
             GICD_BASE,
             0x10000,
             Box::new(gic::Distributor(Arc::clone(&gic))),
         );
-        mmio.insert(
-            GICC_BASE,
-            0x10000,
-            Box::new(gic::CpuInterface(Arc::clone(&gic))),
-        );
+        if config.gic_version == 3 {
+            mmio.insert(
+                GICR_BASE,
+                gic::REDIST_STRIDE * config.cpus as u64,
+                Box::new(gic::Redistributors(Arc::clone(&gic))),
+            );
+            gic.add_its(Arc::clone(&memory));
+            mmio.insert(
+                ITS_BASE,
+                gic::ITS_SIZE,
+                Box::new(gic::ItsDevice(Arc::clone(&gic))),
+            );
+        } else {
+            mmio.insert(
+                GICC_BASE,
+                0x10000,
+                Box::new(gic::CpuInterface(Arc::clone(&gic))),
+            );
+        }
         let uart = pl011::Pl011::new(Arc::new(GicLines(Arc::clone(&gic))), UART_SPI, console);
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
         mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
-        mmio.insert(V2M_BASE, 0x1000, Box::new(gic::V2m(Arc::clone(&gic))));
+        if config.gic_version == 2 {
+            mmio.insert(V2M_BASE, 0x1000, Box::new(gic::V2m(Arc::clone(&gic))));
+        }
         let mut fw_cfg_dev = fw_cfg::FwCfg::new();
         fw_cfg_dev.set_memory(Arc::clone(&memory));
         let (fw_cfg_dev, fw_cfg) = Shared::new(fw_cfg_dev);
@@ -469,6 +495,7 @@ impl Machine {
             let irq = Arc::new(pcie::PciIrq::new(
                 Arc::clone(&self.gic),
                 Arc::clone(&self.intx_counts),
+                slot,
             ));
             let dev = innkeep_core::pci::VirtioPci::new(
                 device,
@@ -548,6 +575,7 @@ impl Machine {
         let irq = Arc::new(pcie::PciIrq::new(
             Arc::clone(&self.gic),
             Arc::clone(&self.intx_counts),
+            slot,
         ));
         bus.insert(
             slot,
@@ -629,24 +657,48 @@ impl Machine {
         f.end();
 
         const V2M: u32 = 3;
+        const ITS: u32 = 4;
+        let v3 = self.config.gic_version == 3;
         f.begin(&format!("intc@{GICD_BASE:x}"));
-        f.prop_str("compatible", "arm,cortex-a15-gic");
         f.prop_u32("#interrupt-cells", 3);
         f.prop_null("interrupt-controller");
         f.prop_u32("#address-cells", 2);
         f.prop_u32("#size-cells", 2);
         f.prop_null("ranges");
-        f.prop_cells(
-            "reg",
-            &[0, lo(GICD_BASE), 0, 0x10000, 0, lo(GICC_BASE), 0, 0x10000],
-        );
-        f.prop_u32("phandle", GIC);
-        f.begin(&format!("v2m@{V2M_BASE:x}"));
-        f.prop_str("compatible", "arm,gic-v2m-frame");
-        f.prop_null("msi-controller");
-        f.prop_cells("reg", &[0, lo(V2M_BASE), 0, 0x1000]);
-        f.prop_u32("phandle", V2M);
-        f.end();
+        if v3 {
+            f.prop_str("compatible", "arm,gic-v3");
+            let redist = (gic::REDIST_STRIDE * self.config.cpus as u64) as u32;
+            f.prop_cells(
+                "reg",
+                &[0, lo(GICD_BASE), 0, 0x10000, 0, lo(GICR_BASE), 0, redist],
+            );
+            f.prop_u32("#redistributor-regions", 1);
+            // MSIs: message-based SPIs, written to GICD_SETSPI_NSR.
+            f.prop_null("msi-controller");
+            f.prop_cells("mbi-ranges", &[32 + gic::V2M_FIRST_SPI, gic::V2M_SPIS]);
+            f.prop_u32("phandle", GIC);
+            // The ITS: PCI devices' MSIs, tagged with their requester IDs.
+            f.begin(&format!("its@{ITS_BASE:x}"));
+            f.prop_str("compatible", "arm,gic-v3-its");
+            f.prop_null("msi-controller");
+            f.prop_u32("#msi-cells", 1);
+            f.prop_cells("reg", &[0, lo(ITS_BASE), 0, gic::ITS_SIZE as u32]);
+            f.prop_u32("phandle", ITS);
+            f.end();
+        } else {
+            f.prop_str("compatible", "arm,cortex-a15-gic");
+            f.prop_cells(
+                "reg",
+                &[0, lo(GICD_BASE), 0, 0x10000, 0, lo(GICC_BASE), 0, 0x10000],
+            );
+            f.prop_u32("phandle", GIC);
+            f.begin(&format!("v2m@{V2M_BASE:x}"));
+            f.prop_str("compatible", "arm,gic-v2m-frame");
+            f.prop_null("msi-controller");
+            f.prop_cells("reg", &[0, lo(V2M_BASE), 0, 0x1000]);
+            f.prop_u32("phandle", V2M);
+            f.end();
+        }
         f.end();
 
         {
@@ -680,7 +732,12 @@ impl Machine {
                     lo(PCIE_MMIO_SIZE),
                 ],
             );
-            f.prop_u32("msi-parent", V2M);
+            if v3 {
+                // Requester IDs map to ITS device IDs one to one.
+                f.prop_cells("msi-map", &[0, ITS, 0, 0x10000]);
+            } else {
+                f.prop_u32("msi-parent", V2M);
+            }
             let mut map = Vec::new();
             for slot in 0..4u32 {
                 for pin in 1..=4u32 {
@@ -775,6 +832,7 @@ impl Machine {
                         cpus: self.config.cpus,
                         virtio_mmio: self.virtio.iter().map(|v| (v.base, 32 + v.spi)).collect(),
                         tpm: self.tpm.then_some(TPM_BASE),
+                        gic_version: self.config.gic_version,
                     });
                     let mut f = self.fw_cfg.lock().expect("fw_cfg lock");
                     f.clear_files();

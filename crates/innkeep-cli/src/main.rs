@@ -798,6 +798,11 @@ struct BootArgs {
     #[arg(long, value_name = "FILE[,ro]")]
     usb_disk: Vec<String>,
 
+    /// ARM64 guests: the interrupt controller, GICv2 (`2`) or GICv3 (`3`,
+    /// what most ARM64 hardware has, Windows on Arm's usual one).
+    #[arg(long, default_value_t = 2, value_name = "2|3")]
+    gic: u8,
+
     /// Put an ISO in a USB CD/DVD drive (implies --usb). Firmware and
     /// every OS can boot and install from it, Windows on ARM included.
     #[arg(long, value_name = "ISO")]

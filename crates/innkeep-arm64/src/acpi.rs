@@ -22,6 +22,8 @@ pub struct AcpiConfig {
     pub virtio_mmio: Vec<(u64, u32)>,
     /// Base of the TPM's CRB registers, if there is a TPM.
     pub tpm: Option<u64>,
+    /// 2 or 3.
+    pub gic_version: u8,
 }
 
 const OEM_ID: &[u8; 6] = b"INNKEE";
@@ -64,8 +66,10 @@ fn fadt() -> Vec<u8> {
     table(b"FACP", 6, &b)
 }
 
-/// MADT: a GICC per CPU, the GICD, and the GICv2m MSI frame.
-fn madt(cpus: usize) -> Vec<u8> {
+/// MADT: a GICC per CPU and the GICD, then the GICv2m MSI frame (GICv2)
+/// or the redistributors (GICv3).
+fn madt(cpus: usize, version: u8) -> Vec<u8> {
+    let v3 = version == 3;
     let mut b = Vec::new();
     b.extend_from_slice(&u32le(0)); // local interrupt controller address
     b.extend_from_slice(&u32le(0)); // flags
@@ -77,7 +81,8 @@ fn madt(cpus: usize) -> Vec<u8> {
         e.extend_from_slice(&u32le(0)); // parking protocol version
         e.extend_from_slice(&u32le(0)); // performance interrupt
         e.extend_from_slice(&u64le(0)); // parked address
-        e.extend_from_slice(&u64le(crate::GICC_BASE));
+                                        // GICv3's CPU interface is system registers: no address.
+        e.extend_from_slice(&u64le(if v3 { 0 } else { crate::GICC_BASE }));
         e.extend_from_slice(&u64le(0)); // GICV
         e.extend_from_slice(&u64le(0)); // GICH
         e.extend_from_slice(&u32le(0)); // VGIC maintenance interrupt
@@ -93,9 +98,23 @@ fn madt(cpus: usize) -> Vec<u8> {
     d.extend_from_slice(&u32le(0)); // GIC ID
     d.extend_from_slice(&u64le(crate::GICD_BASE));
     d.extend_from_slice(&u32le(0)); // system vector base
-    d.push(2); // GICv2
+    d.push(version);
     d.extend_from_slice(&[0, 0, 0]);
     b.extend_from_slice(&d);
+    if v3 {
+        // GICR: one region holding every CPU's redistributor.
+        let mut r = vec![0x0E, 16, 0, 0];
+        r.extend_from_slice(&u64le(crate::GICR_BASE));
+        r.extend_from_slice(&u32le((crate::gic::REDIST_STRIDE * cpus as u64) as u32));
+        b.extend_from_slice(&r);
+        // The ITS.
+        let mut i = vec![0x0F, 20, 0, 0];
+        i.extend_from_slice(&u32le(0)); // ITS ID
+        i.extend_from_slice(&u64le(crate::ITS_BASE));
+        i.extend_from_slice(&u32le(0));
+        b.extend_from_slice(&i);
+        return table(b"APIC", 5, &b);
+    }
     let mut m = vec![0x0D, 24, 0, 0];
     m.extend_from_slice(&u32le(0)); // frame ID
     m.extend_from_slice(&u64le(crate::V2M_BASE));
@@ -157,6 +176,52 @@ fn spcr() -> Vec<u8> {
     b.push(0);
     b.extend_from_slice(&u32le(0));
     table(b"SPCR", 2, &b)
+}
+
+/// IORT (revision E.b, as QEMU writes it): the PCIe root complex's
+/// requester IDs go, one to one, to the ITS as device IDs (GICv3).
+fn iort() -> Vec<u8> {
+    const NODES: u32 = 48; // after the header, node count and offsets
+    let its_node = {
+        let mut n = vec![0u8, 24, 0, 1]; // ITS group, length, revision 1
+        n.extend_from_slice(&u32le(0)); // identifier
+        n.extend_from_slice(&u32le(0)); // no ID mappings
+        n.extend_from_slice(&u32le(0));
+        n.extend_from_slice(&u32le(1)); // one ITS
+        n.extend_from_slice(&u32le(0)); // its ID (as in the MADT)
+        n
+    };
+    let rc = {
+        let mut n = vec![2u8, 60, 0, 3]; // root complex, length, revision 3
+        n.extend_from_slice(&u32le(1)); // identifier
+        n.extend_from_slice(&u32le(1)); // one ID mapping
+        n.extend_from_slice(&u32le(40)); // ... at offset 40
+        n.extend_from_slice(&u32le(1)); // cache coherent
+        n.push(0); // allocation hints
+        n.extend_from_slice(&0u16.to_le_bytes());
+        n.push(3); // memory access: coherent path, device attributes
+        n.extend_from_slice(&u32le(0)); // no ATS
+        n.extend_from_slice(&u32le(0)); // PCI segment 0
+        n.push(64); // memory address size limit (bits)
+        n.extend_from_slice(&0u16.to_le_bytes()); // PASID capabilities
+        n.push(0);
+        n.extend_from_slice(&u32le(0)); // flags
+                                        // RIDs 0-0xFFFF -> device IDs 0-0xFFFF on the ITS group node.
+        n.extend_from_slice(&u32le(0));
+        n.extend_from_slice(&u32le(0xFFFF));
+        n.extend_from_slice(&u32le(0));
+        n.extend_from_slice(&u32le(NODES));
+        n.extend_from_slice(&u32le(0));
+        n
+    };
+    debug_assert_eq!((its_node.len(), rc.len()), (24, 60));
+    let mut b = Vec::new();
+    b.extend_from_slice(&u32le(2)); // nodes
+    b.extend_from_slice(&u32le(NODES));
+    b.extend_from_slice(&u32le(0));
+    b.extend_from_slice(&its_node);
+    b.extend_from_slice(&rc);
+    table(b"IORT", 3, &b)
 }
 
 /// DBG2: the debug port, the PL011 (Windows on ARM expects one).
@@ -376,12 +441,15 @@ pub fn build(config: &AcpiConfig) -> Blobs {
     loader.extend(add_pointer(TABLES, TABLES, (fadt_at + 140) as u32, 8));
     let mut others = vec![
         fadt_at,
-        place(&mut tables, madt(config.cpus)),
+        place(&mut tables, madt(config.cpus, config.gic_version)),
         place(&mut tables, gtdt()),
         place(&mut tables, mcfg()),
         place(&mut tables, spcr()),
         place(&mut tables, dbg2()),
     ];
+    if config.gic_version == 3 {
+        others.push(place(&mut tables, iort()));
+    }
     if let Some(base) = config.tpm {
         others.push(place(&mut tables, tpm2(base)));
     }
@@ -434,6 +502,7 @@ mod tests {
             cpus: 4,
             virtio_mmio: vec![(0x0a00_0000, 48)],
             tpm: None,
+            gic_version: 2,
         });
         assert_eq!(b.loader.len() % 128, 0);
         assert_eq!(&b.rsdp[..8], b"RSD PTR ");
@@ -450,7 +519,9 @@ mod tests {
             sigs,
             ["DSDT", "FACP", "APIC", "GTDT", "MCFG", "SPCR", "DBG2", "XSDT"]
         );
-        assert_eq!(madt(4).len(), 36 + 8 + 4 * 80 + 24 + 24);
+        assert_eq!(madt(4, 2).len(), 36 + 8 + 4 * 80 + 24 + 24);
+        assert_eq!(madt(4, 3).len(), 36 + 8 + 4 * 80 + 24 + 16 + 20);
+        assert_eq!(iort().len(), 48 + 24 + 60);
         assert_eq!(fadt().len(), 276);
         assert_eq!(spcr().len(), 80);
         assert_eq!(gtdt().len(), 96);
@@ -471,6 +542,7 @@ mod dump {
             cpus: 2,
             virtio_mmio: vec![(0x0a00_0000, 48)],
             tpm: Some(0x0c00_0000),
+            gic_version: std::env::var("INNKEEP_DUMP_GIC").map_or(2, |v| v.parse().unwrap_or(2)),
         });
         let mut at = 0;
         while at + 36 <= b.tables.len() {

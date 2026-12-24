@@ -27,6 +27,7 @@ echo "DEVICES-TEST: drm $(ls /sys/class/drm | tr '\n' ' ')"
 echo "DEVICES-TEST: mode $(cat /sys/class/drm/card0-Virtual-1/modes 2>/dev/null | head -1)"
 echo "DEVICES-TEST: input $(cat /sys/class/input/input*/name 2>/dev/null | tr '\n' ',')"
 echo "DEVICES-TEST: msi $(grep -c MSI /proc/interrupts)"
+echo "DEVICES-TEST: its msi $(grep -c ITS /proc/interrupts)"
 # NVMe and USB CD/DVD, when attached: read, write back, read again.
 if [ -b /dev/nvme0n1 ]; then
     echo "DEVICES-TEST: nvme $(cat /sys/block/nvme0n1/size) $(cat /sys/class/nvme/nvme0/model)"

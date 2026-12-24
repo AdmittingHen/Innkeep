@@ -176,6 +176,32 @@ jobs:
           grep -aq "DMI: Innkeep Innkeep Virtual Machine" /tmp/uefi-nvme.log
           grep -aq "ACPI: DBG2 .*INNKEE" /tmp/uefi-nvme.log
           grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/uefi-nvme.log
+      - name: ARM64 with a GICv3 and its ITS (test kernel on 4 CPUs, devices with MSIs, firmware with ACPI)
+        run: |
+          timeout 600 ./target/release/innkeep boot --arch arm64 --gic 3 --cpus 4 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/arm64-guest/initramfs.cpio --memory-mib 256 < /dev/null > /tmp/gic3.log 2>&1 || true
+          tr -d '\r' < /tmp/gic3.log | grep -a "GICv3\|ITS\|smp:" | head
+          tr -d '\r' < /tmp/gic3.log | grep -aE "^(arith|bitfields|overflow|memory|atomics|lse|sort|double|float|fpsr|simd|vector|neon) " > /tmp/gic3-ours.txt
+          diff /tmp/expected.txt /tmp/gic3-ours.txt
+          grep -aq "smp: Brought up 1 node, 4 CPUs" /tmp/gic3.log
+          grep -aq "INNKEEP-TEST: smp atomic counter: 800000" /tmp/gic3.log
+          python3 tools/usernet-host-test.py /tmp/gic3dev.log 18083 > /tmp/gic3host.log 2>&1 &
+          python3 tools/arm64/console-test.py /tmp/gic3dev.log 300 'DEVICES-TEST: done=' -- \
+            ./target/release/innkeep boot --arch arm64 --gic 3 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci --usb \
+            --net user,hostfwd=tcp:127.0.0.1:18083-:8080 --nvme-disk /tmp/nvme.img
+          tr -d '\r' < /tmp/gic3dev.log | grep -a "DEVICES-TEST"
+          grep -q "DEVICES-TEST: its msi [1-9]" /tmp/gic3dev.log
+          grep -q "DEVICES-TEST: nvme readback INNKEEP-NVME-WRITE" /tmp/gic3dev.log
+          grep -q "DEVICES-TEST: tcp INNKEEP-TCP-HELLO pong" /tmp/gic3dev.log
+          python3 tools/arm64/console-test.py /tmp/gic3fw.log 600 'UBUNTU-TEST: md5=' -- \
+            ./target/release/innkeep boot --arch arm64 --gic 3 --cpus 2 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --memory-mib 1024 --nvme-disk /tmp/uefi-disk.img
+          tr -d '\r' < /tmp/gic3fw.log | grep -a "GICv3\|IORT\|ITS\|UBUNTU-TEST"
+          grep -aq "ACPI: IORT .*INNKEE" /tmp/gic3fw.log
+          grep -aq "PCI/MSI: ITS@0x8080000 domain created" /tmp/gic3fw.log
+          grep -q "UBUNTU-TEST: 2 cpu" /tmp/gic3fw.log
+          grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/gic3fw.log
       - name: ARM64 firmware draws on a ramfb screen (what Windows on ARM uses)
         run: |
           timeout 60 ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \

@@ -43,14 +43,18 @@ pub struct PciIrq {
     gic: Arc<Gic>,
     mine: AtomicBool,
     counts: Arc<[AtomicU32; 4]>,
+    /// The device's requester ID (bus 0: slot << 3), which tags its MSIs
+    /// for the ITS.
+    rid: u32,
 }
 
 impl PciIrq {
-    pub fn new(gic: Arc<Gic>, counts: Arc<[AtomicU32; 4]>) -> Self {
+    pub fn new(gic: Arc<Gic>, counts: Arc<[AtomicU32; 4]>, slot: usize) -> Self {
         Self {
             gic,
             mine: AtomicBool::new(false),
             counts,
+            rid: (slot as u32) << 3,
         }
     }
 }
@@ -75,7 +79,11 @@ impl IrqLine for PciIrq {
     }
 
     fn signal_msi(&self, address: u64, data: u32) {
-        GicLines(Arc::clone(&self.gic)).signal_msi(address, data);
+        if address == crate::ITS_BASE + crate::gic::its::TRANSLATER {
+            self.gic.its_translate(self.rid, data);
+        } else {
+            GicLines(Arc::clone(&self.gic)).signal_msi(address, data);
+        }
     }
 }
 

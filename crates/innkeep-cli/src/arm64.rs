@@ -89,6 +89,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         boot,
         reboot: !args.no_reboot,
         acpi: !args.no_acpi,
+        gic_version: args.gic,
     };
     let mut machine = Machine::new(config, Box::new(std::io::stdout()))?;
     if let Some(dir) = &args.tpm {

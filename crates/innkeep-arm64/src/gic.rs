@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! A GICv2 interrupt controller: the distributor and one CPU interface per
-//! CPU, without the security extensions. Interrupt IDs: 0-15 SGIs, 16-31
-//! PPIs (per CPU; the timers are 27 and 30), 32 and up SPIs (devices).
+//! A GIC interrupt controller without the security extensions, as a GICv2
+//! (distributor and memory-mapped CPU interfaces) or a GICv3 (distributor,
+//! a redistributor per CPU, and the CPU interface as system registers).
+//! Interrupt IDs: 0-15 SGIs, 16-31 PPIs (per CPU; the timers are 27 and
+//! 30), 32 and up SPIs (devices). Both versions share the interrupt state;
+//! only how the guest reaches it differs.
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +14,11 @@ use innkeep_core::backend::IrqLine;
 use innkeep_core::bus::{DeviceAction, MmioDevice};
 
 use crate::cpu::CpuIrq;
+
+pub mod its;
+pub mod v3;
+pub use its::{ItsDevice, ITS_SIZE};
+pub use v3::{Redistributors, REDIST_STRIDE};
 
 pub const SPIS: usize = 128;
 const IRQS: usize = 32 + SPIS;
@@ -42,7 +50,20 @@ impl Line {
 }
 
 struct CpuIface {
+    /// GICv2: GICC_CTLR. GICv3: bit 0 is ICC_IGRPEN1, bit 1 ICC_IGRPEN0.
     ctlr: u32,
+    /// GICv3: ICC_CTLR_EL1.EOImode (EOIR only drops priority; DIR
+    /// deactivates).
+    eoi_mode: bool,
+    /// GICv3: GICR_WAKER.ProcessorSleep.
+    asleep: bool,
+    /// GICv3 LPIs: GICR_CTLR.EnableLPIs, the configuration and pending
+    /// tables' registers, and the LPIs pending here (kept here rather than
+    /// in the guest's pending table).
+    lpis_enabled: bool,
+    propbaser: u64,
+    pendbaser: u64,
+    lpis: std::collections::BTreeSet<u32>,
     pmr: u8,
     bpr: u32,
     /// Running priorities of active interrupts (most recent last).
@@ -54,6 +75,8 @@ struct CpuIface {
 }
 
 struct State {
+    /// Guest memory, for the LPI configuration table (GICv3 with an ITS).
+    memory: Option<Arc<innkeep_core::memory::GuestMemory>>,
     ctlr: u32,
     spis: [Line; SPIS],
     targets: [u8; SPIS],
@@ -75,7 +98,11 @@ impl Wake {
 }
 
 pub struct Gic {
+    /// 2 or 3.
+    pub version: u8,
     state: Mutex<State>,
+    /// GICv3: the ITS, once there is one.
+    its: Mutex<Option<its::Its>>,
     signal: Vec<AtomicBool>,
     pub kicks: Vec<Arc<AtomicBool>>,
     pub wakes: Vec<Arc<Wake>>,
@@ -95,6 +122,12 @@ fn fresh_state(ncpu: usize) -> State {
             }
             CpuIface {
                 ctlr: 0,
+                eoi_mode: false,
+                asleep: true,
+                lpis_enabled: false,
+                propbaser: 0,
+                pendbaser: 0,
+                lpis: std::collections::BTreeSet::new(),
                 pmr: 0,
                 bpr: 2,
                 running: Vec::new(),
@@ -104,6 +137,7 @@ fn fresh_state(ncpu: usize) -> State {
         })
         .collect();
     State {
+        memory: None,
         ctlr: 0,
         spis,
         targets: [1; SPIS],
@@ -113,8 +147,15 @@ fn fresh_state(ncpu: usize) -> State {
 
 impl Gic {
     pub fn new(ncpu: usize) -> Arc<Self> {
+        Self::with_version(ncpu, 2)
+    }
+
+    /// A GICv2 (`version` 2) or GICv3 (3).
+    pub fn with_version(ncpu: usize, version: u8) -> Arc<Self> {
         Arc::new(Self {
+            version,
             state: Mutex::new(fresh_state(ncpu)),
+            its: Mutex::new(None),
             signal: (0..ncpu).map(|_| AtomicBool::new(false)).collect(),
             kicks: (0..ncpu)
                 .map(|_| Arc::new(AtomicBool::new(false)))
@@ -128,6 +169,7 @@ impl Gic {
     pub fn reset(&self) {
         let mut st = self.state.lock().expect("gic lock");
         let mut fresh = fresh_state(st.cpus.len());
+        fresh.memory = st.memory.clone();
         for (f, old) in fresh.spis.iter_mut().zip(st.spis.iter()) {
             f.level = old.level;
         }
@@ -135,6 +177,8 @@ impl Gic {
         for s in &self.signal {
             s.store(false, Ordering::Relaxed);
         }
+        drop(st);
+        self.reset_its();
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -173,12 +217,33 @@ impl Gic {
                 consider((32 + i) as u32, l);
             }
         }
+        if c.lpis_enabled {
+            // LPIs: enable bit and priority in the configuration table.
+            if let Some(mem) = &s.memory {
+                for &id in &c.lpis {
+                    let addr =
+                        (c.propbaser & 0x000F_FFFF_FFFF_F000) + u64::from(id - its::FIRST_LPI);
+                    let cfg = mem.read_u8(addr).unwrap_or(0);
+                    let p = cfg & 0xFC;
+                    if cfg & 1 != 0
+                        && u32::from(p) < u32::from(c.pmr)
+                        && u32::from(p) < running
+                        && best.is_none_or_lower(p)
+                    {
+                        best = Some((id, p));
+                    }
+                }
+            }
+        }
         best
     }
 
     fn update(&self, s: &State) {
         for cpu in 0..s.cpus.len() {
-            let on = s.ctlr & 1 != 0 && s.cpus[cpu].ctlr & 1 != 0 && Self::best(s, cpu).is_some();
+            // GICv3 with one security state: either group's enable bit.
+            let mask = if self.version == 3 { 3 } else { 1 };
+            let on =
+                s.ctlr & mask != 0 && s.cpus[cpu].ctlr & mask != 0 && Self::best(s, cpu).is_some();
             let was = self.signal[cpu].swap(on, Ordering::SeqCst);
             if on && !was {
                 self.kicks[cpu].store(true, Ordering::SeqCst);
@@ -213,11 +278,16 @@ impl Gic {
             return SPURIOUS;
         };
         let mut result = id;
-        if id < 16 {
+        if id >= its::FIRST_LPI {
+            // LPIs are edge-triggered with no active state.
+            s.cpus[cpu].lpis.remove(&id);
+        } else if id < 16 {
             let src = s.cpus[cpu].sgi_sources[id as usize];
             let from = src.trailing_zeros().min(7);
             s.cpus[cpu].sgi_sources[id as usize] &= !(1 << from);
-            result |= from << 10;
+            if self.version == 2 {
+                result |= from << 10;
+            }
             let more = s.cpus[cpu].sgi_sources[id as usize] != 0;
             let l = &mut s.cpus[cpu].banked[id as usize];
             l.pending = more;
@@ -232,13 +302,26 @@ impl Gic {
     }
 
     fn eoi(&self, cpu: usize, value: u32) {
-        let id = value & 0x3FF;
+        self.eoi_parts(cpu, value, true, true);
+    }
+
+    /// End of interrupt: `drop` its running priority, `deactivate` it.
+    fn eoi_parts(&self, cpu: usize, value: u32, drop: bool, deactivate: bool) {
+        let id = if self.version == 3 {
+            value & 0xFF_FFFF
+        } else {
+            value & 0x3FF
+        };
         let mut s = self.lock();
-        if let Some(pos) = s.cpus[cpu].running.iter().rposition(|r| r.0 == id) {
-            s.cpus[cpu].running.remove(pos);
+        if drop {
+            if let Some(pos) = s.cpus[cpu].running.iter().rposition(|r| r.0 == id) {
+                s.cpus[cpu].running.remove(pos);
+            }
         }
-        if let Some(l) = Self::line(&mut s, cpu, id as usize) {
-            l.active = false;
+        if deactivate {
+            if let Some(l) = Self::line(&mut s, cpu, id as usize) {
+                l.active = false;
+            }
         }
         self.update(&s);
     }
@@ -264,7 +347,15 @@ impl Gic {
 
     /// The distributor's registers.
     fn dist_read(&self, offset: u64) -> u32 {
-        let cpu = CURRENT_CPU.with(|c| c.get());
+        if self.version == 3 {
+            return self.dist3_read(offset);
+        }
+        self.dist_read_for(CURRENT_CPU.with(|c| c.get()), offset)
+    }
+
+    /// GICv2 distributor layout, with `cpu`'s banked SGIs and PPIs (also
+    /// what a GICv3 redistributor's SGI frame looks like).
+    fn dist_read_for(&self, cpu: usize, offset: u64) -> u32 {
         let mut s = self.lock();
         let ncpu = s.cpus.len() as u32;
         let bitreg = |s: &mut State, base: u64, f: &dyn Fn(&Line) -> bool| -> u32 {
@@ -316,11 +407,18 @@ impl Gic {
     }
 
     fn dist_write(&self, offset: u64, v: u32) {
+        if self.version == 3 {
+            return self.dist3_write(offset, v);
+        }
         let cpu = CURRENT_CPU.with(|c| c.get());
         if offset == 0xF00 {
             self.send_sgi(cpu, v);
             return;
         }
+        self.dist_write_for(cpu, offset, v);
+    }
+
+    fn dist_write_for(&self, cpu: usize, offset: u64, v: u32) {
         let mut s = self.lock();
         let bits = |s: &mut State, base: u64, f: &dyn Fn(&mut Line)| {
             let first = ((offset - base) * 8) as usize;
@@ -444,6 +542,22 @@ impl CpuIrq for Gic {
     fn irq_pending(&self, cpu: usize) -> bool {
         self.signal[cpu].load(Ordering::SeqCst)
     }
+
+    fn sysreg_interface(&self) -> bool {
+        self.version == 3
+    }
+
+    fn sysreg_read(&self, cpu: usize, reg: u32) -> Option<u64> {
+        if self.version == 3 {
+            self.icc_read(cpu, reg)
+        } else {
+            None
+        }
+    }
+
+    fn sysreg_write(&self, cpu: usize, reg: u32, v: u64) -> bool {
+        self.version == 3 && self.icc_write(cpu, reg, v)
+    }
 }
 
 /// Devices' interrupt lines: `irq` is the SPI number (GIC ID 32 + irq).
@@ -458,6 +572,8 @@ impl IrqLine for GicLines {
     fn signal_msi(&self, address: u64, data: u32) {
         if address == crate::V2M_BASE + V2M_SETSPI {
             self.0.msi(data);
+        } else if self.0.version == 3 && address == crate::GICD_BASE + v3::SETSPI {
+            self.0.dist_write(v3::SETSPI, data);
         }
     }
 }
