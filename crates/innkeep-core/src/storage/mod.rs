@@ -5,7 +5,9 @@
 pub mod ahci;
 pub mod ata;
 pub mod atapi;
+pub mod nvme;
 
 pub use ahci::{Ahci, Drive};
 pub use ata::AtaDisk;
 pub use atapi::CdRom;
+pub use nvme::Nvme;

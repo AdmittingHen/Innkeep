@@ -27,6 +27,22 @@ echo "DEVICES-TEST: drm $(ls /sys/class/drm | tr '\n' ' ')"
 echo "DEVICES-TEST: mode $(cat /sys/class/drm/card0-Virtual-1/modes 2>/dev/null | head -1)"
 echo "DEVICES-TEST: input $(cat /sys/class/input/input*/name 2>/dev/null | tr '\n' ',')"
 echo "DEVICES-TEST: msi $(grep -c MSI /proc/interrupts)"
+# NVMe and USB CD/DVD, when attached: read, write back, read again.
+if [ -b /dev/nvme0n1 ]; then
+    echo "DEVICES-TEST: nvme $(cat /sys/block/nvme0n1/size) $(cat /sys/class/nvme/nvme0/model)"
+    echo "DEVICES-TEST: nvme sector0 $(dd if=/dev/nvme0n1 bs=17 count=1 2>/dev/null)"
+    echo INNKEEP-NVME-WRITE | dd of=/dev/nvme0n1 bs=512 seek=100 conv=sync 2>/dev/null
+    sync
+    echo 3 > /proc/sys/vm/drop_caches
+    echo "DEVICES-TEST: nvme readback $(dd if=/dev/nvme0n1 bs=512 skip=100 count=1 2>/dev/null | head -c 18)"
+fi
+# USB devices appear a moment after boot.
+if grep -qi "cd-rom" /sys/bus/usb/devices/*/product 2>/dev/null; then
+    for i in 1 2 3 4 5 6 7 8 9 10; do [ -b /dev/sr0 ] && break; sleep 1; done
+fi
+if [ -b /dev/sr0 ]; then
+    echo "DEVICES-TEST: cdrom $(dd if=/dev/sr0 bs=2048 skip=16 count=1 2>/dev/null | dd bs=1 skip=40 count=11 2>/dev/null)"
+fi
 printf '\n\n   INNKEEP ARM64 ON THE SCREEN\n' > /dev/tty1
 sleep 3
 echo "DEVICES-TEST: done"

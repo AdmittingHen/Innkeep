@@ -127,10 +127,17 @@ jobs:
       - name: ARM64 devices on PCI (virtio-pci with MSIs) and USB (xHCI keyboard and tablet)
         run: |
           python3 tools/usernet-host-test.py /tmp/pcidev.log 18081 > /tmp/pcihost.log 2>&1 &
+          # An NVMe disk (marked sector 0) and a USB CD/DVD with a small ISO.
+          truncate -s 64M /tmp/nvme.img
+          printf 'INNKEEP-NVME-SEC0' | dd of=/tmp/nvme.img conv=notrunc status=none
+          sudo apt-get install -y -q mtools > /dev/null
+          truncate -s 4M /tmp/fat.img && mformat -i /tmp/fat.img ::
+          python3 tools/make-efi-iso.py /tmp/fat.img /tmp/small.iso
           python3 tools/arm64/console-test.py /tmp/pcidev.log 300 'DEVICES-TEST: done=' -- \
             ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
             --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci --usb \
-            --net user,hostfwd=tcp:127.0.0.1:18081-:8080 --screenshot /tmp/pci.ppm
+            --net user,hostfwd=tcp:127.0.0.1:18081-:8080 --screenshot /tmp/pci.ppm \
+            --nvme-disk /tmp/nvme.img --usb-cdrom /tmp/small.iso
           sleep 1
           tr -d '\r' < /tmp/pcidev.log | grep -a "DEVICES-TEST\|GICv2m"
           cat /tmp/pcihost.log
@@ -139,6 +146,10 @@ jobs:
           grep -q "DEVICES-TEST: input .*USB Keyboard.*USB Tablet" /tmp/pcidev.log
           grep -q "DEVICES-TEST: msi [1-9]" /tmp/pcidev.log
           grep -q "forwarded port says: INNKEEP-FWD-OK" /tmp/pcihost.log
+          grep -q "DEVICES-TEST: nvme 131072 Innkeep NVMe Disk" /tmp/pcidev.log
+          grep -q "DEVICES-TEST: nvme sector0 INNKEEP-NVME-SEC0" /tmp/pcidev.log
+          grep -q "DEVICES-TEST: nvme readback INNKEEP-NVME-WRITE" /tmp/pcidev.log
+          grep -q "DEVICES-TEST: cdrom INNKEEP_EFI" /tmp/pcidev.log
       - name: ARM64 UEFI firmware (AAVMF) boots GRUB and Ubuntu's kernel from a disk
         run: |
           sudo apt-get install -y -q qemu-efi-aarch64 mtools grub-common > /dev/null
@@ -155,6 +166,21 @@ jobs:
           grep -aq "ACPI: PCI Root Bridge \[PCI0\]" /tmp/uefi.log
           grep -aq "cpu, features: .*atomics" /tmp/uefi.log
           grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/uefi.log
+          # The same disk on NVMe: the firmware's driver, then Linux's. The
+          # firmware hands over SMBIOS and the DBG2 table too.
+          python3 tools/arm64/console-test.py /tmp/uefi-nvme.log 600 'UBUNTU-TEST: md5=' -- \
+            ./target/release/innkeep boot --arch arm64 --cpus 2 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --memory-mib 1024 --nvme-disk /tmp/uefi-disk.img
+          tr -d '\r' < /tmp/uefi-nvme.log | grep -a "BdsDxe: starting\|DMI:\|ACPI: DBG2\|UBUNTU-TEST: md5"
+          grep -aq "BdsDxe: starting .*NVMe" /tmp/uefi-nvme.log
+          grep -aq "DMI: Innkeep Innkeep Virtual Machine" /tmp/uefi-nvme.log
+          grep -aq "ACPI: DBG2 .*INNKEE" /tmp/uefi-nvme.log
+          grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/uefi-nvme.log
+      - name: ARM64 firmware draws on a ramfb screen (what Windows on ARM uses)
+        run: |
+          timeout 60 ./target/release/innkeep boot --arch arm64 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
+            --memory-mib 512 --display-device ramfb --screenshot /tmp/ramfb.ppm < /dev/null > /tmp/ramfb.log 2>&1 || true
+          python3 -c "d=open('/tmp/ramfb.ppm','rb').read().split(b'\n',3); n=len({d[3][i:i+3] for i in range(0,len(d[3]),3)}); print(d[1].decode(), n, 'colours'); assert d[1] == b'800 600' and n >= 2"
       - name: ARM64 guest reboots through the firmware, variables kept in a file
         run: |
           mkdir -p /tmp/rbroot && cp tools/arm64/reboot-init.sh /tmp/rbroot/init
@@ -205,7 +231,7 @@ jobs:
           tr -d '\r' < /tmp/sb2.log | sed 's/\x1b\[[0-9;=?]*[a-zA-Z]//g' | grep -a "BdsDxe" | head -5
           grep -aq "Access Denied\|Security Violation" /tmp/sb2.log
           ! grep -aq "GRUB: loading Linux" /tmp/sb2.log
-      - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media) to a root shell
+      - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media on a USB CD/DVD drive) to a root shell
         run: |
           base=https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64
           iso=$(curl -fsSL $base/latest-releases.yaml | grep -o 'alpine-virt-[0-9.]*-aarch64.iso' | head -1)
@@ -213,7 +239,8 @@ jobs:
           curl -fsSL "$base/$iso" -o /tmp/alpine.iso
           python3 tools/arm64/console-test.py /tmp/alpine.log 1200 'login:=root' 'localhost:~#=uname -m; poweroff' -- \
             ./target/release/innkeep boot --arch arm64 --cpus 2 --firmware /usr/share/AAVMF/AAVMF_CODE.fd \
-            --memory-mib 1024 --cdrom /tmp/alpine.iso || { tr -d '\r' < /tmp/alpine.log | tail -60; exit 1; }
+            --memory-mib 1024 --usb-cdrom /tmp/alpine.iso --nvme-disk /tmp/nvme.img \
+            || { tr -d '\r' < /tmp/alpine.log | tail -60; exit 1; }
           tr -d '\r' < /tmp/alpine.log | tail -15
           grep -aq "^aarch64" <(tr -d '\r' < /tmp/alpine.log)
 
@@ -628,6 +655,15 @@ jobs:
           grep -aq "login:" /tmp/ubuntu.log
           ./target/release/innkeep disk info /tmp/noble-top.qcow2
           qemu-img check /tmp/noble-top.qcow2
+      - name: Ubuntu boots through UEFI from an NVMe disk
+        run: |
+          ./target/release/innkeep disk create /tmp/noble-nvme.qcow2 --backing /tmp/noble.img
+          timeout 300 ./target/release/innkeep boot --firmware /tmp/CLOUDHV.fd \
+            --cpus 2 --memory-mib 2048 --nvme-disk /tmp/noble-nvme.qcow2 < /dev/null > /tmp/ubuntu-nvme.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' /tmp/ubuntu-nvme.log | tr -d '\000' | grep -av "^\s*$" | grep -a "nvme\|login:\|innkeep\]" | head -20
+          grep -aq "nvme0n1" /tmp/ubuntu-nvme.log
+          grep -aq "login:" /tmp/ubuntu-nvme.log
+          qemu-img check /tmp/noble-nvme.qcow2
 
   firmware:
     name: build UEFI firmware with video driver

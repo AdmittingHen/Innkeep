@@ -159,6 +159,33 @@ fn spcr() -> Vec<u8> {
     table(b"SPCR", 2, &b)
 }
 
+/// DBG2: the debug port, the PL011 (Windows on ARM expects one).
+fn dbg2() -> Vec<u8> {
+    let name = b"\\_SB.COM0\0";
+    let mut b = Vec::new();
+    b.extend_from_slice(&u32le(44)); // offset of the device information
+    b.extend_from_slice(&u32le(1)); // one device
+    let mut d = Vec::new();
+    d.push(0); // revision
+    d.extend_from_slice(&(22u16 + 12 + 4 + name.len() as u16).to_le_bytes());
+    d.push(1); // one address register
+    d.extend_from_slice(&(name.len() as u16).to_le_bytes());
+    d.extend_from_slice(&38u16.to_le_bytes()); // namespace string offset
+    d.extend_from_slice(&0u16.to_le_bytes()); // no OEM data
+    d.extend_from_slice(&0u16.to_le_bytes());
+    d.extend_from_slice(&0x8000u16.to_le_bytes()); // serial port
+    d.extend_from_slice(&0x0003u16.to_le_bytes()); // ARM PL011
+    d.extend_from_slice(&0u16.to_le_bytes());
+    d.extend_from_slice(&22u16.to_le_bytes()); // address register offset
+    d.extend_from_slice(&34u16.to_le_bytes()); // address size offset
+    d.extend_from_slice(&[0, 32, 0, 3]); // memory, 32-bit accesses
+    d.extend_from_slice(&u64le(crate::UART_BASE));
+    d.extend_from_slice(&u32le(0x1000));
+    d.extend_from_slice(name);
+    b.extend_from_slice(&d);
+    table(b"DBG2", 0, &b)
+}
+
 /// TPM2: a TPM 2.0 with the CRB start method, its control area at
 /// `base + 0x40`.
 fn tpm2(base: u64) -> Vec<u8> {
@@ -353,6 +380,7 @@ pub fn build(config: &AcpiConfig) -> Blobs {
         place(&mut tables, gtdt()),
         place(&mut tables, mcfg()),
         place(&mut tables, spcr()),
+        place(&mut tables, dbg2()),
     ];
     if let Some(base) = config.tpm {
         others.push(place(&mut tables, tpm2(base)));
@@ -420,7 +448,7 @@ mod tests {
         }
         assert_eq!(
             sigs,
-            ["DSDT", "FACP", "APIC", "GTDT", "MCFG", "SPCR", "XSDT"]
+            ["DSDT", "FACP", "APIC", "GTDT", "MCFG", "SPCR", "DBG2", "XSDT"]
         );
         assert_eq!(madt(4).len(), 36 + 8 + 4 * 80 + 24 + 24);
         assert_eq!(fadt().len(), 276);

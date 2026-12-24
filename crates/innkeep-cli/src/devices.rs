@@ -393,6 +393,32 @@ impl DeviceSetup {
         Ok(())
     }
 
+    /// Adds an NVMe controller with `disk` as its namespace.
+    pub fn add_nvme(
+        &mut self,
+        disk: Box<dyn innkeep_core::disk::DiskImage>,
+        serial: &str,
+    ) -> Result<(), String> {
+        if !self.uses_pci() {
+            return Err("NVMe disks need PCI devices (drop --virtio mmio)".into());
+        }
+        let slot = self.next_pci_slot()?;
+        let intx = PciBus::intx_irq(slot);
+        let nvme = storage::Nvme::new(
+            Arc::clone(&self.memory),
+            Arc::clone(&self.irq),
+            PciBus::slot_window(slot),
+            intx,
+            disk,
+            serial,
+        );
+        self.pci
+            .lock()
+            .expect("pci lock")
+            .insert(slot, Box::new(nvme));
+        Ok(())
+    }
+
     /// Adds a virtio tablet (absolute pointer) and returns the handle that
     /// feeds it host pointer events.
     pub fn add_tablet(&mut self) -> Result<Arc<dyn InputSink>, String> {

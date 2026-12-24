@@ -566,6 +566,9 @@ impl Cpu {
     }
 
     pub fn raise(&mut self, e: Exception) {
+        if e.ec == ec::UNKNOWN {
+            self.note_undefined();
+        }
         let ec = match e.ec {
             ec::IABORT_SAME if self.el == 0 => ec::IABORT_LOWER,
             ec::DABORT_SAME if self.el == 0 => ec::DABORT_LOWER,
@@ -1359,6 +1362,27 @@ impl Cpu {
             reg::OSLAR_EL1 | reg::OSDLR_EL1 | reg::ACTLR_EL1 => {}
             _ => self.note_unknown(r),
         }
+    }
+
+    /// With INNKEEP_DEBUG_ARM set, reports instructions that raise an
+    /// undefined-instruction exception (the first 200): usually a feature
+    /// we don't emulate yet.
+    fn note_undefined(&mut self) {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        if !*ON.get_or_init(|| std::env::var_os("INNKEEP_DEBUG_ARM").is_some()) {
+            return;
+        }
+        if COUNT.fetch_add(1, Ordering::Relaxed) >= 200 {
+            return;
+        }
+        let insn = self.fetch().ok();
+        eprintln!(
+            "[innkeep] arm64: undefined instruction at EL{} pc {:#x}: {}",
+            self.el,
+            self.pc,
+            insn.map_or("(unreadable)".to_string(), |i| format!("{i:#010x}"))
+        );
     }
 
     fn note_unknown(&mut self, r: u32) {

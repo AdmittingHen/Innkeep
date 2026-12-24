@@ -7,6 +7,7 @@
 //! firmware would, and follows the guest if it moves them.
 
 pub mod config;
+pub mod msix;
 pub mod virtio_pci;
 
 pub use config::{BarKind, ConfigSpace};

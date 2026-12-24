@@ -728,6 +728,12 @@ struct BootArgs {
     #[arg(long, value_name = "FILE")]
     sata_disk: Vec<PathBuf>,
 
+    /// Disk image (raw or qcow2) to attach as an NVMe disk, which
+    /// firmware and every OS drive with built-in drivers, Windows on ARM
+    /// included. Repeat for more disks (one controller each).
+    #[arg(long, value_name = "FILE")]
+    nvme_disk: Vec<PathBuf>,
+
     /// ISO image to insert in a SATA CD/DVD drive (e.g. an OS installer).
     /// Boots with --firmware.
     #[arg(long, value_name = "ISO")]
@@ -792,6 +798,11 @@ struct BootArgs {
     #[arg(long, value_name = "FILE[,ro]")]
     usb_disk: Vec<String>,
 
+    /// Put an ISO in a USB CD/DVD drive (implies --usb). Firmware and
+    /// every OS can boot and install from it, Windows on ARM included.
+    #[arg(long, value_name = "ISO")]
+    usb_cdrom: Option<PathBuf>,
+
     /// Pass a USB device on this computer through to the guest
     /// (repeatable; implies --usb; Linux hosts): `VENDOR:PRODUCT` as lsusb
     /// shows it, or its bus-port name such as `1-2`. The host stops using
@@ -827,12 +838,14 @@ struct BootArgs {
     /// The graphics adapter: `bochs` (works with every guest and the
     /// firmware's own driver), `virtio-gpu` (the guest's screen follows
     /// the window's size; Linux has the driver, Windows needs virtio-win)
-    /// or `virtio-gpu-gl` (virtio-gpu with 3D through virglrenderer, for
-    /// Linux guests' OpenGL; Linux hosts).
+    /// `virtio-gpu-gl` (virtio-gpu with 3D through virglrenderer, for
+    /// Linux guests' OpenGL; Linux hosts), or, for ARM64 guests booting
+    /// firmware, `ramfb` (a plain framebuffer, which Windows on ARM can
+    /// draw on).
     #[arg(
         long,
         default_value = "bochs",
-        value_name = "bochs|virtio-gpu|virtio-gpu-gl"
+        value_name = "bochs|virtio-gpu|virtio-gpu-gl|ramfb"
     )]
     display_device: String,
 
@@ -1132,11 +1145,20 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         devices.add_sound(sink)?;
         eprintln!("[innkeep] sound: Intel HD Audio, {description}");
     }
-    if args.usb || !args.usb_disk.is_empty() || !args.usb_host.is_empty() {
+    if args.usb
+        || !args.usb_disk.is_empty()
+        || !args.usb_host.is_empty()
+        || args.usb_cdrom.is_some()
+    {
         let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
         let (tablet, feed) = innkeep_core::usb::hid::Tablet::new();
         usb.push(Box::new(tablet));
         usb_tablet = Some(Arc::new(feed));
+        if let Some(iso) = &args.usb_cdrom {
+            let cd = innkeep_core::usb::storage::MassStorage::open_cdrom(iso)
+                .map_err(|e| format!("{}: {e}", iso.display()))?;
+            usb.push(Box::new(cd));
+        }
         for spec in &args.usb_disk {
             let (file, ro) = match spec.strip_suffix(",ro") {
                 Some(f) => (f, true),
@@ -1171,6 +1193,17 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
             if ro { ", read-only" } else { "" }
         );
         devices.add_virtio(fs)?;
+    }
+    for (i, path) in args.nvme_disk.iter().enumerate() {
+        let disk = innkeep_core::disk::open(path, args.read_only)
+            .map_err(|e| format!("cannot open disk {}: {e}", path.display()))?;
+        eprintln!(
+            "[innkeep] NVMe disk: {} ({} MiB, {})",
+            path.display(),
+            disk.size() >> 20,
+            disk.format().name()
+        );
+        devices.add_nvme(disk, &format!("INNKEEP-NVME{i}"))?;
     }
     if !args.sata_disk.is_empty() || args.cdrom.is_some() {
         let mut drives = Vec::new();

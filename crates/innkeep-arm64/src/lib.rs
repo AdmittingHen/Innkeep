@@ -42,6 +42,7 @@ pub mod pcie;
 pub mod pl011;
 pub mod pl031;
 mod simd;
+pub mod smbios;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -362,6 +363,8 @@ pub struct Machine {
     pci: Arc<Mutex<innkeep_core::pci::PciBus>>,
     fw_cfg: Arc<Mutex<fw_cfg::FwCfg>>,
     tpm: bool,
+    /// A ramfb display, offered to the firmware through fw_cfg.
+    ramfb: Option<innkeep_core::display::Display>,
     intx_counts: Arc<[std::sync::atomic::AtomicU32; 4]>,
     config: Config,
     /// Device resets, run when the guest resets the machine.
@@ -398,7 +401,9 @@ impl Machine {
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
         mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
         mmio.insert(V2M_BASE, 0x1000, Box::new(gic::V2m(Arc::clone(&gic))));
-        let (fw_cfg_dev, fw_cfg) = Shared::new(fw_cfg::FwCfg::new());
+        let mut fw_cfg_dev = fw_cfg::FwCfg::new();
+        fw_cfg_dev.set_memory(Arc::clone(&memory));
+        let (fw_cfg_dev, fw_cfg) = Shared::new(fw_cfg_dev);
         mmio.insert(FW_CFG_BASE, 0x18, Box::new(fw_cfg_dev));
         let pci = Arc::new(Mutex::new(innkeep_core::pci::PciBus::with_window(
             pcie::PCIE_MMIO_BASE,
@@ -435,6 +440,7 @@ impl Machine {
             pci,
             fw_cfg,
             tpm: false,
+            ramfb: None,
             intx_counts: Arc::new(Default::default()),
             config,
             resets,
@@ -488,6 +494,32 @@ impl Machine {
         let h = handle.clone();
         self.resets.push(Box::new(move || h.reset()));
         handle
+    }
+
+    /// The machine's SMBIOS UUID: stable for a VM (derived from where its
+    /// UEFI variables live), random-looking, version 4.
+    fn uuid(&self) -> [u8; 16] {
+        use std::hash::{Hash, Hasher};
+        let key = match &self.config.boot {
+            Boot::Firmware { vars, .. } => vars.path.clone(),
+            _ => None,
+        };
+        let mut u = [0u8; 16];
+        for (i, half) in u.chunks_mut(8).enumerate() {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            (i, &key).hash(&mut h);
+            half.copy_from_slice(&h.finish().to_le_bytes());
+        }
+        u[7] = (u[7] & 0x0F) | 0x40; // version 4 (SMBIOS stores the first fields little-endian)
+        u[8] = (u[8] & 0x3F) | 0x80; // RFC 4122 variant
+        u
+    }
+
+    /// Adds a ramfb display: the firmware puts a framebuffer in guest RAM
+    /// and tells us where through fw_cfg; operating systems keep drawing
+    /// to it (Windows' basic display driver does). Firmware boots only.
+    pub fn add_ramfb(&mut self, display: innkeep_core::display::Display) {
+        self.ramfb = Some(display);
     }
 
     /// Adds a TPM 2.0 (CRB interface) backed by `backend`.
@@ -709,8 +741,8 @@ impl Machine {
 
         f.begin(&format!("fw-cfg@{FW_CFG_BASE:x}"));
         f.prop_str("compatible", "qemu,fw-cfg-mmio");
-        // 0x10 long: no DMA register, so the firmware uses the data register.
-        f.prop_cells("reg", &[0, lo(FW_CFG_BASE), 0, 0x10]);
+        // 0x18 long: with the DMA register (ramfb needs fw_cfg writes).
+        f.prop_cells("reg", &[0, lo(FW_CFG_BASE), 0, 0x18]);
         f.prop_null("dma-coherent");
         f.end();
 
@@ -749,6 +781,28 @@ impl Machine {
                     f.add_file("etc/acpi/rsdp", blobs.rsdp);
                     f.add_file("etc/acpi/tables", blobs.tables);
                     f.add_file("etc/table-loader", blobs.loader);
+                }
+                {
+                    let tables = smbios::tables(&smbios::SmbiosConfig {
+                        cpus: self.config.cpus,
+                        ram_base: RAM_BASE,
+                        ram_size: self.memory.size() as u64,
+                        uuid: self.uuid(),
+                    });
+                    let mut f = self.fw_cfg.lock().expect("fw_cfg lock");
+                    f.add_file("etc/smbios/smbios-anchor", smbios::anchor(&tables));
+                    f.add_file("etc/smbios/smbios-tables", tables);
+                }
+                if let Some(display) = &self.ramfb {
+                    let mut f = self.fw_cfg.lock().expect("fw_cfg lock");
+                    let display = display.clone();
+                    let memory = Arc::clone(&self.memory);
+                    display.set_mode(innkeep_core::display::Mode::default());
+                    f.add_writable_file(
+                        "etc/ramfb",
+                        28,
+                        Box::new(move |c| ramfb_config(&display, &memory, c)),
+                    );
                 }
                 // The firmware looks for the device tree at the start of RAM.
                 let dtb = self.device_tree(None, None);
@@ -888,6 +942,32 @@ impl Machine {
         }
         Ok(exit)
     }
+}
+
+/// Applies ramfb's settings (from the guest's write to "etc/ramfb"):
+/// address, fourcc, flags, width, height, stride, all big-endian.
+fn ramfb_config(display: &innkeep_core::display::Display, memory: &GuestMemory, c: &[u8]) {
+    let be32 = |i: usize| u32::from_be_bytes(c[i..i + 4].try_into().expect("4"));
+    let addr = u64::from_be_bytes(c[0..8].try_into().expect("8"));
+    let (fourcc, width, height, stride) = (be32(8), be32(16), be32(20), be32(24));
+    const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+    let ok = fourcc == XRGB8888
+        && width > 0
+        && height > 0
+        && stride >= width * 4
+        && memory.contains(addr, u64::from(stride) * u64::from(height));
+    display.set_mode(if ok {
+        innkeep_core::display::Mode {
+            enabled: true,
+            width,
+            height,
+            bits_per_pixel: 32,
+            stride,
+            offset: addr,
+        }
+    } else {
+        innkeep_core::display::Mode::default()
+    });
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -60,6 +60,17 @@ impl Display {
         })
     }
 
+    /// A display whose picture is in `vram` (for example guest RAM, for a
+    /// framebuffer the guest keeps in its own memory, like ramfb's).
+    pub fn with_vram(vram: Arc<GuestMemory>) -> Self {
+        Self {
+            vram,
+            mode: Arc::new(Mutex::new(Mode::default())),
+            requested: Arc::new(Mutex::new(None)),
+            resize_hook: Arc::new(Mutex::new(None)),
+        }
+    }
+
     /// Asks the display device to switch the guest to `width` x `height`
     /// (if it can: see [`Display::can_resize`]).
     pub fn request_size(&self, width: u32, height: u32) {
@@ -88,7 +99,7 @@ impl Display {
         *self.mode.lock().expect("display lock")
     }
 
-    pub(crate) fn set_mode(&self, mode: Mode) {
+    pub fn set_mode(&self, mode: Mode) {
         *self.mode.lock().expect("display lock") = mode;
     }
 

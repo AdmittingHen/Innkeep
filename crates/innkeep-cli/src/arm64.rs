@@ -116,6 +116,28 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             .map_err(|e| format!("{}: {e}", path.display()))?;
         machine.add_virtio(disk);
     }
+    for (i, path) in args.nvme_disk.iter().enumerate() {
+        let disk = innkeep_core::disk::open(path, args.read_only)
+            .map_err(|e| format!("cannot open disk {}: {e}", path.display()))?;
+        eprintln!(
+            "[innkeep] NVMe disk: {} ({} MiB, {})",
+            path.display(),
+            disk.size() >> 20,
+            disk.format().name()
+        );
+        let memory = Arc::clone(machine.memory());
+        let serial = format!("INNKEEP-NVME{i}");
+        machine.add_pci(|irq, bar, spi| {
+            Box::new(innkeep_core::storage::Nvme::new(
+                memory,
+                irq,
+                bar,
+                Some(spi),
+                disk,
+                &serial,
+            ))
+        })?;
+    }
     if let Some(spec) = &args.net {
         let mut parts = crate::open_net(spec)?;
         let net = machine.add_virtio_shared(VirtioNet::new(parts.mac, parts.backend));
@@ -137,10 +159,21 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         args.display || args.window || args.vnc.is_some() || args.screenshot.is_some();
     // Keyboard and tablet on USB with firmware (which, like boot loaders,
     // only drives USB keyboards) or --usb; otherwise on virtio-input.
-    let usb_input =
-        wants_display && (args.usb || (args.firmware.is_some() && args.kernel.is_none()));
+    let usb_input = wants_display
+        && (args.usb
+            || (args.firmware.is_some() && args.kernel.is_none())
+            || args.display_device == "ramfb");
     let input = Input::new();
-    let display = if wants_display {
+    let display = if wants_display && args.display_device == "ramfb" {
+        // A plain framebuffer the firmware sets up in guest RAM: what
+        // Windows' basic display driver draws on.
+        if args.firmware.is_none() || args.kernel.is_some() {
+            return Err("ramfb needs firmware (--firmware)".into());
+        }
+        let d = Display::with_vram(Arc::clone(machine.memory()));
+        machine.add_ramfb(d.clone());
+        Some(d)
+    } else if wants_display {
         let d = Display::new(GPU_BUFFER_BYTES).map_err(|e| e.to_string())?;
         let gpu = if args.display_device == "virtio-gpu-gl" {
             #[cfg(target_os = "linux")]
@@ -173,7 +206,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
 
     // USB: a keyboard and tablet when booting firmware (which, like boot
     // loaders, only drives USB keyboards), plus any USB disks.
-    if usb_input || args.usb || !args.usb_disk.is_empty() {
+    if usb_input || args.usb || !args.usb_disk.is_empty() || args.usb_cdrom.is_some() {
         let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
         if usb_input || args.usb {
             let (tablet, tablet_feed) = innkeep_core::usb::hid::Tablet::new();
@@ -182,6 +215,11 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             usb.push(Box::new(tablet));
             input.connect(Arc::new(keyboard_feed));
             input.connect(Arc::new(tablet_feed));
+        }
+        if let Some(iso) = &args.usb_cdrom {
+            let cd = innkeep_core::usb::storage::MassStorage::open_cdrom(iso)
+                .map_err(|e| format!("{}: {e}", iso.display()))?;
+            usb.push(Box::new(cd));
         }
         for spec in &args.usb_disk {
             let (file, ro) = match spec.strip_suffix(",ro") {

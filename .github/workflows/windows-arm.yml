@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Boots the Windows 11 on Arm installer on the ARM64 software CPU and keeps
+# screenshots of how far it gets. It's long and heavy (a 5+ GB download,
+# then an hour or more of emulation), so it only runs when started by hand:
+# Actions > "Windows on ARM" > Run workflow.
+#
+# The ISO: paste a download link from
+# https://www.microsoft.com/software-download/windows11arm64 (they stay
+# valid for 24 hours) as `iso_url`, or leave it empty to have Fido ask
+# Microsoft for one. Either way it's cached for later runs.
+name: Windows on ARM
+
+on:
+  workflow_dispatch:
+    inputs:
+      iso_url:
+        description: Windows 11 ARM64 ISO link (empty to fetch one with Fido)
+        required: false
+        default: ""
+      minutes:
+        description: How long to let it run
+        required: false
+        default: "150"
+      cpus:
+        description: Virtual CPUs
+        required: false
+        default: "4"
+
+jobs:
+  install:
+    name: Windows 11 on Arm installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - name: Make room for the ISO and the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Firmware, TPM and tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-efi-aarch64 swtpm > /dev/null
+          ls /usr/share/AAVMF/
+      - uses: actions/cache@v4
+        id: iso
+        with:
+          path: /tmp/win.iso
+          key: windows11-arm64-iso-v1
+      - name: Get the Windows 11 ARM64 ISO
+        if: steps.iso.outputs.cache-hit != 'true'
+        env:
+          ISO_URL: ${{ inputs.iso_url }}
+        run: |
+          url="$ISO_URL"
+          if [ -z "$url" ]; then
+            curl -fsSL https://raw.githubusercontent.com/pbatard/Fido/master/Fido.ps1 -o /tmp/Fido.ps1
+            pwsh -NoProfile -File /tmp/Fido.ps1 -Win 11 -Arch List || true
+            url=$(pwsh -NoProfile -File /tmp/Fido.ps1 -Win 11 -Rel Latest -Ed Pro -Lang English -Arch arm64 -GetUrl | tail -1)
+          fi
+          case "$url" in
+            https://*) ;;
+            *) echo "no ISO link (got: $url); paste one from the Microsoft page as iso_url"; exit 1 ;;
+          esac
+          curl -fL --retry 3 -o /tmp/win.iso "$url"
+          ls -la /tmp/win.iso
+      - name: Boot the installer and watch the screen
+        env:
+          MINUTES: ${{ inputs.minutes }}
+          CPUS: ${{ inputs.cpus }}
+        run: |
+          ./target/release/innkeep disk create /tmp/win.qcow2 --size 64G
+          mkdir -p /tmp/shots
+          python3 tools/vnc-keys.py 127.0.0.1:5905 /tmp/win.log "BdsDxe: starting" \
+            $(for i in $(seq 1 40); do printf '0xff0d '; done) > /tmp/keys.log 2>&1 &
+          INNKEEP_DEBUG_ARM=1 ./target/release/innkeep boot --arch arm64 --cpus "$CPUS" --memory-mib 4096 \
+            --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
+            --efi-vars /tmp/winvars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
+            --tpm /tmp/wintpm --usb-cdrom /tmp/win.iso --nvme-disk /tmp/win.qcow2 \
+            --display-device ramfb --vnc 127.0.0.1:5905 --screenshot /tmp/win.ppm \
+            < /dev/null > /tmp/win.log 2> /tmp/win-innkeep.log &
+          pid=$!
+          end=$(( $(date +%s) + MINUTES * 60 ))
+          n=0
+          while kill -0 $pid 2>/dev/null && [ "$(date +%s)" -lt $end ]; do
+            sleep 60
+            n=$((n + 1))
+            if [ -f /tmp/win.ppm ]; then
+              python3 tools/ppm2png.py /tmp/win.ppm "/tmp/shots/$(printf %03d $n)min.png" || true
+            fi
+            echo "$n min: $(tail -c 300 /tmp/win-innkeep.log | tr '\n' ' ' | tail -c 200)"
+          done
+          kill $pid 2>/dev/null || true
+          sleep 2
+          cat /tmp/keys.log
+          tr -d '\r' < /tmp/win.log | sed 's/\x1b\[[0-9;=?]*[a-zA-Z]//g' | tr -d '\000' | grep -av '^\s*$' | tail -40
+          grep -a "undefined instruction\|unknown system register" /tmp/win-innkeep.log | head -80 || true
+          ./target/release/innkeep disk info /tmp/win.qcow2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-arm-screens
+          path: |
+            /tmp/shots/
+            /tmp/win.log
+            /tmp/win-innkeep.log

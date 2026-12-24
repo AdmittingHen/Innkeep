@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! USB mass storage: a disk image behind the Bulk-Only Transport, speaking
-//! SCSI block commands. Every OS has a driver for it built in, so this is
-//! the easy way to hand a guest a disk (or a firmware a boot stick).
+//! SCSI block commands, or an ISO image as a USB CD/DVD drive (speaking the
+//! multimedia commands, through [`CdRom`]). Every OS has drivers for both
+//! built in, so this is the easy way to hand a guest a disk, a boot stick
+//! or installation media.
 
 use std::path::Path;
 
 use super::{Descriptors, Setup, Speed, Transfer, UsbDevice};
 use crate::storage::ata::AtaDisk;
+use crate::storage::atapi::CdRom;
 
 const SECTOR: usize = 512;
 const CBW_SIGNATURE: u32 = 0x4342_5355;
@@ -43,6 +46,8 @@ enum Phase {
 pub struct MassStorage {
     desc: Descriptors,
     disk: AtaDisk,
+    /// A CD/DVD drive instead of a disk: commands go to it.
+    cd: Option<CdRom>,
     phase: Phase,
     tag: u32,
     expected: usize,
@@ -77,6 +82,7 @@ impl MassStorage {
                 configuration: 0,
             },
             disk,
+            cd: None,
             phase: Phase::Command,
             tag: 0,
             expected: 0,
@@ -86,6 +92,14 @@ impl MassStorage {
         })
     }
 
+    /// A USB CD/DVD drive with the ISO image at `path` inserted.
+    pub fn open_cdrom(path: &Path) -> std::io::Result<Self> {
+        let mut dev = Self::open(path, true)?;
+        dev.cd = Some(CdRom::open(path)?);
+        dev.desc.strings[1] = "Innkeep USB CD-ROM".into();
+        Ok(dev)
+    }
+
     fn sectors(&self) -> u64 {
         self.disk.sectors()
     }
@@ -93,6 +107,14 @@ impl MassStorage {
     /// Runs a command; `Ok(data)` for IN data (possibly empty), and for
     /// writes the phase is set directly.
     fn command(&mut self, cdb: &[u8]) -> Result<Vec<u8>, Sense> {
+        if let Some(cd) = &mut self.cd {
+            let mut packet = [0u8; 12];
+            packet.copy_from_slice(&cdb[..12]);
+            return cd.command(&packet).map_err(|s| Sense {
+                key: s.key,
+                asc: s.asc,
+            });
+        }
         let be32 = |i: usize| u32::from_be_bytes([cdb[i], cdb[i + 1], cdb[i + 2], cdb[i + 3]]);
         let be16 = |i: usize| u16::from_be_bytes([cdb[i], cdb[i + 1]]);
         let be64 = |i: usize| u64::from_be_bytes(cdb[i..i + 8].try_into().expect("8 bytes"));
@@ -262,7 +284,11 @@ impl UsbDevice for MassStorage {
     }
 
     fn name(&self) -> String {
-        "USB disk".into()
+        if self.cd.is_some() {
+            "USB CD-ROM".into()
+        } else {
+            "USB disk".into()
+        }
     }
 
     fn reset(&mut self) {
