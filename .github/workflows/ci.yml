@@ -50,6 +50,11 @@ jobs:
           tools/arm64/build-guest.sh /tmp/arm64-guest
           rm -rf /tmp/arm64-guest/linux-6.8 /tmp/arm64-guest/kbuild
       - run: cargo build --release --bin innkeep
+      - name: The MMU with a 47-bit space and a 2 KiB level-0 table (as Windows uses)
+        run: |
+          tools/arm64/build-mmutest.sh /tmp/mmutest.img
+          timeout 60 ./target/release/innkeep boot --arch arm64 --kernel /tmp/mmutest.img --memory-mib 256 < /dev/null | tee /tmp/mmutest.log
+          grep -a "MMUTEST: ok" /tmp/mmutest.log
       - name: Boot ARM64 Linux into the test init
         run: |
           set -o pipefail

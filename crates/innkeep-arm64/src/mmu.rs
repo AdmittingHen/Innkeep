@@ -175,7 +175,11 @@ pub fn translate(cpu: &mut Cpu, va: u64, access: Access, el0: bool) -> Result<u6
         return Err(Fault::new(FaultKind::Translation, 0));
     }
     let mut level = 4 - (inputsize - 12).div_ceil(9);
-    let mut table = ttbr & 0x0000_FFFF_FFFF_FFFE & !0xFFF;
+    // The first table holds only as many entries as the input size needs
+    // (a 47-bit space starts with a 256-entry, 2 KiB level-0 table), and
+    // TTBR's base only has to be aligned to that table's size.
+    let first_bits = (inputsize - (12 + 9 * (3 - level))).min(9);
+    let mut table = ttbr & 0x0000_FFFF_FFFF_FFFE & !((8u64 << first_bits) - 1).max(0x3F);
     let (mut ap_table, mut uxn_table, mut pxn_table) = (0u64, false, false);
     loop {
         let shift = 12 + 9 * (3 - level);
