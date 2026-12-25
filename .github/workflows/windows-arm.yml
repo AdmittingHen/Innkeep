@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       iso_url:
-        description: https://software.download.prss.microsoft.com/dbazure/Windows11_Client_arm64_en-us_26300_9457.iso?t=65904cc3-bde6-4861-b6e5-5b1e45cb2f14&P1=1798254685&P2=602&P3=2&P4=A2TosDPmq3N9SnB1Bd8LjL3TZpxJ%2bU36NxFglBt85fFWtOO5Hd6B4urlwpOpd0qC%2fU4Keth4PyK9FSQ8%2btomn9QiNOSAe33bURO4HUBPORuuZYK0I9EWYvNGTrXSIbvYQFkddOGCZGzvPBg3eYR%2bGwlScvsaxnLNjc9DmUbkxFDfjRfuUFjEgHLnTsdhsSQC4iD%2biFRcyjUQi1g%2b8lgXjIqzkKH794DnB8wAwi5l4QtZxAhCiVsaAgeHhkh0tUN%2fQcYhaXWMNHRDyUG9LjTmHyukogGrMWBXN8GZl1K%2bGsQuMn5NJJHqO0nzqnDPC%2b8I241%2bLinMNa8w%2bWSUtqKggA%3d%3d
+        description: Windows 11 ARM64 ISO link (empty to use a WINDOWS_ISO_URL secret, or Fido)
         required: false
         default: ""
       minutes:
