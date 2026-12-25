@@ -1111,6 +1111,7 @@ fn run_cpu(cpu: &mut Cpu, gic: &Arc<Gic>, power: &Power) -> bool {
     // INNKEEP_DEBUG_ARM=pc: where each CPU is, once a second.
     let trace_pc = std::env::var("INNKEEP_DEBUG_ARM").is_ok_and(|v| v == "pc");
     let mut last_trace = Instant::now();
+    let (mut last_pc, mut same, mut in_wfi) = (u64::MAX, 0u32, false);
     loop {
         if power.done() {
             return false;
@@ -1118,13 +1119,33 @@ fn run_cpu(cpu: &mut Cpu, gic: &Arc<Gic>, power: &Power) -> bool {
         if trace_pc && last_trace.elapsed() >= Duration::from_secs(1) {
             last_trace = Instant::now();
             eprintln!(
-                "[innkeep] arm64: cpu{id} pc {:#x} el{} lr {:#x}",
-                cpu.pc, cpu.el, cpu.x[30]
+                "[innkeep] arm64: cpu{id} pc {:#x} el{} lr {:#x}{}",
+                cpu.pc,
+                cpu.el,
+                cpu.x[30],
+                if in_wfi { " (wfi)" } else { "" }
             );
+            // The same place for a while: say why (once after 10 s, then
+            // every minute).
+            if cpu.pc == last_pc {
+                same += 1;
+                if same == 10 || (same > 10 && same % 60 == 0) {
+                    eprintln!(
+                        "[innkeep] arm64: cpu{id} stuck for {same} s\n{}\n{}",
+                        cpu.describe(),
+                        gic.describe(id)
+                    );
+                }
+            } else {
+                same = 0;
+                last_pc = cpu.pc;
+            }
         }
+        in_wfi = false;
         match cpu.run(100_000) {
             None => {}
             Some(Stop::Wfi) => {
+                in_wfi = true;
                 let next = cpu.update_timers();
                 if !cpu.irq_signalled() {
                     let timeout = Duration::from_nanos(next.unwrap_or(10_000_000).min(10_000_000));

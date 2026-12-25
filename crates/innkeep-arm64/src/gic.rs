@@ -526,6 +526,52 @@ impl LowerThan for Option<(u32, u8)> {
     }
 }
 
+impl Gic {
+    /// A one-line summary of a CPU's interrupt state, for debugging hangs.
+    pub fn describe(&self, cpu: usize) -> String {
+        let st = self.lock();
+        let c = &st.cpus[cpu];
+        let mut ppis = String::new();
+        for (i, l) in c.banked.iter().enumerate() {
+            if l.enabled || l.is_pending() || l.active {
+                ppis += &format!(
+                    " {i}:{}{}{}p{:x}",
+                    if l.enabled { "e" } else { "-" },
+                    if l.is_pending() { "P" } else { "-" },
+                    if l.active { "A" } else { "-" },
+                    l.priority
+                );
+            }
+        }
+        let spis: Vec<String> = st
+            .spis
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.is_pending() || l.active)
+            .map(|(i, l)| {
+                format!(
+                    "{}:{}{}{}",
+                    i + 32,
+                    if l.enabled { "e" } else { "-" },
+                    if l.is_pending() { "P" } else { "-" },
+                    if l.active { "A" } else { "-" }
+                )
+            })
+            .collect();
+        format!(
+            "gicd ctlr {:#x} cpu ctlr {:#x} pmr {:#x} running {:?} lpis {} signal {} | sgi/ppi{} | spi {}",
+            st.ctlr,
+            c.ctlr,
+            c.pmr,
+            c.running,
+            c.lpis.len(),
+            self.signal[cpu].load(Ordering::SeqCst),
+            ppis,
+            spis.join(" ")
+        )
+    }
+}
+
 impl CpuIrq for Gic {
     fn timer(&self, cpu: usize, virtual_timer: bool, level: bool) {
         self.set_ppi(

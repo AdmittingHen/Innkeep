@@ -36,8 +36,8 @@ const PMCR_RW: u32 = 0b1111_1001;
 
 #[derive(Default)]
 pub struct Pmu {
-    pmcr: u32,
-    cnten: u32,
+    pub(crate) pmcr: u32,
+    pub(crate) cnten: u32,
     ovs: u32,
     inten: u32,
     ccfiltr: u64,

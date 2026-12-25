@@ -645,6 +645,37 @@ impl Cpu {
         next
     }
 
+    /// Registers, timers and the code around PC, for debugging hangs.
+    pub fn describe(&mut self) -> String {
+        let mut out = format!(
+            "pc {:#x} el{} daif {:#x} nzcv {:#x} sp_el0 {:#x} sp_el1 {:#x} spsel {}\n",
+            self.pc, self.el, self.daif, self.nzcv, self.sp_el0, self.sp_el1, self.spsel
+        );
+        for (i, r) in self.x.iter().enumerate() {
+            out += &format!("x{i}={r:#x}{}", if i % 6 == 5 { "\n" } else { " " });
+        }
+        out += &format!(
+            "\nsctlr {:#x} tcr {:#x} ttbr0 {:#x} ttbr1 {:#x} vbar {:#x} elr {:#x} spsr {:#x} esr {:#x} far {:#x}\n",
+            self.sctlr, self.tcr, self.ttbr0, self.ttbr1, self.vbar, self.elr, self.spsr, self.esr, self.far
+        );
+        out += &format!(
+            "cnt {:#x} vtimer ctl {:#x} cval {:#x} ptimer ctl {:#x} cval {:#x} pmcr {:#x} cnten {:#x}\ncode:",
+            self.counter(), self.vtimer.ctl, self.vtimer.cval, self.ptimer.ctl, self.ptimer.cval,
+            self.pmu.pmcr, self.pmu.cnten
+        );
+        let base = self.pc.wrapping_sub(32) & !3;
+        for k in 0..16u64 {
+            let va = base.wrapping_add(k * 4);
+            match self.read(va, 4) {
+                Ok(w) => {
+                    out += &format!(" {}{:08x}", if va == self.pc { ">" } else { "" }, w as u32)
+                }
+                Err(_) => out += " ????????",
+            }
+        }
+        out
+    }
+
     pub fn irq_signalled(&self) -> bool {
         self.irq.irq_pending(self.id)
     }
