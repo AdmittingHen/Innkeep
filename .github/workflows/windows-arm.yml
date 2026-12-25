@@ -42,6 +42,8 @@ jobs:
       url: ${{ steps.fido.outputs.url }}
     steps:
       - id: fido
+        # A refusal isn't fatal: the install job uses the cached ISO if any.
+        continue-on-error: true
         if: inputs.iso_url == '' && vars.WINDOWS_ISO_URL == '' && vars.ISO_URL == ''
         env:
           HAVE_SECRET: ${{ secrets.WINDOWS_ISO_URL != '' || secrets.ISO_URL != '' }}
@@ -52,6 +54,7 @@ jobs:
           ./Fido.ps1 -Win 11 -Arch List
           ./Fido.ps1 -Win 11 -Rel Latest -Ed List -Arch arm64
           $url = ./Fido.ps1 -Win 11 -Rel Latest -Ed Pro -Lang English -Arch arm64 -GetUrl | Select-Object -Last 1
+          if (-not $url) { Write-Output "Microsoft gave no link"; exit 1 }
           Write-Output "link: $($url.Substring(0, [Math]::Min(60, $url.Length)))..."
           "url=$url" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
@@ -89,7 +92,7 @@ jobs:
           url="$ISO_URL"
           case "$url" in
             https://*) ;;
-            *) echo "no ISO link (got: $url); paste one from the Microsoft page as iso_url"; exit 1 ;;
+            *) echo "no ISO link (got: $url); paste one from the Microsoft page as iso_url (the cached ISO is gone)"; exit 1 ;;
           esac
           curl -fL --retry 3 -o /tmp/win.iso "$url"
           ls -la /tmp/win.iso
