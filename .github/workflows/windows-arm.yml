@@ -5,10 +5,12 @@
 # then an hour or more of emulation), so it only runs when started by hand:
 # Actions > "Windows on ARM" > Run workflow.
 #
-# The ISO: paste a download link from
-# https://www.microsoft.com/software-download/windows11arm64 (they stay
-# valid for 24 hours) as `iso_url`, or leave it empty to have Fido ask
-# Microsoft for one. Either way it's cached for later runs.
+# The ISO: a download link from
+# https://www.microsoft.com/software-download/windows11arm64 (valid for
+# 24 hours), given as the `iso_url` input or kept in a repository secret
+# or variable named WINDOWS_ISO_URL (or ISO_URL); with none, Fido asks
+# Microsoft for one (Microsoft usually refuses GitHub's runners). The ISO
+# is cached for later runs.
 name: Windows on ARM
 
 on:
@@ -40,9 +42,12 @@ jobs:
       url: ${{ steps.fido.outputs.url }}
     steps:
       - id: fido
-        if: inputs.iso_url == ''
+        if: inputs.iso_url == '' && vars.WINDOWS_ISO_URL == '' && vars.ISO_URL == ''
+        env:
+          HAVE_SECRET: ${{ secrets.WINDOWS_ISO_URL != '' || secrets.ISO_URL != '' }}
         shell: pwsh
         run: |
+          if ($env:HAVE_SECRET -eq 'true') { Write-Output "using the link from the repository secret"; exit 0 }
           Invoke-WebRequest https://raw.githubusercontent.com/pbatard/Fido/master/Fido.ps1 -OutFile Fido.ps1
           ./Fido.ps1 -Win 11 -Arch List
           ./Fido.ps1 -Win 11 -Rel Latest -Ed List -Arch arm64
@@ -76,7 +81,7 @@ jobs:
       - name: Get the Windows 11 ARM64 ISO
         if: steps.iso.outputs.cache-hit != 'true'
         env:
-          ISO_URL: ${{ inputs.iso_url || needs.link.outputs.url }}
+          ISO_URL: ${{ inputs.iso_url || secrets.WINDOWS_ISO_URL || secrets.ISO_URL || vars.WINDOWS_ISO_URL || vars.ISO_URL || needs.link.outputs.url }}
         run: |
           url="$ISO_URL"
           case "$url" in
