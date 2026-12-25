@@ -59,6 +59,9 @@ jobs:
     name: Windows 11 on Arm installer
     needs: link
     runs-on: ubuntu-latest
+    # To push the screenshots and logs to the windows-arm-results branch.
+    permissions:
+      contents: write
     timeout-minutes: 340
     steps:
       - uses: actions/checkout@v5
@@ -100,7 +103,7 @@ jobs:
           mkdir -p /tmp/shots
           python3 tools/vnc-keys.py 127.0.0.1:5905 /tmp/win.log "BdsDxe: starting" \
             $(for i in $(seq 1 40); do printf '0xff0d '; done) > /tmp/keys.log 2>&1 &
-          INNKEEP_DEBUG_ARM=1 ./target/release/innkeep boot --arch arm64 --gic "$GIC" --cpus "$CPUS" --memory-mib 4096 \
+          INNKEEP_DEBUG_ARM=pc ./target/release/innkeep boot --arch arm64 --gic "$GIC" --cpus "$CPUS" --memory-mib 4096 \
             --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
             --efi-vars /tmp/winvars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
             --tpm /tmp/wintpm --usb-cdrom /tmp/win.iso --nvme-disk /tmp/win.qcow2 \
@@ -109,20 +112,38 @@ jobs:
           pid=$!
           end=$(( $(date +%s) + MINUTES * 60 ))
           n=0
+          seen=0
           while kill -0 $pid 2>/dev/null && [ "$(date +%s)" -lt $end ]; do
             sleep 60
             n=$((n + 1))
             if [ -f /tmp/win.ppm ]; then
               python3 tools/ppm2png.py /tmp/win.ppm "/tmp/shots/$(printf %03d $n)min.png" || true
             fi
-            echo "$n min: $(tail -c 300 /tmp/win-innkeep.log | tr '\n' ' ' | tail -c 200)"
+            echo "$n min: $(grep -a 'arm64: cpu' /tmp/win-innkeep.log | tail -n "$CPUS" | sed 's/.*arm64: //' | tr '\n' ' ')"
+            grep -av 'arm64: cpu' /tmp/win-innkeep.log | tail -n +"$((seen + 1))" | head -20
+            seen=$(grep -avc 'arm64: cpu' /tmp/win-innkeep.log)
           done
           kill $pid 2>/dev/null || true
           sleep 2
           cat /tmp/keys.log
           tr -d '\r' < /tmp/win.log | sed 's/\x1b\[[0-9;=?]*[a-zA-Z]//g' | tr -d '\000' | grep -av '^\s*$' | tail -40
           grep -a "undefined instruction\|unknown system register" /tmp/win-innkeep.log | head -80 || true
+          grep -a "arm64: cpu" /tmp/win-innkeep.log | tail -n 40 || true
           ./target/release/innkeep disk info /tmp/win.qcow2
+      - name: Push the screenshots and logs to the windows-arm-results branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          rm -rf /tmp/results && mkdir /tmp/results
+          cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
+          cp /tmp/win.log /tmp/results/ 2>/dev/null || true
+          tail -c 4000000 /tmp/win-innkeep.log > /tmp/results/win-innkeep.log 2>/dev/null || true
+          cd /tmp/results
+          git init -q -b windows-arm-results
+          git add -A
+          git -c user.name="Innkeep CI" -c user.email="noreply@github.com" commit -qm "Windows on ARM run ${GITHUB_RUN_ID}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" windows-arm-results
       - uses: actions/upload-artifact@v4
         if: always()
         with:

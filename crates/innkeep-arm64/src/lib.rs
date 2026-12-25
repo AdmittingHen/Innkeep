@@ -43,6 +43,7 @@ pub mod mmu;
 pub mod pcie;
 pub mod pl011;
 pub mod pl031;
+pub mod pmu;
 mod simd;
 pub mod smbios;
 

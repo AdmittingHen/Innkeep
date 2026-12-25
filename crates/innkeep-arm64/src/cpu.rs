@@ -173,6 +173,8 @@ pub struct Cpu {
     /// stores the flags after.
     pub(crate) mxcsr_default: u32,
     pub(crate) mxcsr_tmp: u32,
+    /// The performance monitors (PMUv3, cycle counter only).
+    pub(crate) pmu: crate::pmu::Pmu,
     vtimer: Timer,
     ptimer: Timer,
     /// The exclusive monitor: armed when `excl_size` isn't 0, with the
@@ -393,6 +395,7 @@ impl Cpu {
             ptimer: Timer::default(),
             mxcsr_default: 0x1F80,
             mxcsr_tmp: 0,
+            pmu: crate::pmu::Pmu::default(),
             excl_size: 0,
             excl_pa: 0,
             excl_val: 0,
@@ -1270,7 +1273,8 @@ impl Cpu {
             reg::ID_AA64ISAR1_EL1 => 0x0010_0000,
             reg::FPCR => self.fpcr,
             reg::FPSR => self.fpsr,
-            reg::ID_AA64DFR0_EL1 => 0x6,
+            // ARMv8 debug, PMUv3.
+            reg::ID_AA64DFR0_EL1 => 0x106,
             reg::ID_AA64MMFR0_EL1 => 0x0F00_0021, // 4K pages, 16-bit ASIDs, 36-bit PA
             // 64-byte lines; no data-cache cleaning needed, but the
             // instruction cache must be invalidated after writing code
@@ -1314,7 +1318,11 @@ impl Cpu {
             reg::CNTP_CTL_EL0 => self.timer_mrs(false, 1),
             reg::CNTP_CVAL_EL0 => self.timer_mrs(false, 2),
             _ => {
-                // The interrupt controller's registers (GICv3).
+                // The performance monitors and the interrupt controller's
+                // registers (GICv3).
+                if let Some(v) = self.pmu.read(r) {
+                    return v;
+                }
                 if let Some(v) = self.irq.sysreg_read(self.id, r) {
                     return v;
                 }
@@ -1379,7 +1387,7 @@ impl Cpu {
             reg::CNTP_CVAL_EL0 => self.timer_msr(false, 2, v),
             reg::OSLAR_EL1 | reg::OSDLR_EL1 | reg::ACTLR_EL1 => {}
             _ => {
-                if !self.irq.sysreg_write(self.id, r, v) {
+                if !self.pmu.write(r, v) && !self.irq.sysreg_write(self.id, r, v) {
                     self.note_unknown(r);
                 }
             }
