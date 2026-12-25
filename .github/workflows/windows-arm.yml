@@ -114,17 +114,26 @@ jobs:
             < /dev/null > /tmp/win.log 2> /tmp/win-innkeep.log &
           pid=$!
           end=$(( $(date +%s) + MINUTES * 60 ))
-          n=0
+          t=0
           seen=0
+          # A screenshot every 10 s for the first 10 minutes (crash screens
+          # come and go), then every minute.
           while kill -0 $pid 2>/dev/null && [ "$(date +%s)" -lt $end ]; do
-            sleep 60
-            n=$((n + 1))
-            if [ -f /tmp/win.ppm ]; then
-              python3 tools/ppm2png.py /tmp/win.ppm "/tmp/shots/$(printf %03d $n)min.png" || true
+            sleep 10
+            t=$((t + 10))
+            if [ $t -le 600 ] || [ $((t % 60)) -eq 0 ]; then
+              if [ -f /tmp/win.ppm ]; then
+                python3 tools/ppm2png.py /tmp/win.ppm "/tmp/shots/$(printf %05d $t)s.png" || true
+              fi
             fi
+            [ $((t % 60)) -eq 0 ] || continue
+            n=$((t / 60))
             echo "$n min: $(grep -a 'arm64: cpu' /tmp/win-innkeep.log | tail -n "$CPUS" | sed 's/.*arm64: //' | tr '\n' ' ')"
             grep -av 'arm64: cpu' /tmp/win-innkeep.log | tail -n +"$((seen + 1))" | head -20
             seen=$(grep -avc 'arm64: cpu' /tmp/win-innkeep.log)
+          done
+          for f in /tmp/win-reset*.ppm; do
+            [ -f "$f" ] && python3 tools/ppm2png.py "$f" "/tmp/shots/$(basename "$f" .ppm).png" || true
           done
           kill $pid 2>/dev/null || true
           sleep 2

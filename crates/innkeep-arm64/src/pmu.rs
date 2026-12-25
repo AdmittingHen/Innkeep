@@ -49,6 +49,22 @@ pub struct Pmu {
 }
 
 impl Pmu {
+    /// Whether EL0 may access `reg`, per PMUSERENR_EL0: EN opens
+    /// everything, CR lets it read the cycle counter, ER read the event
+    /// counters, SW write the software increment.
+    pub fn el0_allowed(&self, reg: u32, write: bool) -> bool {
+        let en = self.userenr & 1 != 0;
+        match reg {
+            PMUSERENR_EL0 => !write || en,
+            PMCCNTR_EL0 => en || (!write && self.userenr & 4 != 0),
+            PMXEVCNTR_EL0 | PMSELR_EL0 => en || (!write && self.userenr & 8 != 0),
+            PMSWINC_EL0 => en || (write && self.userenr & 2 != 0),
+            PMCR_EL0 | PMCNTENSET_EL0 | PMCNTENCLR_EL0 | PMOVSCLR_EL0 | PMOVSSET_EL0
+            | PMCEID0_EL0 | PMCEID1_EL0 | PMXEVTYPER_EL0 | PMCCFILTR_EL0 => en,
+            _ => false,
+        }
+    }
+
     fn running(&self) -> bool {
         self.pmcr & 1 != 0 && self.cnten & C != 0
     }
@@ -141,6 +157,20 @@ fn is_evcntr(reg: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el0_access_follows_pmuserenr() {
+        let mut p = Pmu::default();
+        assert!(!p.el0_allowed(PMCCNTR_EL0, false));
+        assert!(p.el0_allowed(PMUSERENR_EL0, false));
+        p.write(PMUSERENR_EL0, 4); // CR: read the cycle counter
+        assert!(p.el0_allowed(PMCCNTR_EL0, false));
+        assert!(!p.el0_allowed(PMCCNTR_EL0, true));
+        assert!(!p.el0_allowed(PMCR_EL0, false));
+        p.write(PMUSERENR_EL0, 1); // EN: everything
+        assert!(p.el0_allowed(PMCR_EL0, true));
+        assert!(!p.el0_allowed(PMINTENSET_EL1, false));
+    }
 
     #[test]
     fn cycle_counter_runs_only_when_enabled() {

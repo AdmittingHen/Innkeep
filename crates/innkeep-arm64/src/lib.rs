@@ -550,6 +550,12 @@ impl Machine {
         self.ramfb = Some(display);
     }
 
+    /// Runs `f` when the guest resets the machine, before the devices
+    /// reset (so the screen still shows what was there).
+    pub fn on_reset(&mut self, f: Box<dyn Fn() + Send>) {
+        self.resets.insert(0, f);
+    }
+
     /// Adds a TPM 2.0 (CRB interface) backed by `backend`.
     pub fn add_tpm(&mut self, backend: Box<dyn innkeep_core::devices::TpmBackend>) {
         let (dev, handle) =

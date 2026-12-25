@@ -262,6 +262,19 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         }
         if let Some(path) = &args.screenshot {
             crate::start_screenshots(path.clone(), d.clone());
+            // Keep the screen as it was when the guest reset (a crash
+            // screen, say): NAME-reset1.ppm, NAME-reset2.ppm, ...
+            let (path, d) = (path.clone(), d.clone());
+            let count = std::sync::atomic::AtomicU32::new(0);
+            machine.on_reset(Box::new(move || {
+                let n = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+                let shot = path.with_file_name(format!("{stem}-reset{n}.ppm"));
+                crate::save_screenshot(&shot, &d);
+                if shot.exists() {
+                    eprintln!("[innkeep] screen at reset {n} saved to {}", shot.display());
+                }
+            }));
         }
     }
 

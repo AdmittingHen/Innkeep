@@ -1184,7 +1184,7 @@ impl Cpu {
             return Err(Exception::undefined());
         }
         let r = sysreg(op0, op1, crn, crm, op2);
-        if self.el == 0 && !self.el0_sysreg_ok(r) {
+        if self.el == 0 && !self.el0_sysreg_ok(r) && !self.pmu.el0_allowed(r, l == 0) {
             return Err(Exception::undefined());
         }
         if l == 1 {

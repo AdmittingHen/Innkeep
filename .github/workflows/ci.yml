@@ -52,6 +52,7 @@ jobs:
       - run: cargo build --release --bin innkeep
       - name: The MMU with a 47-bit space and a 2 KiB level-0 table (as Windows uses)
         run: |
+          command -v aarch64-linux-gnu-as || sudo apt-get install -y -q binutils-aarch64-linux-gnu > /dev/null
           tools/arm64/build-mmutest.sh /tmp/mmutest.img
           timeout 60 ./target/release/innkeep boot --arch arm64 --kernel /tmp/mmutest.img --memory-mib 256 < /dev/null | tee /tmp/mmutest.log
           grep -a "MMUTEST: ok" /tmp/mmutest.log
