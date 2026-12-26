@@ -1,0 +1,79 @@
+[Device Install Log]
+     OS Version = 10.0.26300
+     Service Pack = 0.0
+     Suite = 0x0100
+     ProductType = 1
+     Architecture = arm64
+
+[BeginLog]
+
+[Boot Session: 2026/12/26 12:58:58.552]
+
+>>>  [Setup Import Driver Package - C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf]
+>>>  Section start 2026/12/26 13:32:21.480
+      cmd: C:\WINDOWS\System32\spoolsv.exe
+     inf: Provider: Microsoft
+     inf: Class GUID: {4D36E979-E325-11CE-BFC1-08002BE10318}
+     inf: Driver Version: 06/21/2006,10.0.26100.4484
+     inf: Catalog File: prnms009.cat
+     ump: Import flags: 0x0000000D
+     pol: {Driver package policy check} 13:32:25.403
+     pol: {Driver package policy check - exit(0x00000000)} 13:32:25.444
+     sto: {Stage Driver Package: C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 13:32:25.508
+     inf:      Provider       = Microsoft
+     inf:      Class GUID     = {4d36e979-e325-11ce-bfc1-08002be10318}
+     inf:      Class Version  = 4.0
+     inf:      Driver Version = 06/21/2006,10.0.26100.4484
+     inf:      Catalog File   = prnms009.cat
+     inf:      Version Flags  = 0x00000003
+     inf:      {Query Configurability: C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 13:32:26.442
+     inf:           Driver package is fully isolated.
+     inf:           Driver package 'prnms009.Inf' is configurable.
+     inf:      {Query Configurability: exit(0x00000000)} 13:32:26.796
+     flq:      {FILE_QUEUE_COMMIT} 13:32:26.903
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW_devmode_map.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\MPDW_devmode_map.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.cat' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\prnms009.cat'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\prnms009.Inf'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-PDC.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\MPDW-PDC.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-manifest.ini' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\MPDW-manifest.ini'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-pipelineconfig.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\MPDW-pipelineconfig.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-constraints.js' to 'C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\MPDW-constraints.js'.
+     flq:      {FILE_QUEUE_COMMIT - exit(0x00000000)} 13:32:29.393
+     sto:      {DRIVERSTORE IMPORT VALIDATE} 13:32:29.461
+     sig:           Driver package catalog is valid.
+     sig:           {_VERIFY_FILE_SIGNATURE} 13:32:30.451
+     sig:                Key      = prnms009.Inf
+     sig:                FilePath = C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\prnms009.Inf
+     sig:                Catalog  = C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}\prnms009.cat
+     sig:                Success: File is signed in catalog.
+     sig:           {_VERIFY_FILE_SIGNATURE exit(0x00000000)} 13:32:32.907
+     sto:      {DRIVERSTORE IMPORT VALIDATE: exit(0x00000000)} 13:32:33.267
+     sig:      Signer Score  = 0x0D000003 (Inbox)
+     sig:      Signer Name   = Microsoft Windows
+     sto:      {Core Driver Package Import: prnms009.inf_arm64_023db06c1074c092} 13:32:34.027
+     sto:           {DRIVERSTORE IMPORT BEGIN} 13:32:34.064
+     sto:           {DRIVERSTORE IMPORT BEGIN: exit(0x00000000)} 13:32:34.099
+     cpy:           {Copy Directory: C:\WINDOWS\System32\DriverStore\Temp\{553fc8ae-e07c-3e49-bb1f-576b8fa9b60d}} 13:32:34.128
+     cpy:                Target Path = C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092
+     cpy:           {Copy Directory: exit(0x00000000)} 13:32:34.720
+     idb:           {Register Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092\prnms009.Inf} 13:32:35.210
+     idb:                Created driver package object 'prnms009.inf_arm64_023db06c1074c092' in DRIVERS database node.
+     idb:                Created driver INF file object 'oem0.inf' in DRIVERS database node.
+     idb:                Registered driver package 'prnms009.inf_arm64_023db06c1074c092' with 'oem0.inf'.
+     idb:           {Register Driver Package: exit(0x00000000)} 13:32:35.573
+     idb:           {Publish Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092\prnms009.Inf} 13:32:35.595
+     idb:                Activating driver package 'prnms009.inf_arm64_023db06c1074c092'.
+     cpy:                Published 'prnms009.inf_arm64_023db06c1074c092\prnms009.inf' to 'oem0.inf'.
+     idb:                Indexed 2 device IDs for 'prnms009.inf_arm64_023db06c1074c092'.
+     sto:                Flushed driver database node 'DRIVERS'. Time = 47 ms
+     sto:                Flushed driver database node 'SYSTEM'. Time = 31 ms
+     idb:           {Publish Driver Package: exit(0x00000000)} 13:32:36.377
+     sto:           {DRIVERSTORE IMPORT END} 13:32:36.592
+     dvi:                Flushed all driver package files to disk. Time = 49 ms
+     sig:                Installed catalog 'prnms009.cat' as 'oem0.cat'.
+     sto:           {DRIVERSTORE IMPORT END: exit(0x00000000)} 13:32:37.557
+     sto:      {Core Driver Package Import: exit(0x00000000)} 13:32:37.592
+     sto: {Stage Driver Package: exit(0x00000000)} 13:32:37.694
+<<<  Section end 2026/12/26 13:32:38.504
+<<<  [Exit status: SUCCESS]
+
