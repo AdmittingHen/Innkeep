@@ -201,7 +201,7 @@ innkeep disk create data.qcow2 --size 64G         # grows as it's used; --format
 innkeep disk create top.qcow2 --backing base.img  # only stores changes to base.img
 innkeep disk info top.qcow2                       # format, sizes and backing chain
 innkeep disk resize data.qcow2 128G               # then grow the partition inside the guest
-innkeep disk convert disk.qcow2 disk.raw --format raw
+innkeep disk convert disk.qcow2 disk.raw   # .raw or .img: raw, else qcow2 (or --format)
 ```
 
 Every disk option (`--disk`, `--sata-disk`, a VM's `[[disk]]`) takes raw or qcow2 images, found by their contents. qcow2 images from QEMU work too (versions 2 and 3, compressed clusters and backing files included), so a cloud image like Ubuntu's `noble-server-cloudimg-amd64.img` boots as is, or under a `--backing` overlay to keep the original clean. Not supported in qcow2 yet: encryption, and writing to images that hold QEMU internal snapshots (they open read-only). VirtualBox (VDI) and VMware (VMDK) images still need `qemu-img convert -O qcow2` first.

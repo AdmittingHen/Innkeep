@@ -39,9 +39,10 @@ pub enum DiskCommand {
     Convert {
         input: PathBuf,
         output: PathBuf,
-        /// Output format: `qcow2` or `raw`.
-        #[arg(long, default_value = "qcow2")]
-        format: String,
+        /// Output format: `qcow2` or `raw`. Without it, an output ending in
+        /// .raw or .img is raw and anything else qcow2.
+        #[arg(long)]
+        format: Option<String>,
     },
 }
 
@@ -183,7 +184,15 @@ pub fn run(cmd: DiskCommand) -> Result<ExitCode, String> {
             output,
             format,
         } => {
-            let format = parse_format(&format)?;
+            let format = match format {
+                Some(f) => parse_format(&f)?,
+                None => match output.extension().and_then(|e| e.to_str()) {
+                    Some(e) if e.eq_ignore_ascii_case("raw") || e.eq_ignore_ascii_case("img") => {
+                        Format::Raw
+                    }
+                    _ => Format::Qcow2,
+                },
+            };
             if output.exists() {
                 return Err(format!("{} already exists", output.display()));
             }

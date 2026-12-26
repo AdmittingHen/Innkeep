@@ -157,7 +157,7 @@ jobs:
         run: |
           mkdir -p /tmp/winlogs
           [ -f /tmp/win.qcow2 ] || exit 0
-          ./target/release/innkeep disk convert /tmp/win.qcow2 /tmp/win.raw || exit 0
+          ./target/release/innkeep disk convert --format raw /tmp/win.qcow2 /tmp/win.raw || exit 0
           rm -f /tmp/win.qcow2
           dev=$(sudo losetup -f --show -P -r /tmp/win.raw)
           lsblk "$dev" || true
