@@ -81,7 +81,7 @@ jobs:
       - name: Firmware, TPM and tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-efi-aarch64 swtpm mtools dosfstools > /dev/null
+          sudo apt-get install -y -q qemu-efi-aarch64 swtpm mtools dosfstools ntfs-3g > /dev/null
           ls /usr/share/AAVMF/
       - uses: actions/cache@v4
         id: iso
@@ -152,6 +152,44 @@ jobs:
           grep -a "undefined instruction\|unknown system register" /tmp/win-innkeep.log | head -80 || true
           grep -a "arm64: cpu" /tmp/win-innkeep.log | tail -n 40 || true
           ./target/release/innkeep disk info /tmp/win.qcow2
+      - name: Copy Windows' own logs and crash dumps out of the VM's disk
+        if: always()
+        run: |
+          mkdir -p /tmp/winlogs
+          [ -f /tmp/win.qcow2 ] || exit 0
+          ./target/release/innkeep disk convert /tmp/win.qcow2 /tmp/win.raw || exit 0
+          rm -f /tmp/win.qcow2
+          dev=$(sudo losetup -f --show -P -r /tmp/win.raw)
+          lsblk "$dev" || true
+          sudo mkdir -p /mnt/win
+          ok=""
+          for part in "${dev}p3" "${dev}p2" "${dev}p4" "${dev}p1"; do
+            [ -b "$part" ] || continue
+            if sudo mount -t ntfs3 -o ro "$part" /mnt/win 2>/dev/null || sudo mount -t ntfs-3g -o ro "$part" /mnt/win 2>/dev/null; then
+              if [ -d /mnt/win/Windows ]; then ok=$part; break; fi
+              sudo umount /mnt/win
+            fi
+          done
+          if [ -z "$ok" ]; then echo "no Windows partition found"; sudo losetup -d "$dev"; exit 0; fi
+          echo "Windows partition: $ok"
+          cd /mnt/win
+          for f in Windows/Panther/setupact.log Windows/Panther/setuperr.log \
+                   Windows/Panther/UnattendGC/setupact.log Windows/Panther/UnattendGC/setuperr.log \
+                   'Windows/System32/Sysprep/Panther/setupact.log' \
+                   'Windows/INF/setupapi.dev.log' 'Windows/INF/setupapi.setup.log' \
+                   'Windows/System32/winevt/Logs/System.evtx' \
+                   'Windows/System32/winevt/Logs/Setup.evtx' \
+                   'Windows/System32/winevt/Logs/Application.evtx' \
+                   'Windows/System32/winevt/Logs/Microsoft-Windows-Kernel-PnP%4Configuration.evtx' \
+                   '$WINDOWS.~BT/Sources/Panther/setupact.log' '$WINDOWS.~BT/Sources/Panther/setuperr.log'; do
+            [ -f "$f" ] && sudo cp "$f" "/tmp/winlogs/$(echo "$f" | tr '/$~% ' '_____')" || true
+          done
+          sudo find Windows/Minidump Windows/LiveKernelReports -type f -size -60M -exec cp {} /tmp/winlogs/ \; 2>/dev/null || true
+          [ -f Windows/MEMORY.DMP ] && sudo head -c 8192 Windows/MEMORY.DMP > /tmp/winlogs/MEMORY.DMP.header || true
+          sudo find . -maxdepth 3 -iname '*.dmp' 2>/dev/null | head -20
+          ls -la /tmp/winlogs
+          cd /; sudo umount /mnt/win; sudo losetup -d "$dev"
+          sudo chown -R "$(id -u)" /tmp/winlogs
       - name: Push the screenshots and logs to the windows-arm-results branch
         if: always()
         env:
@@ -161,6 +199,7 @@ jobs:
           cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
           cp /tmp/win.log /tmp/results/ 2>/dev/null || true
           tail -c 4000000 /tmp/win-innkeep.log > /tmp/results/win-innkeep.log 2>/dev/null || true
+          if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
           cd /tmp/results
           git init -q -b windows-arm-results
           git add -A
