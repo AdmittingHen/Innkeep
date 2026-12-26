@@ -69,7 +69,7 @@ jobs:
     # To push the screenshots and logs to the windows-arm-results branch.
     permissions:
       contents: write
-    timeout-minutes: 340
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -152,12 +152,31 @@ jobs:
           grep -a "undefined instruction\|unknown system register" /tmp/win-innkeep.log | head -80 || true
           grep -a "arm64: cpu" /tmp/win-innkeep.log | tail -n 40 || true
           ./target/release/innkeep disk info /tmp/win.qcow2
+      - name: Push the screenshots and Innkeep's log to the windows-arm-results branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          rm -rf /tmp/results && mkdir /tmp/results
+          cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
+          cp /tmp/win.log /tmp/results/ 2>/dev/null || true
+          # Everything but the per-second PC trace, plus the trace's tail.
+          grep -av 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -c 20000000 > /tmp/results/win-innkeep.log 2>/dev/null || true
+          grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
+          if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
+          cd /tmp/results
+          git init -q -b windows-arm-results
+          git add -A
+          git -c user.name="Innkeep CI" -c user.email="noreply@github.com" commit -qm "Windows on ARM run ${GITHUB_RUN_ID}"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" windows-arm-results
       - name: Copy Windows' own logs and crash dumps out of the VM's disk
         if: always()
+        timeout-minutes: 20
         run: |
+          set -x
           mkdir -p /tmp/winlogs
           [ -f /tmp/win.qcow2 ] || exit 0
-          ./target/release/innkeep disk convert --format raw /tmp/win.qcow2 /tmp/win.raw || exit 0
+          timeout 600 ./target/release/innkeep disk convert --format raw /tmp/win.qcow2 /tmp/win.raw || exit 0
           rm -f /tmp/win.qcow2
           dev=$(sudo losetup -f --show -P -r /tmp/win.raw)
           lsblk "$dev" || true
@@ -182,23 +201,24 @@ jobs:
                    'Windows/System32/winevt/Logs/Application.evtx' \
                    'Windows/System32/winevt/Logs/Microsoft-Windows-Kernel-PnP%4Configuration.evtx' \
                    '$WINDOWS.~BT/Sources/Panther/setupact.log' '$WINDOWS.~BT/Sources/Panther/setuperr.log'; do
-            [ -f "$f" ] && sudo cp "$f" "/tmp/winlogs/$(echo "$f" | tr '/$~% ' '_____')" || true
+            [ -f "$f" ] && timeout 60 sudo cp "$f" "/tmp/winlogs/$(echo "$f" | tr '/$~% ' '_____')" || true
           done
           # The DLLs that crashed, to disassemble at the faulting offset, and
           # Windows Error Reporting's own reports.
           for dll in windowscodecs.dll ucrtbase.dll; do
-            [ -f "Windows/System32/$dll" ] && sudo cp "Windows/System32/$dll" /tmp/winlogs/ || true
+            [ -f "Windows/System32/$dll" ] && timeout 60 sudo cp "Windows/System32/$dll" /tmp/winlogs/ || true
           done
-          sudo find ProgramData/Microsoft/Windows/WER -name Report.wer 2>/dev/null | head -20 | while read -r w; do
-            sudo cp "$w" "/tmp/winlogs/$(echo "$w" | md5sum | cut -c1-8)-Report.wer"
+          timeout 120 sudo find ProgramData/Microsoft/Windows/WER -name Report.wer 2>/dev/null > /tmp/wer.txt || true
+          head -20 /tmp/wer.txt | while read -r w; do
+            timeout 30 sudo cp "$w" "/tmp/winlogs/$(echo "$w" | md5sum | cut -c1-8)-Report.wer" < /dev/null || true
           done
-          sudo find Windows/Minidump Windows/LiveKernelReports -type f -size -60M -exec cp {} /tmp/winlogs/ \; 2>/dev/null || true
+          timeout 120 sudo find Windows/Minidump Windows/LiveKernelReports -type f -size -60M -exec cp {} /tmp/winlogs/ \; 2>/dev/null || true
           [ -f Windows/MEMORY.DMP ] && sudo head -c 8192 Windows/MEMORY.DMP > /tmp/winlogs/MEMORY.DMP.header || true
-          sudo find . -maxdepth 3 -iname '*.dmp' 2>/dev/null | head -20
+          timeout 60 sudo find . -maxdepth 3 -iname '*.dmp' 2>/dev/null | head -20 || true
           ls -la /tmp/winlogs
           cd /; sudo umount /mnt/win; sudo losetup -d "$dev"
           sudo chown -R "$(id -u)" /tmp/winlogs
-      - name: Push the screenshots and logs to the windows-arm-results branch
+      - name: Push again with Windows' own logs
         if: always()
         env:
           TOKEN: ${{ github.token }}
