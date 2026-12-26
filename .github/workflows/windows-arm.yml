@@ -184,6 +184,14 @@ jobs:
                    '$WINDOWS.~BT/Sources/Panther/setupact.log' '$WINDOWS.~BT/Sources/Panther/setuperr.log'; do
             [ -f "$f" ] && sudo cp "$f" "/tmp/winlogs/$(echo "$f" | tr '/$~% ' '_____')" || true
           done
+          # The DLLs that crashed, to disassemble at the faulting offset, and
+          # Windows Error Reporting's own reports.
+          for dll in windowscodecs.dll ucrtbase.dll; do
+            [ -f "Windows/System32/$dll" ] && sudo cp "Windows/System32/$dll" /tmp/winlogs/ || true
+          done
+          sudo find ProgramData/Microsoft/Windows/WER -name Report.wer 2>/dev/null | head -20 | while read -r w; do
+            sudo cp "$w" "/tmp/winlogs/$(echo "$w" | md5sum | cut -c1-8)-Report.wer"
+          done
           sudo find Windows/Minidump Windows/LiveKernelReports -type f -size -60M -exec cp {} /tmp/winlogs/ \; 2>/dev/null || true
           [ -f Windows/MEMORY.DMP ] && sudo head -c 8192 Windows/MEMORY.DMP > /tmp/winlogs/MEMORY.DMP.header || true
           sudo find . -maxdepth 3 -iname '*.dmp' 2>/dev/null | head -20
@@ -198,7 +206,9 @@ jobs:
           rm -rf /tmp/results && mkdir /tmp/results
           cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
           cp /tmp/win.log /tmp/results/ 2>/dev/null || true
-          tail -c 4000000 /tmp/win-innkeep.log > /tmp/results/win-innkeep.log 2>/dev/null || true
+          # Everything but the per-second PC trace, plus the trace's tail.
+          grep -av 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -c 20000000 > /tmp/results/win-innkeep.log 2>/dev/null || true
+          grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
           if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
           cd /tmp/results
           git init -q -b windows-arm-results

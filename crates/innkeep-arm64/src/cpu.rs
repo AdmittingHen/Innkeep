@@ -1430,14 +1430,21 @@ impl Cpu {
     /// we don't emulate yet.
     fn note_undefined(&mut self) {
         static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        static SEEN: std::sync::Mutex<Option<std::collections::HashSet<(u32, u32)>>> =
+            std::sync::Mutex::new(None);
         if !*ON.get_or_init(|| std::env::var_os("INNKEEP_DEBUG_ARM").is_some()) {
             return;
         }
-        if COUNT.fetch_add(1, Ordering::Relaxed) >= 200 {
-            return;
-        }
         let insn = self.fetch().ok();
+        // Each distinct instruction once (per exception level), so a common
+        // one doesn't hide the rest.
+        {
+            let mut seen = SEEN.lock().unwrap();
+            let seen = seen.get_or_insert_with(Default::default);
+            if seen.len() >= 2000 || !seen.insert((self.el, insn.unwrap_or(0))) {
+                return;
+            }
+        }
         eprintln!(
             "[innkeep] arm64: undefined instruction at EL{} pc {:#x}: {}",
             self.el,
