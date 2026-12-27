@@ -46,7 +46,10 @@ pub struct Jit {
     flushes: u64,
     /// A direct-mapped cache in front of every block compiled.
     cache: Box<[Option<Block>]>,
-    all: std::collections::HashMap<u64, Block, BuildPaHasher>,
+    /// Every block, by physical and virtual address: the same code can run
+    /// at more than one VA (Windows does this a lot), and keying by PA
+    /// alone made those translations keep replacing each other.
+    all: std::collections::HashMap<(u64, u64), Block, BuildPaHasher>,
 }
 
 /// Hashes physical addresses (already well spread) cheaply.
@@ -66,7 +69,7 @@ impl std::hash::Hasher for PaHasher {
         }
     }
     fn write_u64(&mut self, v: u64) {
-        self.0 = v;
+        self.0 = self.0.rotate_left(29) ^ v;
     }
 }
 
@@ -208,7 +211,7 @@ impl Cpu {
                 pa
             }
         };
-        let slot = Jit::slot(pa);
+        let slot = Jit::slot(pa ^ self.pc.rotate_left(20));
         let page_gen = self.bus.page_generation(pa);
         let global_gen = self.bus.code_generation();
         let (pc, el, spsel) = (self.pc, self.el, self.spsel);
@@ -226,7 +229,7 @@ impl Cpu {
                 return Ok(b);
             }
         }
-        if let Some(b) = jit.all.get(&pa) {
+        if let Some(b) = jit.all.get(&(pa, pc)) {
             if valid(b) {
                 let b = *b;
                 jit.cache[slot] = Some(b);
@@ -234,11 +237,11 @@ impl Cpu {
             }
         }
         // Why this block has to be (re)compiled, for INNKEEP_DEBUG_ARM's
-        // statistics: new code, another VA or exception level for the
-        // same code, a store or IC IVAU on its page, or IC IALLU.
-        let why = match jit.all.get(&pa) {
+        // statistics: new code, another exception level for the same
+        // code, a store or IC IVAU on its page, or IC IALLU. ("Other VA"
+        // can't happen now that blocks are keyed by VA too.)
+        let why = match jit.all.get(&(pa, pc)) {
             None => 0,
-            Some(b) if b.va != pc => 1,
             Some(b) if b.el != el || b.spsel != spsel => 2,
             Some(b) if b.page_gen != page_gen => 3,
             Some(_) => 4,
@@ -247,7 +250,7 @@ impl Cpu {
         let b = self.compile(pa, page_gen, global_gen);
         let jit = self.jit.as_mut().expect("JIT");
         jit.cache[slot] = Some(b);
-        jit.all.insert(pa, b);
+        jit.all.insert((pa, pc), b);
         Ok(b)
     }
 
