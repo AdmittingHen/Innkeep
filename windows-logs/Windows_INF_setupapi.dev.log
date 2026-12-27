@@ -1,0 +1,263 @@
+[Device Install Log]
+     OS Version = 10.0.26300
+     Service Pack = 0.0
+     Suite = 0x0100
+     ProductType = 1
+     Architecture = arm64
+
+[BeginLog]
+
+[Boot Session: 2026/12/27 20:48:49.548]
+
+>>>  [Device Install (Hardware initiated) - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}]
+>>>  Section start 2026/12/27 20:58:18.425
+     ump: Install needed due to device having problem code CM_PROB_NOT_CONFIGURED
+     utl: {Select Drivers - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}} 20:58:36.798
+     utl:      Driver Node:
+     utl:           Status         - Selected
+     utl:           Driver INF     - wpdfs.inf (C:\WINDOWS\System32\DriverStore\FileRepository\wpdfs.inf_arm64_30eca7276bdbaa0b\wpdfs.inf)
+     utl:           Class GUID     - {eec5ad98-8080-425f-922a-dabf3de3f69a}
+     utl:           Driver Version - 06/21/2006,10.0.26100.5074
+     utl:           Configuration  - wpdbusenum\fs
+     utl:           Driver Rank    - 00FF2000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl: {Select Drivers - exit(0x00000000} 20:58:48.181
+!    dvi: Device class {eec5ad98-8080-425f-922a-dabf3de3f69a} is not configurable.
+     dvi: Install flags: 0x00010000
+     dvi: Searching for compatible ID(s):
+     dvi:      wpdbusenum\fs
+     dvi:      swd\generic
+     dvi: Class GUID of device changed to: {eec5ad98-8080-425f-922a-dabf3de3f69a}.
+     ndv: {Core Device Install} 20:59:24.531
+     dvi:      {Install Device - SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}} 20:59:26.681
+     dvi:           Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:           Config Flags: 0x00000000
+     dvi:           Parent Device: STORAGE\Volume\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}
+     dvi:           {DIF_ALLOW_INSTALL} 20:59:40.119
+     dvi:                Using exported function 'WpdClassInstaller' in module 'C:\WINDOWS\system32\wpd_ci.dll'.
+     dvi:                Class installer == wpd_ci.dll,WpdClassInstaller
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoinstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoinstaller.dll
+     dvi:                CoInstaller 1: Enter 21:00:06.038
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:00:07.680
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 21:00:10.471
+     dvi:                Default installer: Exit
+     dvi:           {DIF_ALLOW_INSTALL - exit(0xe000020e)} 21:00:11.588
+     dvi:           {DIF_INSTALLDEVICEFILES} 21:00:13.675
+     dvi:                CoInstaller 1: Enter 21:00:13.950
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:00:14.300
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 21:00:15.579
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLDEVICEFILES - exit(0x00000000)} 21:00:26.630
+     dvi:           {_SCAN_FILE_QUEUE} 21:00:27.660
+     flq:                File 'C:\WINDOWS\system32\DRIVERS\UMDF\WpdFs.dll' pruned from copy.
+!!!  dvi:                Device install process timeout exceeded. Error = 0x000005B4 [3] 21:04:44.061
+!    dvi:                Unable to send hang report via WER. Status = 0xC0000240
+<<<  Section end 2026/12/27 21:05:05.901
+<<<  [Exit status: FAILURE(0x000005b4)]
+
+
+>>>  [Device Install (Hardware initiated) - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}]
+>>>  Section start 2026/12/27 21:05:06.328
+     ump: Install needed due to device having problem code CM_PROB_NOT_CONFIGURED
+     utl: {Select Drivers - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}} 21:05:08.881
+     utl:      Driver Node:
+     utl:           Status         - Selected
+     utl:           Driver INF     - wpdfs.inf (C:\WINDOWS\System32\DriverStore\FileRepository\wpdfs.inf_arm64_30eca7276bdbaa0b\wpdfs.inf)
+     utl:           Class GUID     - {eec5ad98-8080-425f-922a-dabf3de3f69a}
+     utl:           Driver Version - 06/21/2006,10.0.26100.5074
+     utl:           Configuration  - wpdbusenum\fs
+     utl:           Driver Rank    - 00FF2000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl: {Select Drivers - exit(0x00000000} 21:05:09.388
+!    dvi: Device class {eec5ad98-8080-425f-922a-dabf3de3f69a} is not configurable.
+     dvi: Install flags: 0x00010000
+     dvi: Searching for compatible ID(s):
+     dvi:      wpdbusenum\fs
+     dvi:      swd\generic
+     dvi: Class GUID of device changed to: {eec5ad98-8080-425f-922a-dabf3de3f69a}.
+     ndv: {Core Device Install} 21:05:15.601
+     dvi:      {Install Device - SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}} 21:05:16.501
+     dvi:           Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:           Config Flags: 0x00000000
+     dvi:           Parent Device: STORAGE\Volume\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}
+     dvi:           {DIF_ALLOW_INSTALL} 21:05:18.622
+     dvi:                Using exported function 'WpdClassInstaller' in module 'C:\WINDOWS\system32\wpd_ci.dll'.
+     dvi:                Class installer == wpd_ci.dll,WpdClassInstaller
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoinstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoinstaller.dll
+     dvi:                CoInstaller 1: Enter 21:05:25.115
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:05:25.896
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 21:05:27.113
+     dvi:                Default installer: Exit
+     dvi:           {DIF_ALLOW_INSTALL - exit(0xe000020e)} 21:05:27.199
+     dvi:           {DIF_INSTALLDEVICEFILES} 21:05:27.591
+     dvi:                CoInstaller 1: Enter 21:05:27.649
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:05:27.738
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 21:05:27.844
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLDEVICEFILES - exit(0x00000000)} 21:05:28.926
+     dvi:           {_SCAN_FILE_QUEUE} 21:05:28.976
+     flq:                File 'C:\WINDOWS\system32\DRIVERS\UMDF\WpdFs.dll' pruned from copy.
+     dvi:           {_SCAN_FILE_QUEUE - exit(0x00000000)} 21:05:38.593
+     flq:           {FILE_QUEUE_COMMIT} 21:05:39.208
+     flq:           {FILE_QUEUE_COMMIT - exit(0x00000000)} 21:05:39.324
+     dvi:           {DIF_REGISTER_COINSTALLERS} 21:05:39.643
+     dvi:                Reset Device: Resetting device configuration. 21:05:40.139
+     dvi:                Reset Device: Resetting device configuration completed. 21:05:40.649
+     dvi:                CoInstaller 1: Enter 21:05:40.968
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:05:41.693
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 21:05:42.146
+     inf:                     {Install from INF Section - Basic_Install.CoInstallers} 21:05:42.351
+     inf:                          Flags         - 0x001001ee
+     inf:                     {Install from INF Section - exit(0x00000000)} 21:05:42.505
+     dvi:                     {DIF_DESTROYPRIVATEDATA} 21:05:42.685
+     dvi:                          CoInstaller 1: Enter 21:05:42.873
+     dvi:                          CoInstaller 1: Exit
+     dvi:                          Class installer: Enter 21:05:43.593
+     dvi:                          Class installer: Exit
+     dvi:                          Default installer: Enter 21:05:43.868
+     dvi:                          Default installer: Exit
+     dvi:                     {DIF_DESTROYPRIVATEDATA - exit(0xe000020e)} 21:05:44.361
+     dvi:                Default installer: Exit
+     dvi:           {DIF_REGISTER_COINSTALLERS - exit(0x00000000)} 21:05:44.709
+     dvi:           {DIF_INSTALLINTERFACES} 21:05:44.766
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoInstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoInstaller.dll
+     dvi:                CoInstaller 1: Enter 21:05:45.083
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:05:45.687
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 21:05:45.933
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLINTERFACES - exit(0x00000000)} 21:05:46.754
+     dvi:           {DIF_INSTALLDEVICE} 21:05:47.031
+     dvi:                CoInstaller 1: Enter 21:05:47.184
+     inf:                     {Install from INF Section - WpdFs_Install} 21:05:49.683
+     inf:                          Flags         - 0x00000004
+     inf:                     {Install from INF Section - exit(0x00000000)} 21:05:50.331
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:05:50.867
+     dvi:                     {Install DEVICE}
+     inf:                          {Install from INF Section - Basic_Install} 21:05:51.855
+     inf:                               Flags         - 0x001005ee
+     inf:                          {Install from INF Section - exit(0x00000000)} 21:05:52.054
+     inf:                          {Install from INF Section - Basic_Install.Hw} 21:05:52.194
+     inf:                               Flags         - 0x00100004
+     inf:                          {Install from INF Section - exit(0x00000000)} 21:05:52.314
+     dvi:                          {Writing Device Properties}
+     dvi:                               Strong Name=wpdfs.inf:0c0663c081fd6f5b:Basic_Install:10.0.26100.5074:wpdbusenum\fs
+     dvi:                          {Writing Device Properties - Complete}
+     inf:                          AddService=WUDFWpdFs,0x000001fa,WUDFWpdFs_ServiceInstall  (wpdfs.inf line 39)
+     dvi:                          Add Service: Modified existing service 'WUDFWpdFs'.
+     inf:                          {Install from INF Section - WUDFWpdFs_ServiceInstall} 21:05:53.990
+     inf:                               Flags         - 0x00100004
+     inf:                          {Install from INF Section - exit(0x00000000)} 21:05:54.077
+     dvi:                     {Install DEVICE exit (0x00000000)}
+     dvi:                     Install Device: Configuring device class. 21:05:54.669
+     dvi:                     Install Device: Configuring device class completed. 21:05:54.755
+     dvi:                     Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:                     Install Device: Starting device 'SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}'. 21:05:55.208
+     dvi:                     Install Device: Starting device completed. 21:06:10.062
+     dvi:                Class installer: Exit
+     dvi:                CoInstaller 1: Enter (Post Processing) 21:06:10.445
+     dvi:                CoInstaller 1: Exit (Post Processing)
+     dvi:           {DIF_INSTALLDEVICE - exit(0x00000000)} 21:06:10.673
+     dvi:           {DIF_NEWDEVICEWIZARD_FINISHINSTALL} 21:06:10.731
+     dvi:                CoInstaller 1: Enter 21:06:10.763
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 21:06:10.823
+     dvi:                Class installer: Exit
+     dvi:           {DIF_NEWDEVICEWIZARD_FINISHINSTALL - exit(0x00000000)} 21:06:18.286
+     dvi:      {Install Device - exit(0x00000000)} 21:06:18.543
+     dvi: {Core Device Install - exit(0x00000000)} 21:06:18.567
+     dvi: {DIF_DESTROYPRIVATEDATA} 21:06:18.602
+     dvi:      CoInstaller 1: Enter 21:06:18.620
+     dvi:      CoInstaller 1: Exit
+     dvi:      Class installer: Enter 21:06:18.667
+     dvi:      Class installer: Exit
+     dvi:      Default installer: Enter 21:06:18.703
+     dvi:      Default installer: Exit
+     dvi: {DIF_DESTROYPRIVATEDATA - exit(0xe000020e)} 21:06:18.736
+<<<  Section end 2026/12/27 21:06:19.292
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup Import Driver Package - C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf]
+>>>  Section start 2026/12/27 21:19:38.100
+      cmd: C:\WINDOWS\System32\spoolsv.exe
+     inf: Provider: Microsoft
+     inf: Class GUID: {4D36E979-E325-11CE-BFC1-08002BE10318}
+     inf: Driver Version: 06/21/2006,10.0.26100.4484
+     inf: Catalog File: prnms009.cat
+     ump: Import flags: 0x0000000D
+     pol: {Driver package policy check} 21:19:40.077
+     pol: {Driver package policy check - exit(0x00000000)} 21:19:40.102
+     sto: {Stage Driver Package: C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 21:19:40.134
+     inf:      Provider       = Microsoft
+     inf:      Class GUID     = {4d36e979-e325-11ce-bfc1-08002be10318}
+     inf:      Class Version  = 4.0
+     inf:      Driver Version = 06/21/2006,10.0.26100.4484
+     inf:      Catalog File   = prnms009.cat
+     inf:      Version Flags  = 0x00000003
+     inf:      {Query Configurability: C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 21:19:40.863
+     inf:           Driver package is fully isolated.
+     inf:           Driver package 'prnms009.Inf' is configurable.
+     inf:      {Query Configurability: exit(0x00000000)} 21:19:41.064
+     flq:      {FILE_QUEUE_COMMIT} 21:19:41.183
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW_devmode_map.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\MPDW_devmode_map.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.cat' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\prnms009.cat'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\prnms009.Inf'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-PDC.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\MPDW-PDC.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-manifest.ini' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\MPDW-manifest.ini'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-pipelineconfig.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\MPDW-pipelineconfig.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-constraints.js' to 'C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\MPDW-constraints.js'.
+     flq:      {FILE_QUEUE_COMMIT - exit(0x00000000)} 21:19:43.386
+     sto:      {DRIVERSTORE IMPORT VALIDATE} 21:19:43.464
+     sig:           Driver package catalog is valid.
+     sig:           {_VERIFY_FILE_SIGNATURE} 21:19:44.938
+     sig:                Key      = prnms009.Inf
+     sig:                FilePath = C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\prnms009.Inf
+     sig:                Catalog  = C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}\prnms009.cat
+     sig:                Success: File is signed in catalog.
+     sig:           {_VERIFY_FILE_SIGNATURE exit(0x00000000)} 21:19:46.572
+     sto:      {DRIVERSTORE IMPORT VALIDATE: exit(0x00000000)} 21:19:46.934
+     sig:      Signer Score  = 0x0D000003 (Inbox)
+     sig:      Signer Name   = Microsoft Windows
+     sto:      {Core Driver Package Import: prnms009.inf_arm64_023db06c1074c092} 21:19:47.572
+     sto:           {DRIVERSTORE IMPORT BEGIN} 21:19:47.595
+     sto:           {DRIVERSTORE IMPORT BEGIN: exit(0x00000000)} 21:19:47.615
+     cpy:           {Copy Directory: C:\WINDOWS\System32\DriverStore\Temp\{7b6894a9-8163-2440-8772-68487630152e}} 21:19:47.637
+     cpy:                Target Path = C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092
+     cpy:           {Copy Directory: exit(0x00000000)} 21:19:47.890
+     idb:           {Register Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092\prnms009.Inf} 21:19:48.383
+     idb:                Created driver package object 'prnms009.inf_arm64_023db06c1074c092' in DRIVERS database node.
+     idb:                Created driver INF file object 'oem0.inf' in DRIVERS database node.
+     idb:                Registered driver package 'prnms009.inf_arm64_023db06c1074c092' with 'oem0.inf'.
+     idb:           {Register Driver Package: exit(0x00000000)} 21:19:48.981
+     idb:           {Publish Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092\prnms009.Inf} 21:19:49.020
+     idb:                Activating driver package 'prnms009.inf_arm64_023db06c1074c092'.
+     cpy:                Published 'prnms009.inf_arm64_023db06c1074c092\prnms009.inf' to 'oem0.inf'.
+     idb:                Indexed 2 device IDs for 'prnms009.inf_arm64_023db06c1074c092'.
+     sto:                Flushed driver database node 'DRIVERS'. Time = 63 ms
+     sto:                Flushed driver database node 'SYSTEM'. Time = 31 ms
+     idb:           {Publish Driver Package: exit(0x00000000)} 21:19:50.070
+     sto:           {DRIVERSTORE IMPORT END} 21:19:50.329
+     dvi:                Flushed all driver package files to disk. Time = 32 ms
+     sig:                Installed catalog 'prnms009.cat' as 'oem0.cat'.
+     sto:           {DRIVERSTORE IMPORT END: exit(0x00000000)} 21:19:51.002
+     sto:      {Core Driver Package Import: exit(0x00000000)} 21:19:51.018
+     sto: {Stage Driver Package: exit(0x00000000)} 21:19:51.123
+<<<  Section end 2026/12/27 21:19:52.047
+<<<  [Exit status: SUCCESS]
+

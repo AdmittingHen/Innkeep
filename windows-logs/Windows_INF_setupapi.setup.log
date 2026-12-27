@@ -1,0 +1,406 @@
+[Device Install Log]
+     OS Version = 10.0.26300
+     Service Pack = 0.0
+     Suite = 0x0100
+     ProductType = 1
+     Architecture = arm64
+
+[BeginLog]
+
+[Boot Session: 2026/12/27 19:22:49.946]
+
+>>>  [Sysprep Specialize - {ad1b9049-5b09-46c1-aa89-01e9d4f792da}]
+>>>  Section start 2026/12/27 19:37:33.575
+     set: System Information:
+     set:      BIOS Release Date: 10/08/2026
+     set:      BIOS Vendor: Ubuntu distribution of EDK II
+     set:      BIOS Version: 2025.11-3ubuntu7.4
+     set:      System Family: Virtual Machine
+     set:      System Manufacturer: Innkeep
+     set:      System Product Name: Innkeep Virtual Machine
+     set:      System SKU: ARM64
+     set:      System Version: 1.0
+     set: Setup Information:
+     set:      Build Branch: 26100.1.arm64fre.ge_release.240331-1435
+     set:      OS Version: 10.0.26100.9457
+     set:      Product Type: Client
+     set:      Edition Type: Professional
+     set: Initialized PnP data. Time = 4531 ms. 19:37:38.621
+     set: Removed non-present devices. Time = 62 ms. 19:37:38.708
+     set: Updated driver package signatures. Time = 719 ms. 19:37:39.439
+     set: Installed devices. Time = 695047 ms. 19:49:14.640
+     set: No device state migrated.
+     set: Cleaned up unneeded PnP data. Time = 1266 ms. 19:49:16.415
+     set: Installed primitive drivers. Time = 5531 ms. 19:49:22.464
+<<<  Section end 2026/12/27 19:49:24.082
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup Update Driver Package Signatures]
+>>>  Section start 2026/12/27 19:37:38.723
+     set: No driver package signatures to update.
+<<<  Section end 2026/12/27 19:37:39.435
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup Plug and Play Device Install]
+>>>  Section start 2026/12/27 19:37:39.455
+!    set: ACPI\QEMU0002\2&DABA3FF&0 -> Configured [null] and unstarted with problem CM_PROB_FAILED_INSTALL (28) [0xC0000490] (ConfigFlags = 0x00000040).
+     set: ACPI\PNP0C02\1 -> Configured [machine.inf:*PNP0C02,NO_DRV_MBRES] (ConfigFlags = 0x00000000).
+     set: PCI\VEN_1B36&DEV_0010&SUBSYS_11001AF4&REV_02\3&11583659&0&08 -> Configured [stornvme.inf:PCI\CC_010802,Stornvme_Inst] and started (ConfigFlags = 0x00000000).
+     set: STORAGE\VOLUME\{F5F60BDA-026D-11F2-8C9F-806E6F6E6963}#0000000000100000 -> Configured [volume.inf:STORAGE\Volume,volume_install.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\VOLMGR\0000 -> Configured [volmgr.inf:ROOT\VOLMGR,Volmgr] and started (ConfigFlags = 0x00040000).
+     set: USB\VID_0627&PID_0002\43 -> Configured [input.inf:USB\Class_03&SubClass_01,HID_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: PCI\VEN_8086&DEV_0D57&SUBSYS_00000000&REV_00\3&11583659&0&00 -> Configured [machine.inf:PCI\CC_0600,NO_DRV] and started (ConfigFlags = 0x00000000).
+     set: ROOT\BASICDISPLAY\0000 -> Configured [basicdisplay.inf:ROOT\BasicDisplay,MSBDD_Fallback] and started (ConfigFlags = 0x00000000).
+     set: STORAGE\VOLUME\{F5F60BDA-026D-11F2-8C9F-806E6F6E6963}#0000000FCA900000 -> Configured [volume.inf:STORAGE\Volume,volume_install.NT] and started (ConfigFlags = 0x00000000).
+     set: SWD\COMPUTER\MFG_INNKEEP&FAM_VIRTUAL_MACHINE&PROD_INNKEEP_VIRTUAL_MACHINE&SKU_ARM64 -> Configured [compdev.inf:COMPUTER\Generic,CompDev_Install] and started (ConfigFlags = 0x00000400).
+     set: USBSTOR\DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0\6&1E087E46&0&INNKEEP0001&0 -> Configured [disk.inf:GenDisk,disk_install.NT] and started (ConfigFlags = 0x00000000).
+     set: HID\VID_0627&PID_0001\6&2E2010AD&0&0000 -> Configured [msmouse.inf:HID_DEVICE_SYSTEM_MOUSE,HID_Mouse_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\VID\0000 -> Configured [wvid.inf:ROOT\VID,Vid_Device_Client.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\INNKEEP_-_ARMV8_(64-BIT)_FAMILY_8_MODEL_D08_REVISION___3\0 -> Configured [cpu.inf:ACPI\Processor,FxPPM_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\INNKEEP_-_ARMV8_(64-BIT)_FAMILY_8_MODEL_D08_REVISION___3\1 -> Configured [cpu.inf:ACPI\Processor,FxPPM_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\INNKEEP_-_ARMV8_(64-BIT)_FAMILY_8_MODEL_D08_REVISION___3\2 -> Configured [cpu.inf:ACPI\Processor,FxPPM_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\INNKEEP_-_ARMV8_(64-BIT)_FAMILY_8_MODEL_D08_REVISION___3\3 -> Configured [cpu.inf:ACPI\Processor,FxPPM_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\COMPOSITEBUS\0000 -> Configured [compositebus.inf:ROOT\CompositeBus,CompositeBus_Device.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\VDRVROOT\0000 -> Configured [vdrvroot.inf:ROOT\vdrvroot,VDRVROOT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\SPACEPORT\0000 -> Configured [spaceport.inf:Root\Spaceport,Spaceport_Install] and started (ConfigFlags = 0x00040000).
+     set: ROOT\KDNIC\0000 -> Awaiting install for incomplete driver configuration (ConfigFlags = 0x00000020).
+     set: USB\VID_46F4&PID_0001\5&111DD99C&0&8 -> Configured [usbstor.inf:USB\Class_08&SubClass_06&Prot_50,USBSTOR_BULK.NT] and started (ConfigFlags = 0x00000000).
+     set: HID\VID_0627&PID_0002\6&C29E897&0&0000 -> Configured [keyboard.inf:HID_DEVICE_SYSTEM_KEYBOARD,HID_Keyboard_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\UMBUS\0000 -> Configured [umbus.inf:root\umbus,UmBusRoot_Device.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\ARM64_HAL\0000 -> Configured [hal.inf:ACPIARM64,ACPI_ARM64_HAL] and started (ConfigFlags = 0x00040000).
+     set: USB\ROOT_HUB30\4&10DC1CB6&0&0 -> Configured [usbhub3.inf:USB\ROOT_HUB30,Generic.Install.NT] and started (ConfigFlags = 0x00000000).
+     set: DISPLAY\DEFAULT_MONITOR\1&8713BCA&0&UID0 -> Configured [monitor.inf:MONITOR\Default_Monitor,NonPnPMonitor.Install] and started (ConfigFlags = 0x00000000).
+     set: STORAGE\VOLUME\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#6&1E087E46&0&INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B} -> Configured [volume.inf:STORAGE\Volume,volume_install.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\PNP0A08\0 -> Configured [pci.inf:*PNP0A08,PCI_ROOT] and started (ConfigFlags = 0x00000000).
+     set: ACPI_HAL\PNP0C08\0 -> Configured [acpi.inf:*PNP0C08,ACPI_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\BASICRENDER\0000 -> Configured [basicrender.inf:ROOT\BasicRender,BasicRender] and started (ConfigFlags = 0x00000000).
+     set: USB\VID_46F4&PID_0001\INNKEEP0001 -> Configured [usbstor.inf:USB\Class_08&SubClass_06&Prot_50,USBSTOR_BULK.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\MSFT0101\0 -> Configured [tpm.inf:ACPI\MSFT0101,Tpm2BaseInstall] and started (ConfigFlags = 0x00000000).
+     set: SCSI\DISK&VEN_NVME&PROD_INNKEEP_NVME_DIS\4&20B130E1&0&000000 -> Configured [disk.inf:GenDisk,disk_install.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\PLUTONQC\0000 -> Configured [PlutonQc.inf:Root\PlutonQc,PlutonQc_Device] and started (ConfigFlags = 0x00000000).
+     set: ROOT\NDISVIRTUALBUS\0000 -> Configured [ndisvirtualbus.inf:ROOT\NdisVirtualBus,NdisVirtualBus_Device.NT] and started (ConfigFlags = 0x00000000).
+     set: ACPI\ARMH0011\0 -> Configured [serpl011.inf:ACPI\ARMH0011,ARMH0011_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: STORAGE\VOLUME\{F5F60BDA-026D-11F2-8C9F-806E6F6E6963}#0000000013D00000 -> Configured [volume.inf:STORAGE\Volume,volume_install.NT] and started (ConfigFlags = 0x00000000).
+     set: USBSTOR\CDROM&VEN_INNKEEP&PROD_VIRTUAL_DVD-ROM&REV_1.0\INNKEEP0001&0 -> Configured [cdrom.inf:GenCdRom,cdrom_install] and started (ConfigFlags = 0x00000000).
+     set: ROOT\MSSMBIOS\0000 -> Configured [mssmbios.inf:ROOT\mssmbios,MSSMBIOS_DRV] and started (ConfigFlags = 0x00000000).
+     set: PCI\VEN_1B36&DEV_000D&SUBSYS_11001AF4&REV_01\3&11583659&0&10 -> Configured [usbxhci.inf:PCI\CC_0C0330,Generic.Install.NT] and started (ConfigFlags = 0x00000000).
+     set: USB\VID_0627&PID_0001\42 -> Configured [input.inf:USB\Class_03,HID_Inst.NT] and started (ConfigFlags = 0x00000000).
+     set: ROOT\SYSTEM\0000 -> Configured [swenum.inf:ROOT\SWENUM,SWENUM] and started (ConfigFlags = 0x00000000).
+     set: ROOT\RDPBUS\0000 -> Configured [rdpbus.inf:ROOT\RDPBUS,RDPBUS] and started (ConfigFlags = 0x00000000).
+     set: STORAGE\VOLUME\{F5F60BDA-026D-11F2-8C9F-806E6F6E6963}#0000000012D00000 -> Configured [volume.inf:STORAGE\Volume,volume_install.NT] and started (ConfigFlags = 0x00000000).
+     set: Waiting for system services to start... 19:37:40.352
+     set: Completed waiting for system services to start. 19:41:35.237
+     set: DeviceInstall service already running. 19:41:35.942
+     set: Waiting for pending device installs... 19:41:36.083
+     set: Completed pending device installs. 19:49:12.478
+     set: SWD\PRINTENUM\PRINTQUEUES -> Configured [printqueue.inf:PRINTENUM\LocalPrintQueue,NO_DRV_LOCAL] and started (ConfigFlags = 0x00000000).
+     set: SWD\DRIVERENUM\{96BEDF2C-18CB-4A15-B821-5E95ED0FEA61}#VOCAEFFECTPACK&1&14B536D1&0 -> Configured [c_swcomponent.inf:SWC\Generic,SoftwareComponent] and started (ConfigFlags = 0x00000000).
+     set: ROOT\KDNIC\0000 -> Configured [kdnic.inf:root\kdnic,KdNic.ndi] and started (ConfigFlags = 0x00000000).
+     set: SWD\RADIO\{3DB5895D-CC28-44B3-AD3D-6F01A782B8D2} -> Configured [c_swdevice.inf:SWD\GenericRaw,SoftwareDevice] and started (ConfigFlags = 0x00000000).
+     set: SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#6&1E087E46&0&INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B} -> Installed [wpdfs.inf] and started (ConfigFlags = 0x00000000).
+     set: SWD\MMDEVAPI\MICROSOFTGSWAVETABLESYNTH -> Configured [c_swdevice.inf:SWD\GenericRaw,SoftwareDevice] and started (ConfigFlags = 0x00000000).
+     set: Devices pre-configured: 44 (34 internal, 10 external)
+     set: Devices pre-installed: 0
+     set: Devices need install: 2 (2 internal, 0 external)
+     set: Devices configured: 5 (5 internal, 0 external)
+     set: Devices installed: 1 (0 internal, 1 external)
+     set: Devices non-present: 0
+<<<  Section end 2026/12/27 19:49:14.373
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup online Device Install (Hardware initiated) - SWD\COMPUTER\MFG_Innkeep&FAM_Virtual_Machine&PROD_Innkeep_Virtual_Machine&SKU_ARM64]
+>>>  Section start 2026/12/27 19:41:40.366
+     ump: Install needed due to device needing additional installation
+     utl: {Select Drivers - SWD\COMPUTER\MFG_Innkeep&FAM_Virtual_Machine&PROD_Innkeep_Virtual_Machine&SKU_ARM64} 19:41:59.401
+     utl:      Driver Node:
+     utl:           Status         - Selected | Installed
+     utl:           Driver INF     - compdev.inf (C:\WINDOWS\System32\DriverStore\FileRepository\compdev.inf_arm64_a2d4babcaa42ee03\compdev.inf)
+     utl:           Class GUID     - {4d36e966-e325-11ce-bfc1-08002be10318}
+     utl:           Driver Version - 06/21/2006,10.0.26100.1
+     utl:           Configuration  - COMPUTER\Generic [CompDev_Install]
+     utl:           Driver Rank    - 00002000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl:      Driver Extension Node:
+     utl:           Status         - Selected
+     utl:           Driver INF     - VocaEffectPack-Extension.inf (C:\WINDOWS\System32\DriverStore\FileRepository\vocaeffectpack-extension.inf_arm64_d90c31bf98fa7b35\vocaeffectpack-extension.inf)
+     utl:           Class GUID     - {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+     utl:           Extension ID   - {96bedf2c-18cb-4a15-b821-5e95ed0fea61}
+     utl:           Driver Version - 06/21/2006,10.0.26100.8524
+     utl:           Configuration  - COMPUTER\Generic
+     utl:           Driver Rank    - 00FF2000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl:      Driver Node:
+     utl:           Status         - Outranked
+     utl:           Driver INF     - c_swdevice.inf (C:\WINDOWS\System32\DriverStore\FileRepository\c_swdevice.inf_arm64_48e2537252733bf7\c_swdevice.inf)
+     utl:           Class GUID     - {62f9c741-b25a-46ce-b54c-9bccce08b6f2}
+     utl:           Driver Version - 06/21/2006,10.0.26100.1
+     utl:           Configuration  - SWD\GenericRaw [SoftwareDevice]
+     utl:           Driver Rank    - 00FF3001
+     utl:           Signer Score   - Inbox (0D000003)
+     utl: {Select Drivers - exit(0x00000000} 19:42:33.559
+     dvi: Install flags: 0x00010020
+     dvi: Waiting for previous device install to complete. 19:42:39.615
+     dvi: {Core Device Install} 19:43:22.711
+     dvi:      {Configure Device - SWD\COMPUTER\MFG_Innkeep&FAM_Virtual_Machine&PROD_Innkeep_Virtual_Machine&SKU_ARM64} 19:43:26.835
+     dvi:           Device Status: 0x0180200a
+     dvi:           Config Flags: 0x00000400
+     dvi:           Parent Device: HTREE\ROOT\0
+     sto:           {Configure Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\compdev.inf_arm64_a2d4babcaa42ee03\compdev.inf} 19:43:31.057
+     sto:                Source Filter  = COMPUTER\Generic
+     inf:                Config Options = IsolationCompat
+     inf:                Class GUID     = {4d36e966-e325-11ce-bfc1-08002be10318}
+     inf:                Class Options  = Configurable BootCritical
+     inf:                {Configure Driver: Computer Device}
+     inf:                     Section Name = CompDev_Install
+     inf:                     Hardware Id  = COMPUTER\Generic
+     inf:                     {Configure Driver Configuration: CompDev_Install}
+     inf:                          Service Name  = <none>
+     inf:                          Config Flags  = 0x00000000
+     inf:                     {Configure Driver Configuration: exit(0x00000000)}
+     inf:                {Configure Driver: exit(0x00000000)}
+     flq:                {FILE_QUEUE_COMMIT} 19:43:41.432
+     flq:                {FILE_QUEUE_COMMIT - exit(0x00000000)} 19:43:41.753
+     sto:                Driver configuration complete.
+     sto:           {Configure Driver Package: exit(0x00000000)} 19:43:43.248
+     sto:           {Configure Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\vocaeffectpack-extension.inf_arm64_d90c31bf98fa7b35\vocaeffectpack-extension.inf} 19:43:43.698
+     sto:                Source Filter  = COMPUTER\Generic
+     inf:                Config Options = IsolationCompat
+     inf:                Class GUID     = {e2f84ce7-8efa-411c-aa69-97454ca4cb57}
+     inf:                Class Options  = Configurable
+     inf:                {Configure Driver: Microsoft Voice Clarity Effect Pack}
+     inf:                     Section Name = VocaExtension_Install
+     inf:                     Hardware Id  = COMPUTER\Generic
+     inf:                     {Configure Driver Configuration: VocaExtension_Install}
+     inf:                          No associated service.
+     inf:                          {Add Component: VocaEffectPack}
+     inf:                               Component Ids = SWC\VEN_MSFT&AUDIO_EFFECTPACK_VOICECLARITY
+     inf:                          {Add Component: exit(0x00000000)}
+     inf:                          Config Flags  = 0x00000000
+     inf:                     {Configure Driver Configuration: exit(0x00000000)}
+     inf:                {Configure Driver: exit(0x00000000)}
+     flq:                {FILE_QUEUE_COMMIT} 19:43:51.951
+     flq:                {FILE_QUEUE_COMMIT - exit(0x00000000)} 19:43:52.777
+     sto:                Driver configuration complete.
+     sto:           {Configure Driver Package: exit(0x00000000)} 19:43:53.344
+     dvi:           Install Device: Configuring device. 19:43:54.416
+     dvi:                Configuration: compdev.inf:COMPUTER\Generic,CompDev_Install
+     dvi:                Configuration: VocaEffectPack-Extension.inf:COMPUTER\Generic,*
+     dvi:           Install Device: Configuring device completed. 19:43:56.535
+     dvi:           Device Status: 0x0180200a
+     dvi:           Install Device: Removing device 'SWD\COMPUTER\MFG_INNKEEP&FAM_VIRTUAL_MACHINE&PROD_INNKEEP_VIRTUAL_MACHINE&SKU_ARM64' and sub-tree. 19:43:58.296
+     dvi:           Install Device: Removing device sub-tree completed. 19:43:58.787
+     dvi:           Install Device: Restarting device. 19:44:00.359
+     dvi:           Install Device: Restarting device completed. 19:44:01.534
+     dvi:      {Configure Device - exit(0x00000000)} 19:44:02.324
+     dvi: {Core Device Install - exit(0x00000000)} 19:44:03.339
+<<<  Section end 2026/12/27 19:44:05.771
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup online Device Install (Hardware initiated) - ROOT\KDNIC\0000]
+>>>  Section start 2026/12/27 19:41:41.475
+     ump: Install needed due to device having problem code CM_PROB_REINSTALL
+     utl: {Select Drivers - ROOT\KDNIC\0000} 19:42:02.382
+     utl:      Driver Node:
+     utl:           Status         - Selected
+     utl:           Driver INF     - kdnic.inf (C:\WINDOWS\System32\DriverStore\FileRepository\kdnic.inf_arm64_8ca65c397727ba94\kdnic.inf)
+     utl:           Class GUID     - {4d36e972-e325-11ce-bfc1-08002be10318}
+     utl:           Driver Version - 06/21/2006,10.0.26100.8521
+     utl:           Configuration  - root\kdnic
+     utl:           Driver Rank    - 00FF0000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl: {Select Drivers - exit(0x00000000} 19:42:13.517
+     dvi: Install flags: 0x00010020
+     dvi: {Core Device Install} 19:42:18.138
+     dvi:      {Configure Device - ROOT\KDNIC\0000} 19:42:20.868
+     dvi:           Device Status: 0x01802401 [0x12 - 0xc0000493]
+     dvi:           Config Flags: 0x00000020
+     dvi:           Parent Device: HTREE\ROOT\0
+     sto:           {Configure Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\kdnic.inf_arm64_8ca65c397727ba94\kdnic.inf} 19:42:24.959
+     sto:                Source Filter  = root\kdnic
+     inf:                Config Options = IsolationCompat
+     inf:                Class GUID     = {4d36e972-e325-11ce-bfc1-08002be10318}
+     inf:                Class Options  = Configurable
+     dvi:                {Configure Device: ROOT\KDNIC\0000} 19:42:38.947
+     dvi:                     Device Instance Id = ROOT\KDNIC\0000
+     dvi:                     Updating existing device instance.
+     dvi:                {Configure Device: exit(0x00000000)} 19:42:40.657
+     inf:                {Configure Driver: Microsoft Kernel Debug Network Adapter}
+     inf:                     Section Name = KdNic.ndi
+     inf:                     {Add Service: kdnic}
+     inf:                          Flags         = 0x2
+     inf:                          Start Type    = 3
+     inf:                          Service Type  = 1
+     inf:                          Error Control = 1
+     inf:                          Image Path    = \SystemRoot\System32\drivers\kdnic.sys
+     inf:                          Display Name  = Microsoft Kernel Debug Network Miniport
+     inf:                          Group         = NDIS
+     inf:                          Created new service 'kdnic'.
+     inf:                     {Add Service: exit(0x00000000)}
+     inf:                     Hardware Id  = root\kdnic
+     inf:                     {Configure Driver Configuration: KdNic.ndi}
+     inf:                          Service Name  = kdnic
+     inf:                          Config Flags  = 0x00000000
+     inf:                     {Configure Driver Configuration: exit(0x00000000)}
+     inf:                {Configure Driver: exit(0x00000000)}
+     flq:                {FILE_QUEUE_COMMIT} 19:43:03.347
+     flq:                     Hardlinking 'C:\WINDOWS\System32\DriverStore\FileRepository\kdnic.inf_arm64_8ca65c397727ba94\kdnic.sys' to 'C:\WINDOWS\System32\drivers\kdnic.sys'.
+     flq:                {FILE_QUEUE_COMMIT - exit(0x00000000)} 19:43:09.203
+     sto:                Driver configuration complete.
+     dvi:                Existing files modified, may need to restart related services.
+     sto:           {Configure Driver Package: exit(0x00000bc3)} 19:43:10.793
+     dvi:           Restart required for any devices using this driver.
+     dvi:           Install Device: Configuring device. 19:43:11.323
+     dvi:                Configuration: kdnic.inf:root\kdnic,*
+     dvi:           Install Device: Configuring device completed. 19:43:14.246
+     dvi:           Device Status: 0x01802001
+     dvi:           {Restarting Devices} 19:43:14.871
+     dvi:                Start: ROOT\KDNIC\0000
+!    dvi:                Device 'ROOT\KDNIC\0000' pending start: Device has problem: 0x38 (CM_PROB_NEED_CLASS_CONFIG), problem status: 0x00000000.
+     dvi:           {Restarting Devices exit} 19:43:18.777
+     dvi:      {Configure Device - exit(0x00000000)} 19:43:20.123
+     dvi: {Core Device Install - exit(0x00000000)} 19:43:22.488
+     dvi: Waiting for device post-install to complete. 19:43:25.180
+     dvi: Device post-install completed. 19:44:24.047
+     dvi: Device Status: 0x4180200b
+<<<  Section end 2026/12/27 19:44:26.124
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup online Device Install (Hardware initiated) - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#6&1e087e46&0&INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}]
+>>>  Section start 2026/12/27 19:41:45.120
+     ump: Install needed due to device having problem code CM_PROB_NOT_CONFIGURED
+     utl: {Select Drivers - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#6&1e087e46&0&INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}} 19:42:05.515
+     utl:      Driver Node:
+     utl:           Status         - Selected
+     utl:           Driver INF     - wpdfs.inf (C:\WINDOWS\System32\DriverStore\FileRepository\wpdfs.inf_arm64_30eca7276bdbaa0b\wpdfs.inf)
+     utl:           Class GUID     - {eec5ad98-8080-425f-922a-dabf3de3f69a}
+     utl:           Driver Version - 06/21/2006,10.0.26100.5074
+     utl:           Configuration  - wpdbusenum\fs
+     utl:           Driver Rank    - 00FF2000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl: {Select Drivers - exit(0x00000000} 19:42:15.950
+!    dvi: Device class {eec5ad98-8080-425f-922a-dabf3de3f69a} is not configurable.
+     dvi: Install flags: 0x00010020
+     dvi: Searching for compatible ID(s):
+     dvi:      wpdbusenum\fs
+     dvi:      swd\generic
+     dvi: Class GUID of device changed to: {eec5ad98-8080-425f-922a-dabf3de3f69a}.
+     dvi: Waiting for previous device install to complete. 19:42:42.811
+     dvi: Waiting for previous device install to complete. 19:43:43.076
+     ndv: {Core Device Install} 19:44:03.510
+     dvi:      {Install Device - SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#6&1E087E46&0&INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}} 19:44:05.636
+     dvi:           Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:           Parent Device: STORAGE\Volume\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#6&1e087e46&0&INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}
+     dvi:           {DIF_ALLOW_INSTALL} 19:44:09.804
+     dvi:                Using exported function 'WpdClassInstaller' in module 'C:\WINDOWS\system32\wpd_ci.dll'.
+     dvi:                Class installer == wpd_ci.dll,WpdClassInstaller
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoinstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoinstaller.dll
+     dvi:                CoInstaller 1: Enter 19:44:19.862
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 19:44:20.095
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 19:44:25.107
+     dvi:                Default installer: Exit
+     dvi:           {DIF_ALLOW_INSTALL - exit(0xe000020e)} 19:44:25.383
+     dvi:           {DIF_INSTALLDEVICEFILES} 19:44:25.562
+     dvi:                CoInstaller 1: Enter 19:44:26.012
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 19:44:26.641
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 19:44:27.661
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLDEVICEFILES - exit(0x00000000)} 19:44:29.588
+     dvi:           {_SCAN_FILE_QUEUE} 19:44:29.679
+     dvi:           {_SCAN_FILE_QUEUE - exit(0x00000000)} 19:44:30.260
+     flq:           {FILE_QUEUE_COMMIT} 19:44:30.448
+     flq:                Hardlinking 'C:\WINDOWS\System32\DriverStore\FileRepository\wpdfs.inf_arm64_30eca7276bdbaa0b\WpdFs.dll' to 'C:\WINDOWS\system32\DRIVERS\UMDF\WpdFs.dll'.
+     flq:           {FILE_QUEUE_COMMIT - exit(0x00000000)} 19:44:34.279
+     dvi:           {_SCAN_FILE_QUEUE} 19:44:35.272
+     dvi:           {_SCAN_FILE_QUEUE - exit(0x00000000)} 19:44:35.471
+     dvi:           {DIF_REGISTER_COINSTALLERS} 19:44:35.587
+     dvi:                Reset Device: Resetting device configuration. 19:44:35.839
+     dvi:                Reset Device: Resetting device configuration completed. 19:44:35.974
+     dvi:                CoInstaller 1: Enter 19:44:36.058
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 19:44:36.185
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 19:44:37.159
+     inf:                     {Install from INF Section - Basic_Install.CoInstallers} 19:44:37.985
+     inf:                          Flags         - 0x001001ee
+     inf:                     {Install from INF Section - exit(0x00000000)} 19:44:40.078
+     dvi:                     {DIF_DESTROYPRIVATEDATA} 19:44:40.413
+     dvi:                          CoInstaller 1: Enter 19:44:40.716
+     dvi:                          CoInstaller 1: Exit
+     dvi:                          Class installer: Enter 19:44:40.990
+     dvi:                          Class installer: Exit
+     dvi:                          Default installer: Enter 19:44:41.420
+     dvi:                          Default installer: Exit
+     dvi:                     {DIF_DESTROYPRIVATEDATA - exit(0xe000020e)} 19:44:41.615
+     dvi:                Default installer: Exit
+     dvi:           {DIF_REGISTER_COINSTALLERS - exit(0x00000000)} 19:44:42.092
+     dvi:           {DIF_INSTALLINTERFACES} 19:44:42.402
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoInstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoInstaller.dll
+     dvi:                CoInstaller 1: Enter 19:44:43.179
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 19:44:44.187
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 19:44:44.616
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLINTERFACES - exit(0x00000000)} 19:44:46.582
+     dvi:           {DIF_INSTALLDEVICE} 19:44:46.700
+     dvi:                CoInstaller 1: Enter 19:44:46.775
+     inf:                     {Install from INF Section - WpdFs_Install} 19:44:50.979
+     inf:                          Flags         - 0x00000004
+     inf:                     {Install from INF Section - exit(0x00000000)} 19:44:51.162
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 19:44:52.797
+     dvi:                     {Install DEVICE}
+     inf:                          {Install from INF Section - Basic_Install} 19:44:54.709
+     inf:                               Flags         - 0x001005ee
+     inf:                          {Install from INF Section - exit(0x00000000)} 19:44:55.992
+     inf:                          {Install from INF Section - Basic_Install.Hw} 19:44:56.198
+     inf:                               Flags         - 0x00100004
+     inf:                          {Install from INF Section - exit(0x00000000)} 19:44:56.404
+     dvi:                          {Writing Device Properties}
+     dvi:                               Strong Name=wpdfs.inf:0c0663c081fd6f5b:Basic_Install:10.0.26100.5074:wpdbusenum\fs
+     dvi:                          {Writing Device Properties - Complete}
+     inf:                          AddService=WUDFWpdFs,0x000001fa,WUDFWpdFs_ServiceInstall  (wpdfs.inf line 39)
+     dvi:                          Add Service: Created service 'WUDFWpdFs'.
+     inf:                          {Install from INF Section - WUDFWpdFs_ServiceInstall} 19:45:04.832
+     inf:                               Flags         - 0x00100004
+     inf:                          {Install from INF Section - exit(0x00000000)} 19:45:05.752
+     dvi:                     {Install DEVICE exit (0x00000000)}
+     dvi:                     Install Device: Configuring device class. 19:45:08.728
+     dvi:                     Install Device: Configuring device class completed. 19:45:08.988
+     dvi:                     Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:                     Install Device: Starting device 'SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#6&1E087E46&0&INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}'. 19:45:09.720
+     dvi:                     Install Device: Starting device completed. 19:45:57.030
+     dvi:                Class installer: Exit
+     dvi:                CoInstaller 1: Enter (Post Processing) 19:46:02.284
+     dvi:                CoInstaller 1: Exit (Post Processing)
+     dvi:           {DIF_INSTALLDEVICE - exit(0x00000000)} 19:46:04.159
+     dvi:           {DIF_NEWDEVICEWIZARD_FINISHINSTALL} 19:46:04.943
+     dvi:                CoInstaller 1: Enter 19:46:05.550
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 19:46:07.582
+     dvi:                Class installer: Exit
+     dvi:           {DIF_NEWDEVICEWIZARD_FINISHINSTALL - exit(0x00000000)} 19:48:33.907
+     dvi:      {Install Device - exit(0x00000000)} 19:48:39.321
+     dvi: {Core Device Install - exit(0x00000000)} 19:48:40.735
+     dvi: {DIF_DESTROYPRIVATEDATA} 19:48:41.998
+     dvi:      CoInstaller 1: Enter 19:48:43.100
+     dvi:      CoInstaller 1: Exit
+     dvi:      Class installer: Enter 19:48:46.189
+     dvi:      Class installer: Exit
+     dvi:      Default installer: Enter 19:48:52.666
+     dvi:      Default installer: Exit
+     dvi: {DIF_DESTROYPRIVATEDATA - exit(0xe000020e)} 19:48:55.728
+<<<  Section end 2026/12/27 19:49:10.542
+<<<  [Exit status: SUCCESS]
+

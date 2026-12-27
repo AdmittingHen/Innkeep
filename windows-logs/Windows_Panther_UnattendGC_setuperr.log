@@ -1,0 +1,18 @@
+﻿2026-12-27 20:46:40, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-27 20:52:31, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-27 20:52:45, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-27 20:53:21, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-27 20:54:49, Error                        [msoobe.exe] Failed to wait for service netprofm to enter state SERVICE_RUNNING [0x8007041D]
+2026-12-27 20:54:49, Error                        [msoobe.exe] TASK: End failed running task WaitForService with hr=0x8007041D.
+2026-12-27 20:55:08, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-27 20:56:17, Error                        [msoobe.exe] Failed to wait for service Schedule to enter state SERVICE_RUNNING [0x8007041D]
+2026-12-27 20:56:17, Error                        [msoobe.exe] Failed to wait for service Schedule to enter state SERVICE_RUNNING [0x8007041D]
+2026-12-27 20:56:26, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-27 20:58:43, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
