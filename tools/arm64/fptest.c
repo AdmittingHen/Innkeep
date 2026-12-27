@@ -179,6 +179,10 @@ __attribute__((noinline)) static void intrinsics(u64 r1, u64 r2) {
 #define SIMD_OP(insn, A, B, C) do { uint8x16_t r_ = C; u64 f_; \
     __asm__ volatile("msr fpsr, xzr\n\t" insn "\n\tmrs %1, fpsr" : "+w"(r_), "=r"(f_) : "w"(A), "w"(B) : "v16", "v17", "v18", "v19", "v20"); \
     mixv(r_); mix(f_); } while (0)
+/* The same, with B in v0-v15 (by-element forms on 16-bit lanes). */
+#define SIMD_OPX(insn, A, B, C) do { uint8x16_t r_ = C; u64 f_; \
+    __asm__ volatile(".arch_extension rdm\n\tmsr fpsr, xzr\n\t" insn "\n\tmrs %1, fpsr" : "+w"(r_), "=r"(f_) : "w"(A), "x"(B) : "v16", "v17", "v18", "v19", "v20"); \
+    mixv(r_); mix(f_); } while (0)
 static void mixv(uint8x16_t v) { mix(vgetq_lane_u64(vreinterpretq_u64_u8(v), 0)); mix(vgetq_lane_u64(vreinterpretq_u64_u8(v), 1)); }
 static uint8x16_t pick_v(void) {
     static const u64 special[] = {0, ~0ul, 0x8000000000000000ul, 0x7FFFFFFFFFFFFFFFul, 0x8080808080808080ul,
@@ -590,6 +594,34 @@ __attribute__((noinline)) static void simd_ops(void) {
     SIMD_OP("subhn %0.2s, %2.2d, %3.2d", ia, ib, ic);
     SIMD_OP("raddhn %0.8b, %2.8h, %3.8h", ia, ib, ic);
     SIMD_OP("sqdmull %0.4s, %2.4h, %3.4h", ia, ib, ic);
+    /* Saturating doubling multiplies, high half (Windows' codecs use the
+       by-element forms), and the ARMv8.1 RDM accumulating ones. */
+    SIMD_OP("sqdmulh %0.8h, %2.8h, %3.8h", ia, ib, ic);
+    SIMD_OP("sqdmulh %0.2s, %2.2s, %3.2s", ia, ib, ic);
+    SIMD_OP("sqrdmulh %0.4h, %2.4h, %3.4h", ia, ib, ic);
+    SIMD_OP("sqrdmulh %0.4s, %2.4s, %3.4s", ia, ib, ic);
+    SIMD_OP("sqdmulh %h0, %h2, %h3", ia, ib, ic);
+    SIMD_OP("sqrdmulh %s0, %s2, %s3", ia, ib, ic);
+    SIMD_OPX("sqrdmulh %0.8h, %2.8h, %3.h[2]", ia, ib, ic);
+    SIMD_OPX("sqdmulh %0.4h, %2.4h, %3.h[7]", ia, ib, ic);
+    SIMD_OPX("sqrdmulh %0.4s, %2.4s, %3.s[3]", ia, ib, ic);
+    SIMD_OPX("sqdmulh %0.2s, %2.2s, %3.s[1]", ia, ib, ic);
+    SIMD_OPX("sqrdmulh %h0, %h2, %3.h[5]", ia, ib, ic);
+    SIMD_OPX("sqdmulh %s0, %s2, %3.s[2]", ia, ib, ic);
+    SIMD_OPX("sqdmull %0.4s, %2.4h, %3.h[3]", ia, ib, ic);
+    SIMD_OPX("sqdmull2 %0.2d, %2.4s, %3.s[1]", ia, ib, ic);
+    SIMD_OPX("sqdmlal %0.4s, %2.4h, %3.h[6]", ia, ib, ic);
+    SIMD_OPX("sqdmlal2 %0.4s, %2.8h, %3.h[1]", ia, ib, ic);
+    SIMD_OPX("sqdmlsl %0.2d, %2.2s, %3.s[0]", ia, ib, ic);
+    SIMD_OPX("sqdmlsl2 %0.2d, %2.4s, %3.s[3]", ia, ib, ic);
+    SIMD_OPX("sqdmull %s0, %h2, %3.h[4]", ia, ib, ic);
+    SIMD_OPX("sqdmlal %d0, %s2, %3.s[1]", ia, ib, ic);
+    SIMD_OPX("sqrdmlah %0.8h, %2.8h, %3.8h", ia, ib, ic);
+    SIMD_OPX("sqrdmlsh %0.2s, %2.2s, %3.2s", ia, ib, ic);
+    SIMD_OPX("sqrdmlah %h0, %h2, %h3", ia, ib, ic);
+    SIMD_OPX("sqrdmlah %0.4s, %2.4s, %3.s[2]", ia, ib, ic);
+    SIMD_OPX("sqrdmlsh %0.4h, %2.4h, %3.h[7]", ia, ib, ic);
+    SIMD_OPX("sqrdmlsh %s0, %s2, %3.s[0]", ia, ib, ic);
     SIMD_OP("pmull %0.8h, %2.8b, %3.8b", ia, ib, ic);
     SIMD_OP("addhn2 %0.16b, %2.8h, %3.8h", ia, ib, ic);
     SIMD_OP("subhn2 %0.4s, %2.2d, %3.2d", ia, ib, ic);

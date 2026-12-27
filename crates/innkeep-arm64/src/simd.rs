@@ -1100,6 +1100,9 @@ impl Cpu {
         if i & 0x9F00_0400 == 0x0F00_0000 || i & 0xDF00_0400 == 0x5F00_0000 {
             return self.simd_by_element(i, scalar);
         }
+        if i & 0x9F20_8400 == 0x0E00_8400 || i & 0xDF20_8400 == 0x5E00_8400 {
+            return self.simd_three_same_extra(i, scalar);
+        }
         undef()
     }
 

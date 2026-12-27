@@ -1298,8 +1298,8 @@ impl Cpu {
             // EL0/EL1 AArch64, FP and AdvSIMD, and with a GICv3 its system
             // register interface.
             reg::ID_AA64PFR0_EL1 => 0x0000_0011 | u64::from(self.irq.sysreg_interface()) << 24,
-            // ARMv8.1 atomics (LSE) and CRC32.
-            reg::ID_AA64ISAR0_EL1 => 0x0021_0000,
+            // ARMv8.1 atomics (LSE), CRC32 and RDM (SQRDMLAH/SQRDMLSH).
+            reg::ID_AA64ISAR0_EL1 => 0x1021_0000,
             // LDAPR (RCPC).
             reg::ID_AA64ISAR1_EL1 => 0x0010_0000,
             reg::FPCR => self.fpcr,

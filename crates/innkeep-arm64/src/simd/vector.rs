@@ -34,6 +34,39 @@ fn sat_unsigned(v: i128, esize: u32) -> u64 {
     v.clamp(0, max) as u64
 }
 
+/// The saturating doubling multiplies' high half: SQDMULH, SQRDMULH (with
+/// `round`), and SQRDMLAH / SQRDMLSH (`acc` added or taken away first, at
+/// double width). Inputs are lanes of `esize` bits.
+fn sqdmulh(a: u64, b: u64, esize: u32, round: bool, acc: Option<(u64, bool)>) -> u64 {
+    let (a, b) = (sext_e(a, esize) as i128, sext_e(b, esize) as i128);
+    let mut p = 2 * a * b;
+    if let Some((acc, sub)) = acc {
+        let acc = (sext_e(acc, esize) as i128) << esize;
+        p = if sub { acc - p } else { acc + p };
+    }
+    if round {
+        p += 1i128 << (esize - 1);
+    }
+    sat_signed(p >> esize, esize)
+}
+
+/// SQDMULL / SQDMLAL / SQDMLSL on one lane: 2ab saturated to double
+/// width, then added to or taken from `acc` with saturation.
+fn sqdmull(a: u64, b: u64, esize: u32, acc: Option<(u64, bool)>) -> u64 {
+    let wide = esize * 2;
+    let p = sat_signed(
+        2 * (sext_e(a, esize) as i128) * (sext_e(b, esize) as i128),
+        wide,
+    );
+    match acc {
+        None => p,
+        Some((acc, sub)) => {
+            let (acc, p) = (sext_e(acc, wide) as i128, sext_e(p, wide) as i128);
+            sat_signed(if sub { acc - p } else { acc + p }, wide)
+        }
+    }
+}
+
 fn all(esize: u32, b: bool) -> u64 {
     if b {
         ones(esize)
@@ -217,6 +250,8 @@ impl Cpu {
                 0b10100 => ext(a).max(ext(b)) as u64,
                 0b10101 => ext(a).min(ext(b)) as u64,
                 0b10111 if !u => a.wrapping_add(b),
+                // SQDMULH / SQRDMULH.
+                0b10110 if esize == 16 || esize == 32 => sqdmulh(a, b, esize, u, None),
                 _ => return undef(),
             } & ones(esize);
         }
@@ -953,7 +988,8 @@ impl Cpu {
             self.lanes_map(rd, q, esize, lanes, |e| out[e]);
             return Ok(());
         }
-        if scalar {
+        let sq = matches!(opcode, 0b1100 | 0b1101 | 0b1111 | 0b0011 | 0b0111 | 0b1011);
+        if scalar && !sq {
             return undef();
         }
         let (rm, index) = match size {
@@ -1003,8 +1039,74 @@ impl Cpu {
                         & ones(wide)
                 });
             }
+            // SQDMULH, SQRDMULH (U=0); SQRDMLAH (0b1101, U=1), SQRDMLSH
+            // (0b1111, U=1).
+            0b1100 | 0b1101 | 0b1111 => {
+                let (round, acc) = match (opcode, u) {
+                    (0b1100, false) => (false, None),
+                    (0b1101, false) => (true, None),
+                    (0b1101, true) => (true, Some(false)),
+                    (0b1111, true) => (true, Some(true)),
+                    _ => return undef(),
+                };
+                let lanes = if scalar {
+                    1
+                } else {
+                    (if q { 128 } else { 64 } / esize) as usize
+                };
+                self.lanes_map(rd, q, esize, lanes, |e| {
+                    let acc = acc.map(|sub| (elem(d, esize, e), sub));
+                    sqdmulh(elem(n, esize, e), y, esize, round, acc)
+                });
+            }
+            // SQDMULL, SQDMLAL, SQDMLSL (by element), Q=1 for the "2" forms.
+            0b1011 | 0b0011 | 0b0111 => {
+                if u {
+                    return undef();
+                }
+                let wide = esize * 2;
+                let acc = match opcode {
+                    0b1011 => None,
+                    0b0011 => Some(false),
+                    _ => Some(true),
+                };
+                let (lanes, src) = if scalar {
+                    (1, n)
+                } else {
+                    ((64 / esize) as usize, if q { n >> 64 } else { n })
+                };
+                self.lanes_map(rd, !scalar, wide, lanes, |e| {
+                    let acc = acc.map(|sub| (elem(d, wide, e), sub));
+                    sqdmull(elem(src, esize, e), y, esize, acc)
+                });
+            }
             _ => return undef(),
         }
+        Ok(())
+    }
+
+    /// The "three same extra" group: SQRDMLAH and SQRDMLSH (ARMv8.1 RDM),
+    /// vector and scalar.
+    pub(crate) fn simd_three_same_extra(&mut self, i: u32, scalar: bool) -> Exec {
+        let q = bit(i, 30) == 1;
+        let u = bit(i, 29) == 1;
+        let size = bits(i, 23, 22);
+        let opcode = bits(i, 14, 11);
+        if !u || !(size == 1 || size == 2) || opcode > 1 {
+            return undef();
+        }
+        let (rd, rn, rm) = (bits(i, 4, 0), bits(i, 9, 5), bits(i, 20, 16));
+        let (n, m, d) = (self.vreg(rn), self.vreg(rm), self.vreg(rd));
+        let (esize, lanes) = shape(q, size, scalar);
+        self.lanes_map(rd, q, esize, lanes, |e| {
+            sqdmulh(
+                elem(n, esize, e),
+                elem(m, esize, e),
+                esize,
+                true,
+                Some((elem(d, esize, e), opcode == 1)),
+            )
+        });
         Ok(())
     }
 }
