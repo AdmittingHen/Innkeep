@@ -170,6 +170,11 @@ impl Bus {
             .is_some_and(|f| f.load(Ordering::Relaxed))
     }
 
+    /// Makes every CPU drop (and check) its fast TLB at its next block.
+    pub fn bump_ftlb_epoch(&self) {
+        self.ftlb_epoch.fetch_add(1, Ordering::AcqRel);
+    }
+
     pub fn ftlb_epoch(&self) -> u64 {
         self.ftlb_epoch.load(Ordering::Relaxed)
     }

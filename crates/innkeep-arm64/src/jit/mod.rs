@@ -146,7 +146,7 @@ impl Cpu {
             let epoch = self.bus.ftlb_epoch();
             if epoch != self.ftlb_seen {
                 self.ftlb_seen = epoch;
-                self.flush_fast();
+                self.flush_fast_checked();
             }
             let site = std::mem::take(&mut self.exit_site);
             if look && self.daif & (1 << 7) == 0 && self.irq_signalled() {

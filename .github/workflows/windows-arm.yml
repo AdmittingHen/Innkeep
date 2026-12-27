@@ -28,6 +28,13 @@ on:
         description: Virtual CPUs
         required: false
         default: "4"
+      jit_iallu:
+        description: "JIT: IC IALLU throws all translated code away (the old behaviour, for comparison)"
+        type: boolean
+        default: false
+      results_branch:
+        description: Branch to push screenshots and logs to
+        default: windows-arm-results
       unattended:
         description: Install unattended (an answer file on a USB stick; wipes the VM's disk)
         type: boolean
@@ -106,6 +113,7 @@ jobs:
           CPUS: ${{ inputs.cpus }}
           GIC: ${{ inputs.gic }}
           UNATTENDED: ${{ inputs.unattended }}
+          INNKEEP_JIT_IALLU: ${{ inputs.jit_iallu && '1' || '0' }}
         run: |
           ./target/release/innkeep disk create /tmp/win.qcow2 --size 64G
           answer=""
@@ -156,6 +164,7 @@ jobs:
         if: always()
         env:
           TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.results_branch || 'windows-arm-results' }}
         run: |
           rm -rf /tmp/results && mkdir /tmp/results
           cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
@@ -165,10 +174,10 @@ jobs:
           grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
           if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
           cd /tmp/results
-          git init -q -b windows-arm-results
+          git init -q -b "$BRANCH"
           git add -A
           git -c user.name="Innkeep CI" -c user.email="noreply@github.com" commit -qm "Windows on ARM run ${GITHUB_RUN_ID}"
-          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" windows-arm-results
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
       - name: Copy Windows' own logs and crash dumps out of the VM's disk
         if: always()
         timeout-minutes: 20
@@ -224,6 +233,7 @@ jobs:
         if: always()
         env:
           TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.results_branch || 'windows-arm-results' }}
         run: |
           rm -rf /tmp/results && mkdir /tmp/results
           cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
@@ -233,10 +243,10 @@ jobs:
           grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
           if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
           cd /tmp/results
-          git init -q -b windows-arm-results
+          git init -q -b "$BRANCH"
           git add -A
           git -c user.name="Innkeep CI" -c user.email="noreply@github.com" commit -qm "Windows on ARM run ${GITHUB_RUN_ID}"
-          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" windows-arm-results
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$BRANCH"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

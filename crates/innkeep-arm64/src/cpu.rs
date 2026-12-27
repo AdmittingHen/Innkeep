@@ -462,6 +462,26 @@ impl Cpu {
         }
     }
 
+    /// Drops the fast TLB, first dropping translated code on any page it
+    /// could still store to without the code check: one that became code
+    /// (on another CPU) after the entry was made. Run when this CPU sees a
+    /// page become code, and at IC IALLU, the guest's word that code it
+    /// wrote must now be seen.
+    pub(crate) fn flush_fast_checked(&mut self) {
+        let host = self.bus.ram_host();
+        for t in self.ftlb.iter() {
+            for e in t.iter() {
+                if e.write & 0xFFF == 0 {
+                    let pa = e.write.wrapping_add(e.addend).wrapping_sub(host);
+                    if self.bus.is_code(pa) {
+                        self.bus.code_written(pa);
+                    }
+                }
+            }
+        }
+        self.flush_fast();
+    }
+
     // ---- registers ----
 
     /// Xn, with 31 reading as zero.
@@ -1244,8 +1264,12 @@ impl Cpu {
                     };
                 }
                 (0, 1, 0) | (0, 5, 0) => {
-                    // IC IALLUIS, IC IALLU
+                    // IC IALLUIS, IC IALLU: every CPU checks its fast TLB
+                    // for stores that may have skipped the code check (the
+                    // epoch makes the others do it at their next block).
                     crate::CODE_INVAL[2].fetch_add(1, Ordering::Relaxed);
+                    self.flush_fast_checked();
+                    self.bus.bump_ftlb_epoch();
                     self.bus.invalidate_code();
                 }
                 (3, 5, 1) => {
