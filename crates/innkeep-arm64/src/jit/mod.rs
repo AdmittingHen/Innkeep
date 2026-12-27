@@ -77,6 +77,17 @@ impl std::hash::BuildHasher for BuildPaHasher {
     }
 }
 
+/// The code buffer per CPU: INNKEEP_JIT_MB, else 512 MiB (only what's used
+/// takes memory on Linux and macOS).
+fn code_buffer_size() -> usize {
+    std::env::var("INNKEEP_JIT_MB")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .filter(|&m| (16..=4096).contains(&m))
+        .unwrap_or(512)
+        << 20
+}
+
 impl Jit {
     /// A JIT, if this host can run one.
     pub fn new() -> Option<Self> {
@@ -84,7 +95,10 @@ impl Jit {
             return None;
         }
         Some(Self {
-            mem: exec_mem::ExecMem::new(64 << 20)?,
+            // Translated code is several times the size of the guest's, and
+            // a big guest (Windows) has a lot of hot code: when the buffer
+            // fills, everything is thrown away and recompiled.
+            mem: exec_mem::ExecMem::new(code_buffer_size())?,
             flushes: 0,
             cache: vec![None; CACHE_SIZE].into_boxed_slice(),
             all: std::collections::HashMap::with_hasher(BuildPaHasher),
@@ -93,6 +107,7 @@ impl Jit {
 
     fn flush(&mut self) {
         self.flushes += 1;
+        MISS[5].fetch_add(1, Ordering::Relaxed);
         self.mem.reset();
         for b in self.cache.iter_mut() {
             *b = None;
@@ -218,6 +233,17 @@ impl Cpu {
                 return Ok(b);
             }
         }
+        // Why this block has to be (re)compiled, for INNKEEP_DEBUG_ARM's
+        // statistics: new code, another VA or exception level for the
+        // same code, a store or IC IVAU on its page, or IC IALLU.
+        let why = match jit.all.get(&pa) {
+            None => 0,
+            Some(b) if b.va != pc => 1,
+            Some(b) if b.el != el || b.spsel != spsel => 2,
+            Some(b) if b.page_gen != page_gen => 3,
+            Some(_) => 4,
+        };
+        MISS[why].fetch_add(1, Ordering::Relaxed);
         let b = self.compile(pa, page_gen, global_gen);
         let jit = self.jit.as_mut().expect("JIT");
         jit.cache[slot] = Some(b);

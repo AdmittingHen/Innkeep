@@ -1243,10 +1243,15 @@ impl Cpu {
                         Err(f) => 1 | (u64::from(f.status()) << 1),
                     };
                 }
-                (0, 1, 0) | (0, 5, 0) => self.bus.invalidate_code(), // IC IALLUIS, IC IALLU
+                (0, 1, 0) | (0, 5, 0) => {
+                    // IC IALLUIS, IC IALLU
+                    crate::CODE_INVAL[2].fetch_add(1, Ordering::Relaxed);
+                    self.bus.invalidate_code();
+                }
                 (3, 5, 1) => {
                     // IC IVAU: forget translated code on that page.
                     if let Ok(pa) = self.translate(self.xr(rt), Access::Read) {
+                        crate::CODE_INVAL[1].fetch_add(1, Ordering::Relaxed);
                         self.bus.invalidate_page(pa);
                     }
                 }

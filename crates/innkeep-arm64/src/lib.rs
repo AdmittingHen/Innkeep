@@ -39,6 +39,11 @@ pub mod fw_cfg;
 pub mod gic;
 #[cfg(target_arch = "x86_64")]
 mod jit;
+
+/// Why translated code was thrown away: stores to its pages, IC IVAU,
+/// IC IALLU (INNKEEP_DEBUG_ARM's statistics).
+pub(crate) static CODE_INVAL: [std::sync::atomic::AtomicU64; 3] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 pub mod mmu;
 pub mod pcie;
 pub mod pl011;
@@ -204,6 +209,7 @@ impl Bus {
         if let Some(f) = self.has_code.get(self.page(pa)) {
             if f.load(Ordering::Relaxed) {
                 f.store(false, Ordering::Relaxed);
+                crate::CODE_INVAL[0].fetch_add(1, Ordering::Relaxed);
                 self.invalidate_page(pa);
             }
         }
@@ -980,7 +986,14 @@ impl Machine {
                     jit::COMPILES.load(Ordering::Relaxed)
                 );
                 eprintln!(
-                    "[innkeep] arm64: misses (pa, va, el, page, global, empty): {:?}",
+                    "[innkeep] arm64: code invalidations (stores, IC IVAU, IC IALLU): {:?}",
+                    CODE_INVAL
+                        .iter()
+                        .map(|m| m.load(Ordering::Relaxed))
+                        .collect::<Vec<_>>()
+                );
+                eprintln!(
+                    "[innkeep] arm64: compiles because (new, other va, other el, page changed, all invalidated), buffer flushes: {:?}",
                     jit::MISS
                         .iter()
                         .map(|m| m.load(Ordering::Relaxed))
