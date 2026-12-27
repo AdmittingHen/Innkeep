@@ -39,7 +39,14 @@ pub struct GuestMemory {
     low_size: usize,
     /// Guest address of the first byte (0 on PCs; ARM boards put RAM higher).
     base: u64,
+    /// Told about every [`write`](Self::write) (devices' DMA), so a JIT can
+    /// drop code it translated from those bytes.
+    write_hook: std::sync::RwLock<Option<WriteHook>>,
 }
+
+/// Called with the guest address and length of each write through
+/// [`GuestMemory::write`].
+pub type WriteHook = Box<dyn Fn(u64, usize) + Send + Sync>;
 
 // SAFETY: the allocation is owned by this struct for its whole life and never
 // reallocated. Concurrent access from vCPU threads is the same hazard real
@@ -61,6 +68,7 @@ impl GuestMemory {
             layout,
             low_size: size,
             base: 0,
+            write_hook: std::sync::RwLock::new(None),
         })
     }
 
@@ -162,7 +170,15 @@ impl GuestMemory {
         unsafe {
             std::ptr::copy_nonoverlapping(data.as_ptr(), self.ptr.as_ptr().add(start), data.len())
         };
+        if let Some(hook) = self.write_hook.read().expect("hook lock").as_ref() {
+            hook(addr, data.len());
+        }
         Ok(())
+    }
+
+    /// Sets (or with `None` clears) the hook told about every write.
+    pub fn set_write_hook(&self, hook: Option<WriteHook>) {
+        *self.write_hook.write().expect("hook lock") = hook;
     }
 
     pub fn read_u8(&self, addr: u64) -> Result<u8> {

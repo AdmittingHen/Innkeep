@@ -199,8 +199,32 @@ impl Bus {
         }
     }
 
+    /// IC IALLU. Every write to RAM is already tracked (the CPUs' stores
+    /// and devices' DMA, through [`dma_written`](Self::dma_written)), so
+    /// translated code is dropped page by page as it changes and this has
+    /// nothing left to do. Windows issues tens of thousands of them, and
+    /// throwing everything away each time was most of its JIT time.
+    /// INNKEEP_JIT_IALLU=1 brings the old behaviour back, for debugging.
     pub fn invalidate_code(&self) {
-        self.code_gen.fetch_add(1, Ordering::AcqRel);
+        static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *ALL.get_or_init(|| std::env::var("INNKEEP_JIT_IALLU").is_ok_and(|v| v == "1")) {
+            self.code_gen.fetch_add(1, Ordering::AcqRel);
+        }
+    }
+
+    /// A device wrote `len` bytes at `pa` (DMA): code translated from
+    /// those pages is stale.
+    pub fn dma_written(&self, pa: u64, len: usize) {
+        if len == 0 {
+            return;
+        }
+        let first = pa & !0xFFF;
+        let last = (pa + len as u64 - 1) & !0xFFF;
+        let mut page = first;
+        while page <= last {
+            self.code_written(page);
+            page += 0x1000;
+        }
     }
 
     /// A store to RAM: translated code there is stale.
@@ -934,6 +958,15 @@ impl Machine {
             std::mem::take(&mut self.mmio),
             self.config.cpus > 1,
         ));
+        // Devices' DMA into RAM drops translated code there, as stores do.
+        {
+            let weak = Arc::downgrade(&bus);
+            bus.memory().set_write_hook(Some(Box::new(move |pa, len| {
+                if let Some(bus) = weak.upgrade() {
+                    bus.dma_written(pa, len);
+                }
+            })));
+        }
         loop {
             let (entry, x0) = self.load()?;
             let exit = self.run_once(&bus, entry, x0)?;
