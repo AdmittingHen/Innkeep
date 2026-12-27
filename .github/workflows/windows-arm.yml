@@ -184,7 +184,9 @@ jobs:
           ok=""
           for part in "${dev}p3" "${dev}p2" "${dev}p4" "${dev}p1"; do
             [ -b "$part" ] || continue
-            if sudo mount -t ntfs3 -o ro "$part" /mnt/win 2>/dev/null || sudo mount -t ntfs-3g -o ro "$part" /mnt/win 2>/dev/null; then
+            # force: the VM was stopped with Windows running, so the volume
+            # is still marked in use.
+            if sudo mount -t ntfs3 -o ro,force "$part" /mnt/win || sudo mount -t ntfs-3g -o ro,norecover "$part" /mnt/win; then
               if [ -d /mnt/win/Windows ]; then ok=$part; break; fi
               sudo umount /mnt/win
             fi

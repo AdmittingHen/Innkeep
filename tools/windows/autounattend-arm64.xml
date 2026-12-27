@@ -100,6 +100,15 @@
         <LogonCount>999</LogonCount>
       </AutoLogon>
       <FirstLogonCommands>
+        <!-- Keep the screen on, so screenshots show the desktop. -->
+        <SynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <CommandLine>powercfg /change monitor-timeout-ac 0</CommandLine>
+        </SynchronousCommand>
+        <SynchronousCommand wcm:action="add">
+          <Order>3</Order>
+          <CommandLine>powercfg /change standby-timeout-ac 0</CommandLine>
+        </SynchronousCommand>
         <!-- Shows up in the VM's serial log when the desktop is reached. -->
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
