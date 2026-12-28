@@ -83,6 +83,11 @@
         <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
         <HideLocalAccountScreen>true</HideLocalAccountScreen>
         <ProtectYourPC>3</ProtectYourPC>
+        <!-- Skip the rest of OOBE: with a network it downloads a "zero-day
+             patch" (OOBEZDP), which fails or takes hours on an emulated
+             CPU. The account and logon are set up below. -->
+        <SkipMachineOOBE>true</SkipMachineOOBE>
+        <SkipUserOOBE>true</SkipUserOOBE>
       </OOBE>
       <UserAccounts>
         <LocalAccounts>
