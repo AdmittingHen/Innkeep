@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! USB: an xHCI host controller ([`xhci`]) and the devices plugged into it
 //! (a tablet that gives every OS, Windows included, an exact pointer; mass
-//! storage from a disk image; and, on Linux hosts, real USB devices).
+//! storage from a disk image; a CDC-NCM network adapter; and, on Linux
+//! hosts, real USB devices).
 
 pub mod hid;
 pub mod keyboard;
+pub mod net;
 pub mod storage;
 pub mod xhci;
 

@@ -139,7 +139,29 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             ))
         })?;
     }
-    if let Some(spec) = &args.net {
+    let mut usb_net = None;
+    match args.net_device.as_str() {
+        "virtio" | "usb" => {}
+        other => {
+            return Err(format!(
+                "--net-device: unknown card {other} (virtio or usb)"
+            ))
+        }
+    }
+    if let Some(spec) = args.net.as_ref().filter(|_| args.net_device == "usb") {
+        let mut parts = crate::open_net(spec)?;
+        let (dev, rx) = innkeep_core::usb::net::UsbNet::new(parts.mac, parts.backend);
+        usb_net = Some(dev);
+        std::thread::Builder::new()
+            .name("usb-net-rx".into())
+            .spawn(move || {
+                let mut buf = vec![0u8; 65_536];
+                while let Ok(n) = (parts.recv)(&mut buf) {
+                    rx.receive(&buf[..n]);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    } else if let Some(spec) = &args.net {
         let mut parts = crate::open_net(spec)?;
         let net = machine.add_virtio_shared(VirtioNet::new(parts.mac, parts.backend));
         std::thread::Builder::new()
@@ -207,8 +229,16 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
 
     // USB: a keyboard and tablet when booting firmware (which, like boot
     // loaders, only drives USB keyboards), plus any USB disks.
-    if usb_input || args.usb || !args.usb_disk.is_empty() || args.usb_cdrom.is_some() {
+    if usb_input
+        || args.usb
+        || !args.usb_disk.is_empty()
+        || args.usb_cdrom.is_some()
+        || usb_net.is_some()
+    {
         let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
+        if let Some(net) = usb_net.take() {
+            usb.push(Box::new(net));
+        }
         if usb_input || args.usb {
             let (tablet, tablet_feed) = innkeep_core::usb::hid::Tablet::new();
             let (keyboard, keyboard_feed) = innkeep_core::usb::keyboard::Keyboard::new();

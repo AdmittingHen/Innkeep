@@ -35,6 +35,10 @@ on:
       results_branch:
         description: Branch to push screenshots and logs to
         default: windows-arm-results
+      network:
+        description: Give the VM a USB network adapter (CDC-NCM, user networking)
+        type: boolean
+        default: true
       unattended:
         description: Install unattended (an answer file on a USB stick; wipes the VM's disk)
         type: boolean
@@ -113,9 +117,14 @@ jobs:
           CPUS: ${{ inputs.cpus }}
           GIC: ${{ inputs.gic }}
           UNATTENDED: ${{ inputs.unattended }}
+          NETWORK: ${{ inputs.network }}
           INNKEEP_JIT_IALLU: ${{ inputs.jit_iallu && '1' || '0' }}
         run: |
           ./target/release/innkeep disk create /tmp/win.qcow2 --size 64G
+          net=""
+          if [ "$NETWORK" = true ]; then
+            net="--net user --net-device usb"
+          fi
           answer=""
           if [ "$UNATTENDED" = true ]; then
             tools/windows/make-answer-disk.sh /tmp/answer.img
@@ -127,7 +136,7 @@ jobs:
           INNKEEP_DEBUG_ARM=pc ./target/release/innkeep boot --arch arm64 --gic "$GIC" --cpus "$CPUS" --memory-mib 4096 \
             --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
             --efi-vars /tmp/winvars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
-            --tpm /tmp/wintpm --usb-cdrom /tmp/win.iso --nvme-disk /tmp/win.qcow2 $answer \
+            --tpm /tmp/wintpm --usb-cdrom /tmp/win.iso --nvme-disk /tmp/win.qcow2 $answer $net \
             --display-device ramfb --vnc 127.0.0.1:5905 --screenshot /tmp/win.ppm \
             < /dev/null > /tmp/win.log 2> /tmp/win-innkeep.log &
           pid=$!

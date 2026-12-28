@@ -11,10 +11,19 @@ echo "DEVICES-TEST: busybox is up"
 
 # Networking (user-mode NAT): the guest is 10.0.2.15, the host 10.0.2.2.
 ip link set lo up
-ip link set eth0 up
-ip addr add 10.0.2.15/24 dev eth0
+# eth0 (virtio-net) or usb0 (the USB adapter, which takes a moment to show).
+nic=""
+for i in $(seq 1 50); do
+    for n in /sys/class/net/*; do
+        [ -e "$n/device" ] && nic=$(basename "$n") && break
+    done
+    [ -n "$nic" ] && break
+    sleep 0.2
+done
+ip link set "$nic" up
+ip addr add 10.0.2.15/24 dev "$nic"
 ip route add default via 10.0.2.2
-echo "DEVICES-TEST: eth0 $(cat /sys/class/net/eth0/address)"
+echo "DEVICES-TEST: $nic $(cat /sys/class/net/$nic/address) $(basename "$(readlink /sys/class/net/$nic/device/driver)")"
 echo "DEVICES-TEST: tcp $(printf 'ping\n' | nc -w 5 10.0.2.2 5556 | tr '\n' ' ')"
 echo "DEVICES-TEST: dns $(nslookup github.com 10.0.2.3 2>&1 | grep -c '^Address')"
 echo "DEVICES-TEST: internet $(wget -S -O /dev/null http://1.1.1.1/ 2>&1 | grep -m1 -o 'HTTP/1\.[01] [0-9]*')"

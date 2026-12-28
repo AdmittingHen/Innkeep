@@ -130,6 +130,20 @@ jobs:
           grep -q "guest powered off with exit code 0" /tmp/devices.log
           head -2 /tmp/a64screen.ppm | tail -1 | grep -q "^1280 800"
           python3 -c "d=open('/tmp/a64screen.ppm','rb').read(); n=sum(1 for b in d[-1280*800*3:] if b > 100); print('lit bytes:', n); assert n > 1000"
+      - name: ARM64 network over a USB adapter (CDC-NCM)
+        run: |
+          python3 tools/usernet-host-test.py /tmp/usbnet.log 18084 > /tmp/usbnethost.log 2>&1 &
+          python3 tools/arm64/console-test.py /tmp/usbnet.log 300 'DEVICES-TEST: done' -- \
+            ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci \
+            --net user,hostfwd=tcp:127.0.0.1:18084-:8080 --net-device usb
+          sleep 1
+          tr -d '\r' < /tmp/usbnet.log | grep -a "DEVICES-TEST\|cdc_ncm"
+          cat /tmp/usbnethost.log
+          grep -q "DEVICES-TEST: usb0 .* cdc_ncm" /tmp/usbnet.log
+          grep -q "DEVICES-TEST: tcp INNKEEP-TCP-HELLO pong" /tmp/usbnet.log
+          grep -q "DEVICES-TEST: dns [1-9]" /tmp/usbnet.log
+          grep -q "forwarded port says: INNKEEP-FWD-OK" /tmp/usbnethost.log
       - name: ARM64 devices on PCI (virtio-pci with MSIs) and USB (xHCI keyboard and tablet)
         run: |
           python3 tools/usernet-host-test.py /tmp/pcidev.log 18081 > /tmp/pcihost.log 2>&1 &

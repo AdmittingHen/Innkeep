@@ -853,6 +853,11 @@ struct BootArgs {
         value_name = "bochs|virtio-gpu|virtio-gpu-gl|ramfb"
     )]
     display_device: String,
+    /// The network card for --net: `virtio` (virtio-net), or `usb` (a
+    /// CDC-NCM USB adapter, which Windows, Linux and macOS guests drive
+    /// without extra drivers; ARM64 guests only for now).
+    #[arg(long, default_value = "virtio", value_name = "virtio|usb")]
+    net_device: String,
 
     /// Serve the display over VNC on this address, e.g. 127.0.0.1:5900.
     /// Implies --display.
@@ -1232,6 +1237,9 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         devices.add_ahci(drives)?;
     }
     if let Some(spec) = &args.net {
+        if args.net_device != "virtio" {
+            return Err("--net-device usb is for ARM64 guests (for now)".into());
+        }
         attach_net(spec, &mut devices)?;
     }
     // UEFI variables live in the variable service (firmware boots only).
