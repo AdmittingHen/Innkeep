@@ -18,8 +18,9 @@ use crate::memory::GuestMemory;
 use crate::pci::{BarKind, ConfigSpace, PciDevice};
 
 pub const BAR_SIZE: u64 = 0x10000;
-pub const PORTS: usize = 8;
-/// Ports 1-4 speak USB 3, 5-8 USB 2.
+pub const PORTS: usize = 12;
+/// Ports 1-4 speak USB 3, 5-12 USB 2 (a keyboard, a tablet, a network
+/// adapter, CD and stick drives...).
 pub const USB3_PORTS: usize = 4;
 const MAX_SLOTS: usize = 32;
 

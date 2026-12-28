@@ -162,6 +162,11 @@ jobs:
           for f in /tmp/win-reset*.ppm; do
             [ -f "$f" ] && python3 tools/ppm2png.py "$f" "/tmp/shots/$(basename "$f" .ppm).png" || true
           done
+          if ! ls /tmp/shots/*.png > /dev/null 2>&1; then
+            echo "::error::No screenshots: Innkeep stopped before the guest drew anything"
+            tail -n 30 /tmp/win-innkeep.log
+            exit 1
+          fi
           kill $pid 2>/dev/null || true
           sleep 2
           cat /tmp/keys.log

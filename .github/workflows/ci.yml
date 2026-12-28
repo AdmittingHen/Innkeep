@@ -133,7 +133,7 @@ jobs:
       - name: ARM64 network over a USB adapter (CDC-NCM)
         run: |
           python3 tools/usernet-host-test.py /tmp/usbnet.log 18084 > /tmp/usbnethost.log 2>&1 &
-          python3 tools/arm64/console-test.py /tmp/usbnet.log 300 'DEVICES-TEST: done' -- \
+          python3 tools/arm64/console-test.py /tmp/usbnet.log 300 'DEVICES-TEST: done=' -- \
             ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
             --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci \
             --net user,hostfwd=tcp:127.0.0.1:18084-:8080 --net-device usb
