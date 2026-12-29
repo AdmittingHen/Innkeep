@@ -66,6 +66,10 @@ struct Vm {
     #[serde(default)]
     graphics: String,
     #[serde(default)]
+    arch: String,
+    #[serde(default)]
+    resolution: String,
+    #[serde(default)]
     error: Option<String>,
 }
 
@@ -125,7 +129,25 @@ struct Edit {
     usb: bool,
     clipboard: String,
     graphics: String,
+    /// ARM64 VMs: the screen size the firmware starts in ("" = default).
+    resolution: String,
 }
+
+/// Screen sizes offered for ARM64 VMs (the firmware's ramfb sizes).
+const RESOLUTIONS: &[&str] = &[
+    "1024x768",
+    "1280x720",
+    "1280x800",
+    "1280x1024",
+    "1366x768",
+    "1440x900",
+    "1600x900",
+    "1680x1050",
+    "1920x1080",
+    "1920x1200",
+    "2560x1440",
+    "2560x1600",
+];
 
 impl Edit {
     fn from(vm: &Vm) -> Self {
@@ -148,11 +170,14 @@ impl Edit {
             },
             agent: vm.agent,
             usb: vm.usb,
-            graphics: if vm.graphics.is_empty() {
-                "bochs".into()
-            } else {
+            graphics: if !vm.graphics.is_empty() {
                 vm.graphics.clone()
+            } else if vm.arch == "arm64" {
+                "virtio-gpu".into()
+            } else {
+                "bochs".into()
             },
+            resolution: vm.resolution.clone(),
             clipboard: if vm.clipboard.is_empty() {
                 "both".into()
             } else {
@@ -812,30 +837,59 @@ impl App {
                     });
                     ui.end_row();
                     ui.label("Graphics");
-                    egui::ComboBox::from_id_salt("graphics")
-                        .selected_text(match edit.graphics.as_str() {
-                            "virtio-gpu" => "virtio-gpu (follows the window size)",
-                            "virtio-gpu-gl" => "virtio-gpu with 3D",
-                            _ => "Bochs (works with any OS)",
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(
-                                &mut edit.graphics,
-                                "bochs".into(),
-                                "Bochs (works with any OS)",
-                            );
-                            ui.selectable_value(
-                                &mut edit.graphics,
-                                "virtio-gpu".into(),
-                                "virtio-gpu (Linux; Windows with virtio-win)",
-                            );
-                            ui.selectable_value(
-                                &mut edit.graphics,
-                                "virtio-gpu-gl".into(),
+                    let arm = vm.arch == "arm64";
+                    let choices: &[(&str, &str)] = if arm {
+                        &[
+                            ("ramfb", "ramfb (Windows on Arm)"),
+                            ("virtio-gpu", "virtio-gpu (Linux; follows the window size)"),
+                            (
+                                "virtio-gpu-gl",
                                 "virtio-gpu with 3D (Linux guests, Linux hosts)",
-                            );
+                            ),
+                        ]
+                    } else {
+                        &[
+                            ("bochs", "Bochs (works with any OS)"),
+                            ("virtio-gpu", "virtio-gpu (Linux; Windows with virtio-win)"),
+                            (
+                                "virtio-gpu-gl",
+                                "virtio-gpu with 3D (Linux guests, Linux hosts)",
+                            ),
+                        ]
+                    };
+                    egui::ComboBox::from_id_salt("graphics")
+                        .selected_text(
+                            choices
+                                .iter()
+                                .find(|(v, _)| *v == edit.graphics)
+                                .map_or(edit.graphics.as_str(), |(_, l)| l),
+                        )
+                        .show_ui(ui, |ui| {
+                            for (v, l) in choices {
+                                ui.selectable_value(&mut edit.graphics, v.to_string(), *l);
+                            }
                         });
                     ui.end_row();
+                    if arm {
+                        ui.label("Screen size");
+                        egui::ComboBox::from_id_salt("resolution")
+                            .selected_text(if edit.resolution.is_empty() {
+                                "The firmware's default"
+                            } else {
+                                edit.resolution.as_str()
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(
+                                    &mut edit.resolution,
+                                    String::new(),
+                                    "The firmware's default",
+                                );
+                                for r in RESOLUTIONS {
+                                    ui.selectable_value(&mut edit.resolution, r.to_string(), *r);
+                                }
+                            });
+                        ui.end_row();
+                    }
                     ui.label("Sound");
                     egui::ComboBox::from_id_salt("audio")
                         .selected_text(match edit.audio.as_str() {
@@ -945,6 +999,14 @@ impl App {
                 }
                 if edit.graphics != original.graphics {
                     args.extend(["--graphics".into(), edit.graphics.clone()]);
+                }
+                if edit.resolution != original.resolution {
+                    let r = if edit.resolution.is_empty() {
+                        "default".to_string()
+                    } else {
+                        edit.resolution.clone()
+                    };
+                    args.extend(["--resolution".into(), r]);
                 }
                 if edit.usb != original.usb {
                     args.extend(["--usb".into(), if edit.usb { "on" } else { "off" }.into()]);
