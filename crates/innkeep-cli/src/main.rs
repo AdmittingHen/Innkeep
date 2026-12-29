@@ -971,6 +971,10 @@ fn cmd_backends() -> ExitCode {
             Err(why) => println!("{:<5} unavailable: {why}", b.name()),
         }
     }
+    match innkeep_arm64::kvm_available() {
+        Ok(()) => println!("ARM64 guests: kvm available"),
+        Err(why) => println!("ARM64 guests: software CPU (kvm unavailable: {why})"),
+    }
     ExitCode::SUCCESS
 }
 

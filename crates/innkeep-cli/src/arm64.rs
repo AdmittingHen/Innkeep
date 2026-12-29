@@ -76,7 +76,28 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             return Err("ARM64 guests boot UEFI firmware (--firmware, e.g. AAVMF_CODE.fd or QEMU_EFI.fd) or a kernel Image (--kernel)".into())
         }
     };
+    let kvm = match args.common.backend {
+        crate::BackendChoice::Emu => false,
+        crate::BackendChoice::Kvm => {
+            innkeep_arm64::kvm_available()
+                .map_err(|why| format!("kvm backend unavailable: {why}"))?;
+            true
+        }
+        crate::BackendChoice::Whp => {
+            return Err("ARM64 guests run on KVM (Linux on ARM64) or the emulator".into())
+        }
+        crate::BackendChoice::Auto => innkeep_arm64::kvm_available().is_ok(),
+    };
+    eprintln!(
+        "[innkeep] arm64: {}",
+        if kvm {
+            "KVM (the guest runs on the host CPU)"
+        } else {
+            "software CPU"
+        }
+    );
     let config = Config {
+        kvm,
         memory: (args.memory_mib as u64) << 20,
         cpus: args.cpus as usize,
         // Firmware boots: virtio on PCI, where the firmware looks for disks,

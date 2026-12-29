@@ -8,7 +8,9 @@
 #
 # Needs an aarch64 cross compiler (apt install gcc-aarch64-linux-gnu flex
 # bison bc libssl-dev libelf-dev). Set KSRC to an unpacked Linux source
-# tree to skip the download.
+# tree to skip the download, CROSS_COMPILE to change the compiler prefix
+# (empty on an ARM64 host), and EXTRA_CONFIG to add a config fragment
+# (tools/arm64/kvm-host.config makes a kernel that can run KVM guests).
 set -eu
 out=$(realpath -m "$1")
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,10 +22,10 @@ if [ -z "${KSRC:-}" ]; then
         curl -fsSL "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-$version.tar.xz" | tar -xJ -C "$out"
     fi
 fi
-cross=aarch64-linux-gnu-
+cross=${CROSS_COMPILE-aarch64-linux-gnu-}
 build="$out/kbuild"
 make -s -C "$KSRC" ARCH=arm64 CROSS_COMPILE=$cross O="$build" tinyconfig
-"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" "$here/kernel.config" > /dev/null
+"$KSRC/scripts/kconfig/merge_config.sh" -m -O "$build" "$build/.config" "$here/kernel.config" ${EXTRA_CONFIG:-} > /dev/null
 make -s -C "$KSRC" ARCH=arm64 CROSS_COMPILE=$cross O="$build" olddefconfig
 make -s -C "$KSRC" ARCH=arm64 CROSS_COMPILE=$cross O="$build" -j"$(nproc)" Image
 cp "$build/arch/arm64/boot/Image" "$out/Image"

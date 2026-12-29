@@ -106,6 +106,19 @@ pub struct Gic {
     signal: Vec<AtomicBool>,
     pub kicks: Vec<Arc<AtomicBool>>,
     pub wakes: Vec<Arc<Wake>>,
+    /// Set while the interrupt controller is the host kernel's (KVM):
+    /// device interrupts go there instead.
+    forward: std::sync::RwLock<Option<Arc<dyn Forward>>>,
+    forwarding: AtomicBool,
+}
+
+/// An interrupt controller elsewhere (KVM's in-kernel GIC) that device
+/// interrupts are passed on to.
+pub trait Forward: Send + Sync {
+    /// Sets SPI `spi`'s level (0-based).
+    fn spi(&self, spi: u32, level: bool);
+    /// An MSI to the ITS from requester `device` with event `event`.
+    fn its_msi(&self, device: u32, event: u32);
 }
 
 fn fresh_state(ncpu: usize) -> State {
@@ -161,7 +174,31 @@ impl Gic {
                 .map(|_| Arc::new(AtomicBool::new(false)))
                 .collect(),
             wakes: (0..ncpu).map(|_| Arc::new(Wake::default())).collect(),
+            forward: std::sync::RwLock::new(None),
+            forwarding: AtomicBool::new(false),
         })
+    }
+
+    /// Passes device interrupts to `forward` from now on (or, with `None`,
+    /// back to this GIC). Lines already high are raised there too.
+    pub fn set_forward(&self, forward: Option<Arc<dyn Forward>>) {
+        if let Some(f) = &forward {
+            let st = self.lock();
+            for (i, l) in st.spis.iter().enumerate() {
+                if l.level {
+                    f.spi(i as u32, true);
+                }
+            }
+        }
+        self.forwarding.store(forward.is_some(), Ordering::Release);
+        *self.forward.write().expect("gic forward") = forward;
+    }
+
+    fn forwarded(&self) -> Option<Arc<dyn Forward>> {
+        if !self.forwarding.load(Ordering::Acquire) {
+            return None;
+        }
+        self.forward.read().expect("gic forward").clone()
     }
 
     /// Back to the power-on state, for a machine reset. Device lines keep
@@ -254,6 +291,14 @@ impl Gic {
 
     /// Sets the input level of SPI `spi` (0-based).
     pub fn set_spi(&self, spi: usize, level: bool) {
+        if let Some(f) = self.forwarded() {
+            // Keep the level here too, for a switch back.
+            if let Some(l) = self.lock().spis.get_mut(spi) {
+                l.level = level;
+            }
+            f.spi(spi as u32, level);
+            return;
+        }
         let mut s = self.lock();
         if let Some(l) = s.spis.get_mut(spi) {
             if level && !l.level && l.edge {
@@ -619,6 +664,12 @@ impl IrqLine for GicLines {
         if address == crate::V2M_BASE + V2M_SETSPI {
             self.0.msi(data);
         } else if self.0.version == 3 && address == crate::GICD_BASE + v3::SETSPI {
+            if let Some(f) = self.0.forwarded() {
+                let spi = (data & 0x3FF).wrapping_sub(32);
+                f.spi(spi, true);
+                f.spi(spi, false);
+                return;
+            }
             self.0.dist_write(v3::SETSPI, data);
         }
     }
@@ -634,6 +685,11 @@ impl Gic {
     pub fn msi(&self, intid: u32) {
         let first = 32 + V2M_FIRST_SPI;
         if (first..first + V2M_SPIS).contains(&intid) {
+            if let Some(f) = self.forwarded() {
+                f.spi(intid - 32, true);
+                f.spi(intid - 32, false);
+                return;
+            }
             let spi = (intid - 32) as usize;
             let mut st = self.lock();
             st.spis[spi].pending = true;

@@ -40,6 +40,8 @@ pub mod ged;
 pub mod gic;
 #[cfg(target_arch = "x86_64")]
 mod jit;
+#[cfg(target_os = "linux")]
+mod kvm;
 
 /// Why translated code was thrown away: stores to its pages, IC IVAU,
 /// IC IALLU (INNKEEP_DEBUG_ARM's statistics).
@@ -379,6 +381,17 @@ pub struct Config {
     /// The interrupt controller: 2 (GICv2, with a GICv2m MSI frame) or 3
     /// (GICv3; MSIs through the distributor's message-based SPIs).
     pub gic_version: u8,
+    /// Run the guest's code on the host CPU through KVM (Linux on ARM64
+    /// hosts) rather than the software CPU.
+    pub kvm: bool,
+}
+
+/// Whether ARM64 guests can run on KVM on this host, and if not, why.
+pub fn kvm_available() -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    return kvm::probe();
+    #[cfg(not(target_os = "linux"))]
+    Err("KVM needs a Linux host".into())
 }
 
 /// What the machine starts.
@@ -418,6 +431,8 @@ pub struct Machine {
     config: Config,
     /// Device resets, run when the guest resets the machine.
     resets: Vec<Box<dyn Fn() + Send>>,
+    /// The firmware's code, for KVM to map read-only.
+    firmware: Option<Vec<u8>>,
 }
 
 impl Machine {
@@ -489,7 +504,11 @@ impl Machine {
             Box::new(innkeep_core::bus::Shared(Arc::clone(&pci))),
         );
         let mut resets: Vec<Box<dyn Fn() + Send>> = Vec::new();
+        let mut firmware = None;
         if let Boot::Firmware { code, vars } = &mut config.boot {
+            if config.kvm {
+                firmware = Some(code.clone());
+            }
             if code.len() as u64 > FLASH_SIZE {
                 return Err("the firmware is larger than the 64 MiB flash".into());
             }
@@ -515,6 +534,7 @@ impl Machine {
             intx_counts: Arc::new(Default::default()),
             config,
             resets,
+            firmware,
         })
     }
 
@@ -999,6 +1019,22 @@ impl Machine {
     }
 
     fn run_once(&self, bus: &Arc<Bus>, entry: u64, x0: u64) -> Result<Exit, String> {
+        #[cfg(target_os = "linux")]
+        if self.config.kvm {
+            return kvm::run(kvm::Setup {
+                bus,
+                gic: &self.gic,
+                cpus: self.config.cpus,
+                gic_version: self.config.gic_version,
+                firmware: self.firmware.as_deref(),
+                entry,
+                x0,
+            });
+        }
+        #[cfg(not(target_os = "linux"))]
+        if self.config.kvm {
+            return Err("KVM needs a Linux host".into());
+        }
         let ncpu = self.config.cpus;
         let power = Arc::new(Power {
             exit: Mutex::new(None),

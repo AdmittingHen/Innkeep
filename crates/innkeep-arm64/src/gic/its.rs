@@ -75,6 +75,10 @@ impl Gic {
 
     /// An MSI from requester `device` with event `event`.
     pub fn its_translate(&self, device: u32, event: u32) {
+        if let Some(f) = self.forwarded() {
+            f.its_msi(device, event);
+            return;
+        }
         let target = {
             let g = self.its.lock().expect("its lock");
             let Some(its) = g.as_ref() else { return };

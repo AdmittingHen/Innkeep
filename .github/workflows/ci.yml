@@ -32,6 +32,59 @@ jobs:
       - run: cargo run -q --bin innkeep -- backends
       - run: cargo run -q --bin innkeep -- run --demo
 
+  arm64-kvm:
+    name: ARM64 guests on KVM (an ARM64 host in QEMU with EL2)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        id: kernel
+        with:
+          path: /tmp/kvm-guest
+          key: arm64-kvm-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/kvm-host.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/fptest.c', 'tools/arm64/build-guest.sh') }}
+      - name: Tools
+        run: sudo apt-get install -y -q qemu-system-arm busybox-static flex bison bc libssl-dev libelf-dev cpio > /dev/null
+      - name: Build the kernel (a KVM host, and the guest too) and the test init
+        if: steps.kernel.outputs.cache-hit != 'true'
+        run: |
+          CROSS_COMPILE= EXTRA_CONFIG=$PWD/tools/arm64/kvm-host.config tools/arm64/build-guest.sh /tmp/kvm-guest
+          rm -rf /tmp/kvm-guest/linux-6.8 /tmp/kvm-guest/kbuild
+      - run: cargo build --release --bin innkeep
+      - run: cargo test --release -p innkeep-arm64 kvm
+      - name: The host's initramfs (busybox, innkeep and its libraries, the guest)
+        run: |
+          set -e
+          r=/tmp/l1root
+          mkdir -p $r/bin $r/proc $r/sys $r/dev $r/tmp $r/guest
+          cp /bin/busybox $r/bin/ && for t in sh mount ls poweroff truncate printf dd echo cat; do ln -sf busybox $r/bin/$t; done
+          cp target/release/innkeep $r/bin/
+          for l in $(ldd target/release/innkeep | grep -o '/[^ ]*'); do mkdir -p $r$(dirname $l) && cp -L $l $r$l; done
+          cp tools/arm64/kvm-l1-init.sh $r/init
+          cp /tmp/kvm-guest/Image /tmp/kvm-guest/initramfs.cpio $r/guest/
+          mkdir -p /tmp/devroot && cp tools/arm64/devices-init.sh /tmp/devroot/init
+          python3 tools/test-initramfs/mkcpio.py /tmp/devroot/init $r/guest/devices.cpio /bin/busybox
+          (cd $r && find . | cpio -o -H newc --quiet) > /tmp/l1.cpio
+          ls -la /tmp/l1.cpio
+      - name: Boot the host in QEMU and run the guests on its KVM
+        run: |
+          set -o pipefail
+          timeout 2400 qemu-system-aarch64 -M virt,virtualization=on,gic-version=3 -cpu max -smp 2 -m 2048 \
+            -nographic -no-reboot -kernel /tmp/kvm-guest/Image -initrd /tmp/l1.cpio \
+            -append "console=ttyAMA0 rdinit=/init" < /dev/null 2>&1 | tee /tmp/kvm.log
+          grep -a "VHE mode initialized\|Hyp mode initialized" /tmp/kvm.log
+          grep -a "arm64: KVM" /tmp/kvm.log
+          grep -aq "INNKEEP-TEST: hello from ARM64 userspace" /tmp/kvm.log
+          grep -aq "INNKEEP-TEST: child exit status: 42" /tmp/kvm.log
+          grep -aq "INNKEEP-TEST: slept" /tmp/kvm.log
+          grep -aq "INNKEEP-TEST: smp atomic counter: 800000" /tmp/kvm.log
+          grep -aq "INNKEEP-TEST: smp locked counter: 800000" /tmp/kvm.log
+          grep -aq "KVMTEST: innkeep exit 0" /tmp/kvm.log
+          grep -a "DEVICES-TEST:" /tmp/kvm.log
+          grep -aq "DEVICES-TEST: its msi [1-9]" /tmp/kvm.log
+          grep -aq "DEVICES-TEST: nvme readback INNKEEP-NVME-WRITE" /tmp/kvm.log
+          grep -aq "DEVICES-TEST: done" /tmp/kvm.log
+
   arm64:
     name: ARM64 guest on the software CPU
     runs-on: ubuntu-latest
