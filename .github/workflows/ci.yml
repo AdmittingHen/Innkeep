@@ -792,6 +792,41 @@ jobs:
           grep -aq "login:" /tmp/ubuntu-nvme.log
           qemu-img check /tmp/noble-nvme.qcow2
 
+  aavmf:
+    name: ARM64 UEFI firmware with screen sizes (AAVMF)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: /tmp/aavmf
+          key: aavmf-${{ hashFiles('tools/firmware/build-aavmf.sh', 'tools/firmware/patch-ramfb.py') }}
+      - name: Build ArmVirtQemu (Secure Boot, TPM, ramfb sizes)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential uuid-dev acpica-tools python3 gcc-aarch64-linux-gnu
+          pip install --break-system-packages -q virt-firmware || pip install -q virt-firmware
+          WORK=/tmp/edk2work tools/firmware/build-aavmf.sh /tmp/aavmf
+      - run: cargo build --release --bin innkeep
+      - name: The firmware starts in the resolution saved in its variables
+        run: |
+          for r in 1920x1080 1280x720; do
+            rm -f /tmp/v.fd /tmp/shot.ppm
+            timeout 90 ./target/release/innkeep boot --arch arm64 --gic 3 --firmware /tmp/aavmf/AAVMF_CODE.fd \
+              --efi-vars /tmp/v.fd --efi-vars-template /tmp/aavmf/AAVMF_VARS.fd --memory-mib 512 \
+              --display-device ramfb --screenshot /tmp/shot.ppm --resolution $r < /dev/null > /tmp/r.log 2>&1 || true
+            head -2 /tmp/shot.ppm | tail -1
+            [ "$(head -2 /tmp/shot.ppm | tail -1)" = "$(echo $r | tr x ' ')" ]
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: innkeep-arm64-uefi-firmware
+          path: /tmp/aavmf/*.fd
+
   firmware:
     name: build UEFI firmware with video driver
     runs-on: ubuntu-latest

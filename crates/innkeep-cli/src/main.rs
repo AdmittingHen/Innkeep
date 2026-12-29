@@ -159,6 +159,10 @@ struct ModifyArgs {
     /// take `ramfb` (what Windows draws on) instead of `bochs`.
     #[arg(long, value_name = "bochs|ramfb|virtio-gpu|virtio-gpu-gl")]
     graphics: Option<String>,
+    /// ARM64 VMs: the screen size the firmware (and Windows' basic display
+    /// driver) uses, e.g. 1920x1080; `default` for the firmware's own.
+    #[arg(long, value_name = "WxH")]
+    resolution: Option<String>,
     /// Clipboard sharing: both, host-to-guest, guest-to-host or off.
     #[arg(long, value_name = "MODE")]
     clipboard: Option<String>,
@@ -520,6 +524,17 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
         }
         cfg.graphics = g;
     }
+    if let Some(r) = a.resolution {
+        if cfg.arch != "arm64" {
+            return Err("--resolution is for ARM64 VMs (x86 guests set their own)".into());
+        }
+        cfg.resolution = if r == "default" {
+            String::new()
+        } else {
+            let (w, h) = parse_resolution(&r)?;
+            format!("{w}x{h}")
+        };
+    }
     if let Some(c) = a.clipboard {
         agent::ClipboardMode::parse(&c)?;
         cfg.clipboard = c;
@@ -777,6 +792,12 @@ struct BootArgs {
     #[arg(long, value_name = "FILE")]
     efi_vars_template: Option<PathBuf>,
 
+    /// ARM64 firmware boots: the screen resolution the firmware starts in,
+    /// which Windows keeps with its basic display driver (e.g. 1920x1080).
+    /// Saved in the --efi-vars file.
+    #[arg(long, value_name = "WxH")]
+    resolution: Option<String>,
+
     /// Write the firmware's debug log (I/O port 0x402) to this file.
     #[arg(long, value_name = "FILE")]
     firmware_log: Option<PathBuf>,
@@ -976,6 +997,20 @@ fn cmd_backends() -> ExitCode {
         Err(why) => println!("ARM64 guests: software CPU (kvm unavailable: {why})"),
     }
     ExitCode::SUCCESS
+}
+
+/// Parses a screen size, `WIDTH`x`HEIGHT`.
+fn parse_resolution(s: &str) -> Result<(u32, u32), String> {
+    let bad = || format!("resolution `{s}`: use WIDTHxHEIGHT, e.g. 1920x1080");
+    let (w, h) = s.split_once(['x', 'X']).ok_or_else(bad)?;
+    let (w, h): (u32, u32) = (
+        w.trim().parse().map_err(|_| bad())?,
+        h.trim().parse().map_err(|_| bad())?,
+    );
+    if !(320..=8192).contains(&w) || !(200..=8192).contains(&h) {
+        return Err(bad());
+    }
+    Ok((w, h))
 }
 
 /// Runs a VM to completion and turns the outcome into a process exit code.

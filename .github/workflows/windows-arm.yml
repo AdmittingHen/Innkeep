@@ -47,6 +47,10 @@ on:
         description: Interrupt controller (2 or 3)
         required: false
         default: "3"
+      resolution:
+        description: Screen size (Innkeep's AAVMF build; empty for the distribution's firmware at 800x600)
+        required: false
+        default: "1920x1080"
 
 jobs:
   link:
@@ -95,6 +99,18 @@ jobs:
           sudo apt-get install -y -q qemu-efi-aarch64 swtpm mtools dosfstools ntfs-3g > /dev/null
           ls /usr/share/AAVMF/
       - uses: actions/cache@v4
+        if: inputs.resolution != ''
+        id: aavmf
+        with:
+          path: /tmp/aavmf
+          key: aavmf-${{ hashFiles('tools/firmware/build-aavmf.sh', 'tools/firmware/patch-ramfb.py') }}
+      - name: Build Innkeep's ARM64 firmware (screen sizes)
+        if: inputs.resolution != '' && steps.aavmf.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y -q build-essential uuid-dev acpica-tools gcc-aarch64-linux-gnu > /dev/null
+          pip install --break-system-packages -q virt-firmware || pip install -q virt-firmware
+          WORK=/tmp/edk2work tools/firmware/build-aavmf.sh /tmp/aavmf
+      - uses: actions/cache@v4
         id: iso
         with:
           path: /tmp/win.iso
@@ -118,6 +134,7 @@ jobs:
           GIC: ${{ inputs.gic }}
           UNATTENDED: ${{ inputs.unattended }}
           NETWORK: ${{ inputs.network }}
+          RESOLUTION: ${{ inputs.resolution }}
           INNKEEP_JIT_IALLU: ${{ inputs.jit_iallu && '1' || '0' }}
         run: |
           # A saved VM from the windows-arm preset, as a user would make it.
@@ -126,6 +143,10 @@ jobs:
           sed -i "s/^gic = .*/gic = $GIC/" /tmp/ikhome/vms/win/vm.toml
           if [ "$NETWORK" != true ]; then
             ./target/release/innkeep modify win --net none
+          fi
+          if [ -n "$RESOLUTION" ]; then
+            export INNKEEP_FIRMWARE_ARM64=/tmp/aavmf
+            ./target/release/innkeep modify win --resolution "$RESOLUTION"
           fi
           cat /tmp/ikhome/vms/win/vm.toml
           # The log copy at the end reads the disk from here.

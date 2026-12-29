@@ -18,6 +18,27 @@ use crate::{read_file, BootArgs, DEFAULT_CMDLINE, GPU_BUFFER_BYTES};
 
 type InputDev = VirtioHandle<VirtioInput>;
 
+/// Puts the screen resolution into the firmware's variables: the file if
+/// it exists (else the template it will start from).
+fn set_resolution(vars: &mut VarStore, w: u32, h: u32) -> Result<(), String> {
+    use innkeep_arm64::varstore;
+    match &vars.path {
+        Some(p) if p.exists() => {
+            let mut fv = std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()))?;
+            if varstore::resolution(&fv) != Some((w, h)) {
+                varstore::set_resolution(&mut fv, w, h)
+                    .map_err(|e| format!("{}: {e}", p.display()))?;
+                std::fs::write(p, &fv).map_err(|e| format!("{}: {e}", p.display()))?;
+            }
+            Ok(())
+        }
+        _ => match &mut vars.template {
+            Some(t) => varstore::set_resolution(t, w, h),
+            None => Err("--resolution needs the firmware's variables (--efi-vars-template)".into()),
+        },
+    }
+}
+
 /// Runs `f` on the input device and sends the events (on the event queue),
 /// if the guest's driver is ready.
 fn feed(dev: &InputDev, f: impl Fn(&mut VirtioInput)) {
@@ -64,12 +85,18 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             if args.initrd.is_some() {
                 return Err("--initrd needs --kernel".into());
             }
+            let mut vars = VarStore {
+                path: args.efi_vars.clone(),
+                template: args.efi_vars_template.as_ref().map(read_file).transpose()?,
+            };
+            if let Some(r) = &args.resolution {
+                let (w, h) = crate::parse_resolution(r)?;
+                set_resolution(&mut vars, w, h)?;
+                eprintln!("[innkeep] firmware screen resolution: {w}x{h}");
+            }
             Boot::Firmware {
                 code: read_file(fw)?,
-                vars: VarStore {
-                    path: args.efi_vars.clone(),
-                    template: args.efi_vars_template.as_ref().map(read_file).transpose()?,
-                },
+                vars,
             }
         }
         (None, None) => {

@@ -54,6 +54,7 @@ pub mod pl031;
 pub mod pmu;
 mod simd;
 pub mod smbios;
+pub mod varstore;
 
 use std::io::Write;
 use std::sync::atomic::{AtomicU64, Ordering};

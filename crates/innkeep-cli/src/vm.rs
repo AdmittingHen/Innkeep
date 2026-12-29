@@ -52,6 +52,10 @@ pub struct VmConfig {
     /// The graphics adapter: `bochs` or `virtio-gpu`.
     #[serde(default = "default_graphics")]
     pub graphics: String,
+    /// ARM64 VMs: the screen size the firmware starts in (`WIDTHxHEIGHT`),
+    /// which Windows' basic display driver keeps; empty for the default.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub resolution: String,
     /// Sound: `host`, `none`, or `file:PATH`.
     #[serde(default = "default_audio")]
     pub audio: String,
@@ -582,6 +586,7 @@ impl VmConfig {
             secure_boot: true,
             display: default_display(),
             graphics: "virtio-gpu".into(),
+            resolution: String::new(),
             shares: Vec::new(),
             usb: true,
             usb_disks: Vec::new(),
