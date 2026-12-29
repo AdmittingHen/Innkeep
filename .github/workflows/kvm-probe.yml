@@ -1,0 +1,18 @@
+name: kvm-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: |
+          uname -a; ls -la /dev/kvm || true; grep -m3 -i "features\|CPU part" /proc/cpuinfo; dmesg 2>/dev/null | grep -i kvm | head || sudo dmesg | grep -i kvm | head
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          python3 - <<'P'
+          import os, fcntl
+          try:
+              fd = os.open('/dev/kvm', os.O_RDWR)
+              print('api', fcntl.ioctl(fd, 0xAE00))
+              for cap, name in [(0x15,'ARM_PSCI'),(0x7f,'ARM_EL1_32BIT'),(0x93,'ARM_PMU_V3'),(0xbb,'ARM_VM_IPA_SIZE'),(0x87,'ONE_REG')]:
+                  print(name, fcntl.ioctl(fd, 0xAE03, cap))
+          except Exception as e: print('no kvm:', e)
+          P
