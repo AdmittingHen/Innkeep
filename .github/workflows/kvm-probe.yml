@@ -1,5 +1,7 @@
 name: kvm-probe
-on: workflow_dispatch
+on:
+  push:
+    branches: [kvm-probe]
 jobs:
   probe:
     runs-on: ubuntu-24.04-arm
