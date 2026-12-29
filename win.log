@@ -1,0 +1,9 @@
+UEFI firmware (version 2025.11-3ubuntu7.4 built at 12:58:05 on Oct  8 2026)
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;031;100t[2J[001;001HBdsDxe: loading Boot0002 "UEFI Innkeep Innkeep USB CD-ROM INNKEEP0001" from PciRoot(0x0)/Pci(0x2,0x0)/USB(0x7,0x0)
+BdsDxe: starting Boot0002 "UEFI Innkeep Innkeep USB CD-ROM INNKEEP0001" from PciRoot(0x0)/Pci(0x2,0x0)/USB(0x7,0x0)
+UEFI firmware (version 2025.11-3ubuntu7.4 built at 12:58:05 on Oct  8 2026)
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;031;100t[2J[001;001HBdsDxe: loading Boot0005 "Windows Boot Manager" from HD(1,GPT,C76F745D-2E28-418C-905D-48C726137B42,0x800,0x96000)/\EFI\Microsoft\Boot\bootmgfw.efi
+BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,C76F745D-2E28-418C-905D-48C726137B42,0x800,0x96000)/\EFI\Microsoft\Boot\bootmgfw.efi
+UEFI firmware (version 2025.11-3ubuntu7.4 built at 12:58:05 on Oct  8 2026)
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;031;100t[2J[001;001HBdsDxe: loading Boot0005 "Windows Boot Manager" from HD(1,GPT,C76F745D-2E28-418C-905D-48C726137B42,0x800,0x96000)/\EFI\Microsoft\Boot\bootmgfw.efi
+BdsDxe: starting Boot0005 "Windows Boot Manager" from HD(1,GPT,C76F745D-2E28-418C-905D-48C726137B42,0x800,0x96000)/\EFI\Microsoft\Boot\bootmgfw.efi
