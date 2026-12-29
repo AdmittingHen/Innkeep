@@ -36,5 +36,7 @@ ${cross}gcc -static -nostdlib -fno-stack-protector -mgeneral-regs-only -mno-outl
     -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/cputest" "$here/cputest.c" -lgcc
 ${cross}gcc -static -nostdlib -ffreestanding -fno-math-errno -fno-stack-protector -mno-outline-atomics -O2 \
     -ftree-vectorize -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/fptest" "$here/fptest.c" -lgcc
-python3 "$here/../test-initramfs/mkcpio.py" "$out/init" "$out/initramfs.cpio" "$out/cputest" "$out/fptest"
+${cross}gcc -static -nostdlib -fno-stack-protector -mno-outline-atomics -O2 \
+    -I "$nolibc" -include "$nolibc/nolibc.h" -o "$out/insnfuzz" "$here/insnfuzz.c" -lgcc
+python3 "$here/../test-initramfs/mkcpio.py" "$out/init" "$out/initramfs.cpio" "$out/cputest" "$out/fptest" "$out/insnfuzz"
 echo "built $out/Image and $out/initramfs.cpio"

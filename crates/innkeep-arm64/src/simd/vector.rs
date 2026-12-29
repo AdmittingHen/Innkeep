@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Advanced SIMD vector (and scalar-form) operations.
 
-use super::{elem, f16_to_f32, f32_to_f16, set_elem, sext_e, undef, Fp};
+use super::{elem, f16_to_f32, set_elem, sext_e, undef, Fp};
 use crate::cpu::{bit, bits, ones, Cpu, Exec};
 
 /// Lane shape: element size and count.
@@ -184,29 +184,50 @@ impl Cpu {
                 }
                 0b00110 => all(esize, ext(a) > ext(b)),
                 0b00111 => all(esize, ext(a) >= ext(b)),
-                0b01000 => {
-                    // SSHL/USHL: shift by the signed low byte of b.
-                    let sh = (b as u8) as i8 as i32;
+                0b01000..=0b01011 => {
+                    // SSHL/USHL, SQSHL/UQSHL, SRSHL/URSHL, SQRSHL/UQRSHL:
+                    // shift by the signed low byte of b (negative: right),
+                    // rounding (bit 12) and saturating (bit 11).
+                    let round = opcode & 2 != 0;
+                    let saturate = opcode & 1 != 0;
+                    if scalar && !saturate && esize != 64 {
+                        return undef();
+                    }
+                    let sh = i32::from((b as u8) as i8);
                     let v = ext(a);
                     let r = if sh >= 0 {
-                        if sh as u32 >= esize {
-                            0
+                        let sh = sh as u32;
+                        if sh >= esize {
+                            if saturate && v != 0 {
+                                // Saturates to the extreme of v's sign.
+                                if v > 0 {
+                                    1i128 << 100
+                                } else {
+                                    -(1i128 << 100)
+                                }
+                            } else {
+                                0
+                            }
                         } else {
                             v << sh
                         }
                     } else {
-                        let s = (-sh) as u32;
-                        if s >= esize {
-                            if u || v >= 0 {
-                                0
-                            } else {
-                                -1
-                            }
+                        let s = ((-sh) as u32).min(esize + 1);
+                        if round {
+                            (v + (1i128 << (s - 1))) >> s
                         } else {
                             v >> s
                         }
                     };
-                    r as u64
+                    if saturate {
+                        if u {
+                            sat_unsigned(r, esize)
+                        } else {
+                            sat_signed(r, esize)
+                        }
+                    } else {
+                        r as u64
+                    }
                 }
                 0b01100 => ext(a).max(ext(b)) as u64,
                 0b01101 => ext(a).min(ext(b)) as u64,
@@ -295,7 +316,20 @@ impl Cpu {
             } else {
                 (elem(n, esize, e), elem(m, esize, e))
             };
+            // FZ: denormal operands are zeros (raising IDC), except that
+            // FMAX/FMIN/FMAXNM/FMINNM with a NaN operand leave them (as QEMU).
+            let (x, y) = if matches!(opcode, 0b11000 | 0b11110) {
+                (x, y) // max_min flushes them itself
+            } else {
+                (fp.din(x, dbl), fp.din(y, dbl))
+            };
+            // (The accumulator only for FMLA/FMLS.)
             let acc = elem(d, esize, e);
+            let acc = if opcode == 0b11001 && !u {
+                fp.din(acc, dbl)
+            } else {
+                acc
+            };
             let cmp = |c: bool| all(esize, c);
             let fx = Fp::to_f64(x, dbl);
             let fy = Fp::to_f64(y, dbl);
@@ -307,7 +341,8 @@ impl Cpu {
                 (0b11010, false, false) | (0b11010, true, false) => fp.add(x, y, dbl),
                 (0b11010, false, true) => fp.sub(x, y, dbl),
                 (0b11010, true, true) => fp.abs(fp.sub(x, y, dbl), dbl),
-                (0b11011, _, false) => fp.mul(x, y, dbl),
+                (0b11011, true, false) => fp.mul(x, y, dbl),
+                (0b11011, false, false) => fp.mulx(x, y, dbl),
                 // Compares: FCMEQ is quiet, the ordered ones signal on
                 // any NaN.
                 (0b11100, false, false) => {
@@ -427,13 +462,11 @@ impl Cpu {
                     if u {
                         u64::from((v << (64 - esize)).leading_zeros().min(esize))
                     } else {
+                        // Bits after the sign that equal it: the leading
+                        // zeros of x ^ (x >> 1) (whose top bit is 0), less 1.
                         let s = sext_e(v, esize) as u64;
                         let x = (s ^ ((s as i64 >> 1) as u64)) << (64 - esize);
-                        u64::from(
-                            (x | (1u64 << (63 - esize + 1).min(63)))
-                                .leading_zeros()
-                                .min(esize - 1),
-                        )
+                        u64::from(x.leading_zeros().min(esize) - 1)
                     }
                 });
             }
@@ -487,6 +520,8 @@ impl Cpu {
                 }
                 let src_esize = esize * 2;
                 let half_lanes = (64 / esize) as usize;
+                // Bit 30 is 1 in every scalar encoding: no "2" form there.
+                let q = q && !scalar;
                 let mut r = if q { d } else { 0 };
                 let base = if q { half_lanes } else { 0 };
                 for e in 0..if scalar { 1 } else { half_lanes } {
@@ -533,7 +568,8 @@ impl Cpu {
         if opcode == 0b10110 || opcode == 0b10111 {
             // FCVTN/FCVTN2 (narrow), FCVTL/FCVTL2 (widen); half<->single
             // or single<->double by sz.
-            if u {
+            // (BFCVTN, size 10, needs FEAT_BF16, which isn't offered.)
+            if u || a_bit {
                 return undef();
             }
             let narrow = opcode == 0b10110;
@@ -550,10 +586,10 @@ impl Cpu {
                         if f.is_nan() {
                             super::DEFAULT_NAN32 | ((v >> 32) & 0x8000_0000)
                         } else {
-                            u64::from((f as f32).to_bits())
+                            fp.to_single(Fp::to_f64(fp.din(v, true), true))
                         }
                     } else {
-                        u64::from(f32_to_f16(f32::from_bits(v as u32)))
+                        fp.to_half(f64::from(f32::from_bits(v as u32)))
                     };
                     r = set_elem(r, dst_es, base + e, x);
                 }
@@ -586,6 +622,11 @@ impl Cpu {
         let mut out = [0u64; 4];
         for (e, slot) in out.iter_mut().enumerate().take(lanes) {
             let x = elem(n, esize, e);
+            let x = if matches!(opcode, 0b01100..=0b01110) && a_bit {
+                fp.din(x, dbl)
+            } else {
+                x
+            };
             let fx = Fp::to_f64(x, dbl);
             let cmp = |c: bool| all(esize, c);
             if matches!(opcode, 0b01100..=0b01110) && a_bit {
@@ -606,31 +647,23 @@ impl Cpu {
                 (0b11000, false, true) => fp.round_int(x, dbl, 1),
                 (0b11001, false, false) => fp.round_int(x, dbl, 2),
                 (0b11001, false, true) => fp.round_int(x, dbl, 3),
-                (0b11001, true, false) | (0b11001, true, true) => fp.round_int(x, dbl, fp.rmode),
+                (0b11001, true, false) => {
+                    // FRINTX: inexact when the value changes.
+                    let r = fp.round_int(x, dbl, fp.rmode);
+                    if !super::is_nan(x, dbl) && r != x {
+                        fp.raise(super::IXC);
+                    }
+                    r
+                }
+                (0b11001, true, true) => fp.round_int(x, dbl, fp.rmode),
                 (0b11010, _, false) => fp.to_int(x, dbl, 0, !u, dbl, 0),
                 (0b11010, _, true) => fp.to_int(x, dbl, 1, !u, dbl, 0),
                 (0b11011, _, false) => fp.to_int(x, dbl, 2, !u, dbl, 0),
                 (0b11011, _, true) => fp.to_int(x, dbl, 3, !u, dbl, 0),
                 (0b11100, _, false) => fp.to_int(x, dbl, 4, !u, dbl, 0),
                 (0b11101, _, false) => fp.int_to_fp(x, !u, dbl, dbl, 0),
-                (0b11101, false, true) => {
-                    // FRECPE: an estimate; exact 1/x is within its error.
-                    let one = if dbl {
-                        1.0f64.to_bits()
-                    } else {
-                        u64::from(1.0f32.to_bits())
-                    };
-                    fp.div(one, x, dbl)
-                }
-                (0b11101, true, true) => {
-                    // FRSQRTE
-                    let one = if dbl {
-                        1.0f64.to_bits()
-                    } else {
-                        u64::from(1.0f32.to_bits())
-                    };
-                    fp.div(one, fp.sqrt(x, dbl), dbl)
-                }
+                (0b11101, false, true) => fp.recip_estimate(x, dbl),
+                (0b11101, true, true) => fp.rsqrt_estimate(x, dbl),
                 _ => return undef(),
             };
         }
@@ -981,6 +1014,7 @@ impl Cpu {
                 *slot = match opcode {
                     0b0001 if !u => fp.fma(acc, x, y, dbl),
                     0b0101 if !u => fp.fma(acc, fp.neg(x, dbl), y, dbl),
+                    0b1001 if u => fp.mulx(x, y, dbl),
                     0b1001 => fp.mul(x, y, dbl),
                     _ => return undef(),
                 };
