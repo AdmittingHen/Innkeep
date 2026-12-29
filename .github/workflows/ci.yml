@@ -83,6 +83,10 @@ jobs:
           grep -a "DEVICES-TEST:" /tmp/kvm.log
           grep -aq "DEVICES-TEST: its msi [1-9]" /tmp/kvm.log
           grep -aq "DEVICES-TEST: nvme readback INNKEEP-NVME-WRITE" /tmp/kvm.log
+          grep -aq "DEVICES-TEST: sound Codec: " /tmp/kvm.log
+          grep -aq "DEVICES-TEST: share read HELLO-FROM-THE-HOST" /tmp/kvm.log
+          grep -aq "KVMTEST: share has GUEST-WROTE-THIS" /tmp/kvm.log
+          grep -aq "DEVICES-TEST: port org.innkeep.agent" /tmp/kvm.log
           grep -aq "DEVICES-TEST: done" /tmp/kvm.log
 
   arm64:

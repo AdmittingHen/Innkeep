@@ -478,7 +478,7 @@ pub(crate) fn run(s: Setup<'_>) -> Result<Exit, String> {
     }
 
     // The GIC, after the vCPUs.
-    let its = setup_gic(&vm, &kvm, s.gic_version, s.cpus)?;
+    let its = setup_gic(&vm, s.gic_version, s.cpus)?;
     if pmu {
         for (id, v) in vcpus.iter().enumerate() {
             let irq = u64::from(PMU_IRQ);
@@ -577,7 +577,7 @@ fn get_reg(fd: &OwnedFd, id: u64) -> Option<u64> {
 
 /// Creates KVM's GIC at the board's addresses. Returns whether there is an
 /// ITS (GICv3) for MSIs.
-fn setup_gic(vm: &VmFd, kvm: &OwnedFd, version: u8, cpus: usize) -> Result<bool, String> {
+fn setup_gic(vm: &VmFd, version: u8, cpus: usize) -> Result<bool, String> {
     let create = |kind: u32| -> Result<OwnedFd, String> {
         let mut d = CreateDevice {
             kind,
@@ -607,14 +607,9 @@ fn setup_gic(vm: &VmFd, kvm: &OwnedFd, version: u8, cpus: usize) -> Result<bool,
         )?;
         let _ = cpus; // KVM lays out one 128 KiB redistributor per vCPU, as we do.
         set_attr(&gic, KVM_DEV_ARM_VGIC_GRP_NR_IRQS, 0, Some(&nr_irqs))?;
-        set_attr(
-            &gic,
-            KVM_DEV_ARM_VGIC_GRP_CTRL,
-            KVM_DEV_ARM_VGIC_CTRL_INIT,
-            None,
-        )?;
         let mut its = false;
-        if check(kvm, KVM_CAP_SIGNAL_MSI) > 0 && check(kvm, KVM_CAP_MSI_DEVID) > 0 {
+        // An ITS for MSIs. (MSI_DEVID is a property of the VM: ask its fd.)
+        if check(&vm.0, KVM_CAP_SIGNAL_MSI) > 0 && check(&vm.0, KVM_CAP_MSI_DEVID) > 0 {
             match create(KVM_DEV_TYPE_ARM_VGIC_ITS) {
                 Ok(d) => {
                     set_attr(
@@ -636,7 +631,19 @@ fn setup_gic(vm: &VmFd, kvm: &OwnedFd, version: u8, cpus: usize) -> Result<bool,
                     eprintln!("[innkeep] KVM has no ITS ({e}): PCI devices fall back to INTx")
                 }
             }
+        } else {
+            eprintln!(
+                "[innkeep] KVM can't signal MSIs with device IDs: PCI devices fall back to INTx"
+            );
         }
+        // The GIC itself is initialised last, as QEMU does (with its ITS
+        // already there, the distributor offers LPIs).
+        set_attr(
+            &gic,
+            KVM_DEV_ARM_VGIC_GRP_CTRL,
+            KVM_DEV_ARM_VGIC_CTRL_INIT,
+            None,
+        )?;
         // The VM keeps the GIC alive after its fd closes.
         drop(gic);
         Ok(its)
