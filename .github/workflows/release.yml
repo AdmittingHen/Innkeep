@@ -72,8 +72,27 @@ jobs:
           name: programs-${{ matrix.name }}
           path: innkeep-${{ matrix.name }}.*
 
+  agent-windows-arm64:
+    name: guest agent (Windows on Arm)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - run: cargo build --release --locked -p innkeep-agent --target aarch64-pc-windows-msvc
+      - shell: bash
+        run: |
+          mkdir innkeep-agent-windows-aarch64
+          cp target/aarch64-pc-windows-msvc/release/innkeep-agent.exe LICENSE innkeep-agent-windows-aarch64/
+          7z a -bd innkeep-agent-windows-aarch64.zip innkeep-agent-windows-aarch64 > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-windows-aarch64
+          path: innkeep-agent-windows-aarch64.zip
+
   release:
-    needs: [firmware, programs]
+    needs: [firmware, programs, agent-windows-arm64]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
