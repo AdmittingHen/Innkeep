@@ -155,8 +155,9 @@ struct ModifyArgs {
     #[arg(long, value_name = "FILE")]
     remove_usb_disk: Vec<String>,
     /// The graphics adapter: `bochs`, `virtio-gpu`, or `virtio-gpu-gl`
-    /// (with 3D acceleration; Linux hosts with virglrenderer).
-    #[arg(long, value_name = "bochs|virtio-gpu|virtio-gpu-gl")]
+    /// (with 3D acceleration; Linux hosts with virglrenderer); ARM64 VMs
+    /// take `ramfb` (what Windows draws on) instead of `bochs`.
+    #[arg(long, value_name = "bochs|ramfb|virtio-gpu|virtio-gpu-gl")]
     graphics: Option<String>,
     /// Clipboard sharing: both, host-to-guest, guest-to-host or off.
     #[arg(long, value_name = "MODE")]
@@ -180,7 +181,9 @@ struct CreateArgs {
     name: String,
     /// What you'll install: `windows` (SATA disk, TPM, Secure Boot,
     /// 4 GiB, 4 CPUs), `linux` (virtio disk, Secure Boot, 2 GiB, 2 CPUs)
-    /// or `other`.
+    /// or `other`; or, on an emulated ARM64 PC, `windows-arm` (Windows 11
+    /// on Arm: NVMe disk, USB CD and network, TPM, Secure Boot, 4 GiB,
+    /// 4 CPUs) or `linux-arm` (virtio disk, 2 GiB, 2 CPUs).
     #[arg(long, default_value = "linux")]
     os: String,
     /// Installer ISO to put in the CD/DVD drive.
@@ -308,10 +311,19 @@ fn cmd_create(a: CreateArgs) -> Result<ExitCode, String> {
     }
     println!("Created VM `{}` in {}", a.name, dir.display());
     println!(
-        "  {} MiB, {} CPUs, {} GiB {} disk{}{}{}",
+        "  {}{} MiB, {} CPUs, {} {} disk{}{}{}",
+        if cfg.arch == "arm64" {
+            "ARM64 (emulated), "
+        } else {
+            ""
+        },
         cfg.memory_mib,
         cfg.cpus,
-        size >> 30,
+        if size >= 1 << 30 {
+            format!("{} GiB", size >> 30)
+        } else {
+            format!("{} MiB", size >> 20)
+        },
         cfg.disks[0].bus,
         if cfg.tpm { ", TPM 2.0" } else { "" },
         if cfg.secure_boot { ", Secure Boot" } else { "" },
@@ -494,10 +506,17 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
         cfg.agent = on_off(v)?;
     }
     if let Some(g) = a.graphics {
-        if !matches!(g.as_str(), "bochs" | "virtio-gpu" | "virtio-gpu-gl") {
-            return Err(format!(
-                "graphics `{g}`: use bochs, virtio-gpu or virtio-gpu-gl"
-            ));
+        let ok = if cfg.arch == "arm64" {
+            matches!(g.as_str(), "ramfb" | "virtio-gpu" | "virtio-gpu-gl")
+        } else {
+            matches!(g.as_str(), "bochs" | "virtio-gpu" | "virtio-gpu-gl")
+        };
+        if !ok {
+            return Err(if cfg.arch == "arm64" {
+                format!("graphics `{g}`: use ramfb (Windows), virtio-gpu or virtio-gpu-gl")
+            } else {
+                format!("graphics `{g}`: use bochs, virtio-gpu or virtio-gpu-gl")
+            });
         }
         cfg.graphics = g;
     }
@@ -605,7 +624,7 @@ fn cmd_list(json: bool) -> Result<ExitCode, String> {
     for n in names {
         match vm::VmConfig::load(&dir.join(&n)) {
             Ok(c) => println!(
-                "{n:20} {:8} {:8} {:>6} MiB {:>3} CPUs{}",
+                "{n:20} {:8} {:11} {:>6} MiB {:>3} CPUs{}",
                 if vm::running_pid(&dir.join(&n)).is_some() {
                     "running"
                 } else {
@@ -1483,7 +1502,8 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         control::start(
             path,
             control::Controls {
-                button: power_button,
+                button: power_button
+                    .map(|b| -> Box<dyn Fn() + Send + Sync> { Box::new(move || b.press()) }),
                 done: done_tx.clone(),
                 agent: guest_agent.clone(),
                 display: display.clone(),

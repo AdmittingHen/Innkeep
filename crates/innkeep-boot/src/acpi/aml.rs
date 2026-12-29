@@ -183,6 +183,16 @@ pub fn op_region_io(region: &str, port: u16, len: u8) -> Vec<u8> {
     b
 }
 
+/// `OperationRegion(region, SystemMemory, addr, len)`.
+pub fn op_region_memory(region: &str, addr: u64, len: u8) -> Vec<u8> {
+    let mut b = vec![EXT_OP, OP_REGION_OP];
+    b.extend(name(region));
+    b.push(0x00); // SystemMemory
+    b.extend(integer(addr));
+    b.extend(integer(u64::from(len)));
+    b
+}
+
 /// `Field(region, ByteAcc, NoLock, Preserve) { name, bits, ... }`.
 pub fn field_byte_acc(region: &str, fields: &[(&str, u8)]) -> Vec<u8> {
     let mut b = name(region);

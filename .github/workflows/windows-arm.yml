@@ -120,24 +120,26 @@ jobs:
           NETWORK: ${{ inputs.network }}
           INNKEEP_JIT_IALLU: ${{ inputs.jit_iallu && '1' || '0' }}
         run: |
-          ./target/release/innkeep disk create /tmp/win.qcow2 --size 64G
-          net=""
-          if [ "$NETWORK" = true ]; then
-            net="--net user --net-device usb"
+          # A saved VM from the windows-arm preset, as a user would make it.
+          export INNKEEP_HOME=/tmp/ikhome
+          ./target/release/innkeep create win --os windows-arm --iso /tmp/win.iso --disk-size 64G --cpus "$CPUS"
+          sed -i "s/^gic = .*/gic = $GIC/" /tmp/ikhome/vms/win/vm.toml
+          if [ "$NETWORK" != true ]; then
+            ./target/release/innkeep modify win --net none
           fi
-          answer=""
+          cat /tmp/ikhome/vms/win/vm.toml
+          # The log copy at the end reads the disk from here.
+          ln -sf /tmp/ikhome/vms/win/disk.qcow2 /tmp/win.qcow2
+          extra=""
           if [ "$UNATTENDED" = true ]; then
             tools/windows/make-answer-disk.sh /tmp/answer.img
-            answer="--usb-disk /tmp/answer.img,ro"
+            extra="--usb-disk /tmp/answer.img,ro"
           fi
           mkdir -p /tmp/shots
           python3 tools/vnc-keys.py 127.0.0.1:5905 /tmp/win.log "BdsDxe: starting" \
             $(for i in $(seq 1 40); do printf '0xff0d '; done) > /tmp/keys.log 2>&1 &
-          INNKEEP_DEBUG_ARM=pc ./target/release/innkeep boot --arch arm64 --gic "$GIC" --cpus "$CPUS" --memory-mib 4096 \
-            --firmware /usr/share/AAVMF/AAVMF_CODE.ms.fd \
-            --efi-vars /tmp/winvars.fd --efi-vars-template /usr/share/AAVMF/AAVMF_VARS.ms.fd \
-            --tpm /tmp/wintpm --usb-cdrom /tmp/win.iso --nvme-disk /tmp/win.qcow2 $answer $net \
-            --display-device ramfb --vnc 127.0.0.1:5905 --screenshot /tmp/win.ppm \
+          INNKEEP_DEBUG_ARM=pc ./target/release/innkeep start win --vnc 127.0.0.1:5905 -- \
+            $extra --screenshot /tmp/win.ppm \
             < /dev/null > /tmp/win.log 2> /tmp/win-innkeep.log &
           pid=$!
           end=$(( $(date +%s) + MINUTES * 60 ))

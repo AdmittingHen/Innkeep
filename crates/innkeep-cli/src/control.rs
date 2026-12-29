@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
-use innkeep_core::devices::PowerButton;
 use innkeep_core::RunOutcome;
 
 /// Files to remove when the VM process ends (control file, run marker).
@@ -50,7 +49,8 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
 
 /// What the control channel can act on.
 pub struct Controls {
-    pub button: Option<PowerButton>,
+    /// Presses the guest's ACPI power button.
+    pub button: Option<Box<dyn Fn() + Send + Sync>>,
     pub done: mpsc::Sender<Result<RunOutcome, String>>,
     pub agent: Option<crate::agent::Agent>,
     pub display: Option<innkeep_core::display::Display>,
@@ -132,8 +132,7 @@ fn run(cmd: &str, rest: &str, c: &Controls) -> Result<String, String> {
         "powerbutton" => {
             c.button
                 .as_ref()
-                .ok_or("this VM has no ACPI power button")?
-                .press();
+                .ok_or("this VM has no ACPI power button")?();
             Ok(String::new())
         }
         "poweroff" => {

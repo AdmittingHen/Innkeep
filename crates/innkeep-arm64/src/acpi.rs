@@ -24,6 +24,8 @@ pub struct AcpiConfig {
     pub tpm: Option<u64>,
     /// 2 or 3.
     pub gic_version: u8,
+    /// The power button's event device: (register base, interrupt ID).
+    pub ged: Option<(u64, u32)>,
 }
 
 const OEM_ID: &[u8; 6] = b"INNKEE";
@@ -287,6 +289,27 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
     ]));
     sb.extend(aml::device("COM0", &com));
 
+    if let Some((base, intid)) = config.ged {
+        // Hardware-reduced ACPI has no fixed power button: the GED's
+        // interrupt runs _EVT, which reads (and so clears) the event
+        // register and notifies PWRB.
+        let mut ged = aml::name_decl("_HID", &aml::string("ACPI0013"));
+        ged.extend(aml::name_decl("_UID", &aml::integer(0)));
+        ged.extend(crs(&[res::interrupt_level(intid)]));
+        ged.extend(aml::op_region_memory("GDST", base, 1));
+        ged.extend(aml::field_byte_acc("GDST", &[("GDAT", 8)]));
+        let mut evt = aml::store(&aml::name("GDAT"), &[aml::LOCAL0]);
+        evt.extend(aml::if_(
+            &aml::and(&[aml::LOCAL0], &aml::integer(1)),
+            &aml::notify("\\_SB.PWRB", 0x80),
+        ));
+        ged.extend(aml::method("_EVT", 1, &evt));
+        sb.extend(aml::device("GED0", &ged));
+        let mut pwrb = aml::name_decl("_HID", &aml::eisa_id("PNP0C0C"));
+        pwrb.extend(aml::name_decl("_UID", &aml::integer(0)));
+        sb.extend(aml::device("PWRB", &pwrb));
+    }
+
     let mut fw = aml::name_decl("_HID", &aml::string("QEMU0002"));
     fw.extend(aml::name_decl("_STA", &aml::integer(0x0B)));
     fw.extend(aml::name_decl("_CCA", &aml::integer(1)));
@@ -503,6 +526,7 @@ mod tests {
             virtio_mmio: vec![(0x0a00_0000, 48)],
             tpm: None,
             gic_version: 2,
+            ged: Some((crate::GED_BASE, 32 + crate::GED_SPI)),
         });
         assert_eq!(b.loader.len() % 128, 0);
         assert_eq!(&b.rsdp[..8], b"RSD PTR ");
@@ -543,6 +567,7 @@ mod dump {
             virtio_mmio: vec![(0x0a00_0000, 48)],
             tpm: Some(0x0c00_0000),
             gic_version: std::env::var("INNKEEP_DUMP_GIC").map_or(2, |v| v.parse().unwrap_or(2)),
+            ged: Some((crate::GED_BASE, 32 + crate::GED_SPI)),
         });
         let mut at = 0;
         while at + 36 <= b.tables.len() {

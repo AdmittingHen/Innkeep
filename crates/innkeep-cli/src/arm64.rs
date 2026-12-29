@@ -325,12 +325,51 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         .map_err(|e| e.to_string())?;
     eprintln!("[innkeep] ARM64 guest on the software CPU (emulated, slower than a hypervisor)");
 
+    // The control channel (innkeep stop, the manager): the power button,
+    // power off, the screen size.
+    if let Some(path) = &args.control {
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let button = machine.power_button.clone();
+        crate::control::start(
+            path,
+            crate::control::Controls {
+                button: Some(Box::new(move || button.press())),
+                done: done_tx,
+                agent: None,
+                display: display.clone(),
+            },
+        )?;
+        let (shot_display, shot_path) = (display.clone(), args.screenshot.clone());
+        std::thread::Builder::new()
+            .name("control-exit".into())
+            .spawn(move || {
+                while let Ok(outcome) = done_rx.recv() {
+                    match outcome {
+                        Ok(innkeep_core::RunOutcome::Reset) => {
+                            eprintln!("[innkeep] reset from the host isn't supported for ARM64 guests yet");
+                        }
+                        _ => {
+                            eprintln!("[innkeep] powered off from the host");
+                            if let (Some(d), Some(p)) = (&shot_display, &shot_path) {
+                                crate::save_screenshot(p, d);
+                            }
+                            crate::control::cleanup();
+                            std::process::exit(0);
+                        }
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    }
+
     let screenshot = args.screenshot.clone();
     let finish_display = display.clone();
     let finish = move |result: Result<Exit, String>| -> ExitCode {
         if let (Some(d), Some(path)) = (&finish_display, &screenshot) {
             crate::save_screenshot(path, d);
         }
+        // The control file and the saved VM's run marker.
+        crate::control::cleanup();
         match result {
             Ok(Exit::PowerOff(code)) => {
                 eprintln!("[innkeep] guest powered off with exit code {code}");
@@ -367,6 +406,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             input,
             || {
                 eprintln!("[innkeep] window closed");
+                crate::control::cleanup();
                 std::process::exit(0);
             },
             on_resize,

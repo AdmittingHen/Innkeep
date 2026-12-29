@@ -205,7 +205,7 @@ impl NewVm {
     /// Matches `innkeep create`'s presets.
     fn apply_os_defaults(&mut self) {
         let (m, c, d) = match self.os.as_str() {
-            "windows" => (4096, 4, "64G"),
+            "windows" | "windows-arm" => (4096, 4, "64G"),
             _ => (2048, 2, "32G"),
         };
         self.memory_mib = m;
@@ -1200,12 +1200,24 @@ impl App {
                             .selected_text(match n.os.as_str() {
                                 "windows" => "Windows 10/11",
                                 "linux" => "Linux",
+                                "windows-arm" => "Windows 11 on Arm (emulated)",
+                                "linux-arm" => "Linux on ARM64 (emulated)",
                                 _ => "Other",
                             })
                             .show_ui(ui, |ui| {
                                 ui.selectable_value(&mut n.os, "linux".into(), "Linux");
                                 ui.selectable_value(&mut n.os, "windows".into(), "Windows 10/11");
                                 ui.selectable_value(&mut n.os, "other".into(), "Other");
+                                ui.selectable_value(
+                                    &mut n.os,
+                                    "windows-arm".into(),
+                                    "Windows 11 on Arm (emulated)",
+                                );
+                                ui.selectable_value(
+                                    &mut n.os,
+                                    "linux-arm".into(),
+                                    "Linux on ARM64 (emulated)",
+                                );
                             });
                         if n.os != before {
                             n.apply_os_defaults();
@@ -1250,6 +1262,8 @@ impl App {
                     RichText::new(match n.os.as_str() {
                         "windows" => "Windows gets a SATA disk, a TPM 2.0 and Secure Boot, as Windows 11 requires.",
                         "linux" => "Linux gets a virtio disk and Secure Boot.",
+                        "windows-arm" => "An emulated ARM64 PC: NVMe disk, USB CD drive and network adapter, TPM 2.0 and Secure Boot. Every instruction is emulated, so it's slow: installing takes hours.",
+                        "linux-arm" => "An emulated ARM64 PC with a virtio disk. Every instruction is emulated, so it's much slower than an x86 VM.",
                         _ => "Other systems get a SATA disk without Secure Boot.",
                     })
                     .small()

@@ -36,6 +36,7 @@ pub mod cpu;
 pub mod fdt;
 pub mod flash;
 pub mod fw_cfg;
+pub mod ged;
 pub mod gic;
 #[cfg(target_arch = "x86_64")]
 mod jit;
@@ -77,6 +78,9 @@ pub const UART_SPI: u32 = 1;
 pub const RTC_BASE: u64 = 0x0901_0000;
 pub const RTC_SPI: u32 = 2;
 pub const FW_CFG_BASE: u64 = 0x0902_0000;
+/// The power button's event register (an ACPI GED), as on QEMU's virt.
+pub const GED_BASE: u64 = 0x0908_0000;
+pub const GED_SPI: u32 = 9;
 /// Where QEMU's platform bus puts a TPM.
 pub const TPM_BASE: u64 = 0x0c00_0000;
 pub const VIRTIO_BASE: u64 = 0x0a00_0000;
@@ -402,6 +406,8 @@ pub struct Machine {
     mmio: MmioBus,
     gic: Arc<Gic>,
     pub uart: pl011::Pl011,
+    /// The ACPI power button (for a clean shutdown from the host).
+    pub power_button: ged::PowerButton,
     virtio: Vec<VirtioSlot>,
     pci: Arc<Mutex<innkeep_core::pci::PciBus>>,
     fw_cfg: Arc<Mutex<fw_cfg::FwCfg>>,
@@ -460,6 +466,8 @@ impl Machine {
         let uart = pl011::Pl011::new(Arc::new(GicLines(Arc::clone(&gic))), UART_SPI, console);
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
         mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
+        let (ged_dev, power_button) = ged::Ged::new(Arc::clone(&gic), GED_SPI);
+        mmio.insert(GED_BASE, 0x1000, Box::new(ged_dev));
         if config.gic_version == 2 {
             mmio.insert(V2M_BASE, 0x1000, Box::new(gic::V2m(Arc::clone(&gic))));
         }
@@ -498,6 +506,7 @@ impl Machine {
             mmio,
             gic,
             uart,
+            power_button,
             virtio: Vec::new(),
             pci,
             fw_cfg,
@@ -875,6 +884,7 @@ impl Machine {
                         virtio_mmio: self.virtio.iter().map(|v| (v.base, 32 + v.spi)).collect(),
                         tpm: self.tpm.then_some(TPM_BASE),
                         gic_version: self.config.gic_version,
+                        ged: Some((GED_BASE, 32 + GED_SPI)),
                     });
                     let mut f = self.fw_cfg.lock().expect("fw_cfg lock");
                     f.clear_files();

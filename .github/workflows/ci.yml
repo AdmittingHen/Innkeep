@@ -277,6 +277,18 @@ jobs:
           tr -d '\r' < /tmp/sb2.log | sed 's/\x1b\[[0-9;=?]*[a-zA-Z]//g' | grep -a "BdsDxe" | head -5
           grep -aq "Access Denied\|Security Violation" /tmp/sb2.log
           ! grep -aq "GRUB: loading Linux" /tmp/sb2.log
+      - name: ARM64 saved VM (innkeep create --os linux-arm, start) with its ACPI power button
+        run: |
+          export INNKEEP_HOME=/tmp/ikhome
+          ./target/release/innkeep create ubuarm --os linux-arm --import /tmp/uefi-disk.img --memory-mib 1024
+          cat /tmp/ikhome/vms/ubuarm/vm.toml
+          python3 tools/arm64/console-test.py /tmp/savedarm.log 600 'UBUNTU-TEST: md5=' -- \
+            ./target/release/innkeep start ubuarm --headless
+          tr -d '\r' < /tmp/savedarm.log | grep -a "Power Button\|UBUNTU-TEST: md5"
+          grep -aq "ACPI: button: Power Button \[PWRB\]" /tmp/savedarm.log
+          grep -q "UBUNTU-TEST: md5 $(seq 1 5000 | md5sum)" /tmp/savedarm.log
+          test -f /tmp/ikhome/vms/ubuarm/efi-vars.fd
+          ./target/release/innkeep list | grep "ubuarm .* off .* linux-arm"
       - name: ARM64 Alpine Linux ISO (UEFI, GRUB, installer media on a USB CD/DVD drive) to a root shell
         run: |
           base=https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64
