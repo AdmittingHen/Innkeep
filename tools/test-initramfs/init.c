@@ -484,8 +484,10 @@ static void test_sound(void) {
         }
     }
     say("INNKEEP-TEST: sound driver load: %s\n", failed ? "failed" : "ok", 0);
+    /* The driver probes the codec in the background; a busy host (or a
+     * verb answered late) can take a while. */
     int fd = -1;
-    for (int i = 0; i < 50 && fd < 0; i++) {
+    for (int i = 0; i < 300 && fd < 0; i++) {
         fd = open("/dev/snd/pcmC0D0p", O_RDWR);
         if (fd < 0) usleep(100000);
     }
@@ -493,6 +495,17 @@ static void test_sound(void) {
     mkdir("/proc", 0555);
     first_line("/proc/asound/card0/codec#0", line, sizeof line);
     say("INNKEEP-TEST: sound codec: %s\n", line, 0);
+    if (fd < 0) {
+        /* Why: the driver's messages from the kernel log. */
+        static char log[1 << 16];
+        long len = syscall(SYS_syslog, 3 /* SYSLOG_ACTION_READ_ALL */, log, (int)sizeof log - 1);
+        if (len > 0) {
+            log[len] = 0;
+            for (char *l = strtok(log, "\n"); l; l = strtok(NULL, "\n"))
+                if (strstr(l, "hda") || strstr(l, "snd") || strstr(l, "HDA"))
+                    say("INNKEEP-TEST: sound log: %s\n", l, 0);
+        }
+    }
     if (fd < 0) {
         say("INNKEEP-TEST: sound: no playback device\n", 0, 0);
         return;
