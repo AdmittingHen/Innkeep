@@ -7,6 +7,7 @@
 pub mod hid;
 pub mod keyboard;
 pub mod net;
+pub mod serial;
 pub mod storage;
 pub mod xhci;
 

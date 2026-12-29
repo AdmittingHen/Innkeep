@@ -171,13 +171,33 @@ mod port {
     pub struct Port(File);
 
     /// Finds the port: `/dev/virtio-ports/NAME` (made by udev), or by its
-    /// name in sysfs.
+    /// name in sysfs, or Innkeep's USB serial port (`/dev/ttyACM*`).
     pub fn open(path: Option<&str>) -> io::Result<Port> {
         let path = match path {
             Some(p) => p.into(),
             None => find()?,
         };
-        Ok(Port(OpenOptions::new().read(true).write(true).open(path)?))
+        let f = OpenOptions::new().read(true).write(true).open(&path)?;
+        if path.to_string_lossy().contains("tty") {
+            raw(&f)?;
+        }
+        Ok(Port(f))
+    }
+
+    /// A serial port passes bytes through untouched.
+    fn raw(f: &File) -> io::Result<()> {
+        // SAFETY: termios is plain data; fd is valid.
+        unsafe {
+            let mut t: libc::termios = std::mem::zeroed();
+            if libc::tcgetattr(f.as_raw_fd(), &mut t) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            libc::cfmakeraw(&mut t);
+            if libc::tcsetattr(f.as_raw_fd(), libc::TCSANOW, &t) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
     }
 
     fn find() -> io::Result<std::path::PathBuf> {
@@ -185,16 +205,35 @@ mod port {
         if link.exists() {
             return Ok(link);
         }
-        for e in std::fs::read_dir("/sys/class/virtio-ports")? {
+        for e in std::fs::read_dir("/sys/class/virtio-ports")
+            .into_iter()
+            .flatten()
+        {
             let e = e?;
             let name = std::fs::read_to_string(e.path().join("name")).unwrap_or_default();
             if name.trim() == super::PORT_NAME {
                 return Ok(std::path::Path::new("/dev").join(e.file_name()));
             }
         }
+        // Innkeep's USB serial port: its USB product string says so.
+        for e in std::fs::read_dir("/sys/class/tty")
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !name.starts_with("ttyACM") {
+                continue;
+            }
+            let product =
+                std::fs::read_to_string(e.path().join("device/../product")).unwrap_or_default();
+            if product.trim() == innkeep_agent::USB_PRODUCT {
+                return Ok(std::path::Path::new("/dev").join(name));
+            }
+        }
         Err(io::Error::new(
             io::ErrorKind::NotFound,
-            "no virtio port named org.innkeep.agent (is the VM's agent channel on?)",
+            "no virtio port named org.innkeep.agent or Innkeep USB serial port (is the VM's agent channel on?)",
         ))
     }
 
@@ -237,12 +276,18 @@ mod port {
     use std::io;
     use std::time::Duration;
 
+    use windows_sys::Win32::Devices::Communication::{
+        EscapeCommFunction, SetCommTimeouts, COMMTIMEOUTS, SETDTR,
+    };
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
         INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
     };
     use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
     use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
@@ -271,10 +316,69 @@ mod port {
         }
     }
 
+    /// The vioserial port by its name, else a USB serial port (Innkeep's
+    /// CDC-ACM channel, for Windows on Arm without virtio-win).
     pub fn open(path: Option<&str>) -> io::Result<Port> {
-        let path = path
-            .map(str::to_string)
-            .unwrap_or_else(|| format!(r"\\.\Global\{}", super::PORT_NAME));
+        if let Some(p) = path {
+            return open_path(p);
+        }
+        match open_path(&format!(r"\\.\Global\{}", super::PORT_NAME)) {
+            Ok(p) => Ok(p),
+            Err(e) => match usb_serial_ports().into_iter().next() {
+                Some(com) => open_path(&format!(r"\\.\{com}")),
+                None => Err(e),
+            },
+        }
+    }
+
+    /// COM ports of the USB serial driver (usbser.sys), from the registry's
+    /// list of serial devices.
+    fn usb_serial_ports() -> Vec<String> {
+        let mut out = Vec::new();
+        let key: Vec<u16> = r"HARDWARE\DEVICEMAP\SERIALCOMM"
+            .encode_utf16()
+            .chain(Some(0))
+            .collect();
+        let mut h: HKEY = std::ptr::null_mut();
+        // SAFETY: valid key path; h receives the handle.
+        if unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, key.as_ptr(), 0, KEY_READ, &mut h) } != 0 {
+            return out;
+        }
+        for i in 0.. {
+            let mut name = [0u16; 256];
+            let mut name_len = name.len() as u32;
+            let mut data = [0u16; 64];
+            let mut data_len = (data.len() * 2) as u32;
+            let mut kind = 0u32;
+            // SAFETY: buffers and their lengths match.
+            let r = unsafe {
+                RegEnumValueW(
+                    h,
+                    i,
+                    name.as_mut_ptr(),
+                    &mut name_len,
+                    std::ptr::null(),
+                    &mut kind,
+                    data.as_mut_ptr().cast(),
+                    &mut data_len,
+                )
+            };
+            if r != 0 {
+                break;
+            }
+            let name = String::from_utf16_lossy(&name[..name_len as usize]);
+            let value = String::from_utf16_lossy(&data[..(data_len as usize / 2)]);
+            let value = value.trim_end_matches('\0').to_string();
+            if name.to_ascii_uppercase().contains("USBSER") && value.starts_with("COM") {
+                out.push(value);
+            }
+        }
+        // SAFETY: the key we opened.
+        unsafe { RegCloseKey(h) };
+        out
+    }
+
+    fn open_path(path: &str) -> io::Result<Port> {
         let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
         // SAFETY: valid NUL-terminated path.
         let handle = unsafe {
@@ -290,6 +394,22 @@ mod port {
         };
         if handle == INVALID_HANDLE_VALUE {
             return Err(io::Error::last_os_error());
+        }
+        if path.contains("COM") {
+            // Reads return as soon as bytes arrive; DTR tells Innkeep the
+            // port is open.
+            let t = COMMTIMEOUTS {
+                ReadIntervalTimeout: u32::MAX,
+                ReadTotalTimeoutMultiplier: u32::MAX,
+                ReadTotalTimeoutConstant: u32::MAX - 1,
+                WriteTotalTimeoutMultiplier: 0,
+                WriteTotalTimeoutConstant: 0,
+            };
+            // SAFETY: our open handle.
+            unsafe {
+                SetCommTimeouts(handle, &t);
+                EscapeCommFunction(handle, SETDTR);
+            }
         }
         // SAFETY: zeroed OVERLAPPED is valid.
         let mut read_ov: Box<OVERLAPPED> = Box::new(unsafe { std::mem::zeroed() });

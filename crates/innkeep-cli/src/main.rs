@@ -145,6 +145,10 @@ struct ModifyArgs {
     /// The guest agent channel: `on` or `off`.
     #[arg(long, value_name = "on|off")]
     agent: Option<String>,
+    /// ARM64 VMs: the agent's channel, `virtio` (virtio-console) or `usb`
+    /// (a USB serial port, which Windows on Arm drives itself).
+    #[arg(long, value_name = "virtio|usb")]
+    agent_device: Option<String>,
     /// The USB controller and tablet: `on` or `off`.
     #[arg(long, value_name = "on|off")]
     usb: Option<String>,
@@ -509,6 +513,15 @@ fn cmd_modify(a: ModifyArgs) -> Result<ExitCode, String> {
     if let Some(v) = &a.agent {
         cfg.agent = on_off(v)?;
     }
+    if let Some(d) = a.agent_device {
+        if !matches!(d.as_str(), "virtio" | "usb") {
+            return Err(format!("agent device `{d}`: use virtio or usb"));
+        }
+        if d == "usb" && cfg.arch != "arm64" {
+            return Err("--agent-device usb is for ARM64 VMs".into());
+        }
+        cfg.agent_device = d;
+    }
     if let Some(g) = a.graphics {
         let ok = if cfg.arch == "arm64" {
             matches!(g.as_str(), "ramfb" | "virtio-gpu" | "virtio-gpu-gl")
@@ -827,6 +840,12 @@ struct BootArgs {
     /// and screen resizing.
     #[arg(long)]
     agent: bool,
+
+    /// Where the agent's channel is: `virtio` (virtio-console), or `usb`
+    /// (a CDC-ACM USB serial port, which Windows drives without virtio-win;
+    /// ARM64 guests).
+    #[arg(long, default_value = "virtio", value_name = "virtio|usb")]
+    agent_device: String,
 
     /// Add a USB 3 controller (xHCI) with a USB tablet, so the pointer
     /// follows the window exactly in any guest, Windows included.
@@ -1197,6 +1216,11 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
     }
     let clipboard_mode = agent::ClipboardMode::parse(&args.clipboard)?;
     let mut usb_tablet: Option<Arc<innkeep_core::usb::hid::TabletFeed>> = None;
+    if args.agent_device != "virtio" {
+        return Err(
+            "--agent-device usb is for ARM64 guests (x86 guests use virtio-console)".into(),
+        );
+    }
     let guest_agent = if args.agent {
         let (send, events) = devices.add_console_port(innkeep_agent::PORT_NAME)?;
         eprintln!(

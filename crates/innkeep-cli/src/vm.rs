@@ -62,6 +62,10 @@ pub struct VmConfig {
     /// The guest agent channel (shared clipboard, screen resizing).
     #[serde(default = "default_true")]
     pub agent: bool,
+    /// ARM64 VMs: the agent's channel, `virtio` or `usb` (a USB serial
+    /// port, for Windows on Arm without virtio-win).
+    #[serde(default = "default_net_device", skip_serializing_if = "is_virtio")]
+    pub agent_device: String,
     /// Clipboard sharing with the agent: both, host-to-guest,
     /// guest-to-host or off.
     #[serde(default = "default_clipboard")]
@@ -537,6 +541,9 @@ impl VmConfig {
                 "--clipboard".into(),
                 self.clipboard.clone(),
             ]);
+            if self.agent_device != "virtio" {
+                a.extend(["--agent-device".into(), self.agent_device.clone()]);
+            }
         }
         if self.audio != "none" {
             let audio = match self.audio.strip_prefix("file:") {
@@ -587,6 +594,7 @@ impl VmConfig {
             display: default_display(),
             graphics: "virtio-gpu".into(),
             resolution: String::new(),
+            agent_device: default_net_device(),
             shares: Vec::new(),
             usb: true,
             usb_disks: Vec::new(),
@@ -626,9 +634,9 @@ impl VmConfig {
                 }],
                 net_device: "usb".into(),
                 graphics: "ramfb".into(),
-                // The agent talks over virtio-console, which Windows on Arm
-                // has no driver for without virtio-win.
-                agent: false,
+                // The agent's channel on a USB serial port: Windows on Arm
+                // has no virtio-console driver without virtio-win.
+                agent_device: "usb".into(),
                 ..base
             }),
             // An ARM64 Linux distro (virtio disk and graphics).
@@ -809,7 +817,8 @@ mod tests {
         has(format!("--tpm {}", dir.join("tpm").display()));
         has("--display-device ramfb --window".into());
         has("--audio host".into());
-        assert!(!s.contains("--agent") && !s.contains("--sata"));
+        has("--agent --clipboard both --agent-device usb".into());
+        assert!(!s.contains("--sata"));
 
         let mut linux = VmConfig::preset("linux-arm").unwrap();
         linux.firmware = fw.join("AAVMF_CODE.fd").display().to_string();

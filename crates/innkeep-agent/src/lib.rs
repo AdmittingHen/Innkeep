@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The protocol between Innkeep and its guest agent, spoken over the
-//! virtio-console port `org.innkeep.agent`: each message is a 4-byte
+//! virtio-console port `org.innkeep.agent` (or a USB serial port): each message is a 4-byte
 //! little-endian length followed by that many bytes of JSON.
 
 use serde::{Deserialize, Serialize};
 
 /// The virtio port's name.
 pub const PORT_NAME: &str = "org.innkeep.agent";
+/// The USB serial port's product string, where the channel is a CDC-ACM
+/// port instead (ARM64 VMs with `--agent-device usb`).
+pub const USB_PRODUCT: &str = "Innkeep agent";
 pub const VERSION: u32 = 1;
 /// Largest message accepted (a big clipboard).
 pub const MAX_MESSAGE: usize = 16 << 20;

@@ -252,25 +252,41 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         );
         machine.add_virtio(fs);
     }
-    // The guest agent's channel (virtio-console).
+    // The guest agent's channel: virtio-console, or a USB serial port.
+    let mut agent_serial = None;
     let guest_agent = if args.agent {
         let mode = crate::agent::ClipboardMode::parse(&args.clipboard)?;
         let (tx, events) = std::sync::mpsc::channel();
-        let port =
-            machine.add_virtio_shared(virtio::VirtioConsole::new(innkeep_agent::PORT_NAME, tx));
-        let send: crate::devices::PortSender = Arc::new(move |data: &[u8]| {
-            if !port.driver_ready() {
-                return false;
+        let send: crate::devices::PortSender = match args.agent_device.as_str() {
+            "usb" => {
+                let (dev, stx) =
+                    innkeep_core::usb::serial::UsbSerial::new(innkeep_agent::USB_PRODUCT, tx);
+                agent_serial = Some(dev);
+                Arc::new(move |data: &[u8]| stx.send(data))
             }
-            port.with_queues(0, |c, q, m| {
-                c.push(data);
-                c.flush(q, m)
-            });
-            true
-        });
+            "virtio" => {
+                let port = machine
+                    .add_virtio_shared(virtio::VirtioConsole::new(innkeep_agent::PORT_NAME, tx));
+                Arc::new(move |data: &[u8]| {
+                    if !port.driver_ready() {
+                        return false;
+                    }
+                    port.with_queues(0, |c, q, m| {
+                        c.push(data);
+                        c.flush(q, m)
+                    });
+                    true
+                })
+            }
+            other => return Err(format!("--agent-device {other}: use virtio or usb")),
+        };
         eprintln!(
             "[innkeep] guest agent channel: {} (clipboard: {})",
-            innkeep_agent::PORT_NAME,
+            if agent_serial.is_some() {
+                "USB serial port".to_string()
+            } else {
+                innkeep_agent::PORT_NAME.to_string()
+            },
             args.clipboard
         );
         Some(crate::agent::Agent::start(send, events, mode))
@@ -337,10 +353,14 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         || args.usb_cdrom.is_some()
         || !args.usb_host.is_empty()
         || usb_net.is_some()
+        || agent_serial.is_some()
     {
         let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
         if let Some(net) = usb_net.take() {
             usb.push(Box::new(net));
+        }
+        if let Some(serial) = agent_serial.take() {
+            usb.push(Box::new(serial));
         }
         if usb_input || args.usb {
             let (tablet, tablet_feed) = innkeep_core::usb::hid::Tablet::new();

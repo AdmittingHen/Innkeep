@@ -66,6 +66,18 @@ if grep -q virtiofs /proc/filesystems 2>/dev/null; then
         echo "DEVICES-TEST: share write $(cat /mnt/share/from-guest.txt)"
     fi
 fi
+for t in /sys/class/tty/ttyACM*; do
+    [ -e "$t" ] || continue
+    echo "DEVICES-TEST: acm $(cat $t/device/../product)"
+    # Say hello as the agent would, and read Innkeep's answer.
+    dev=/dev/$(basename $t)
+    stty -F $dev raw -echo
+    exec 3<>$dev
+    msg='{"type":"hello","version":1,"agent":"devices-test","os":"busybox","features":[]}'
+    printf "$(printf '\\%03o' ${#msg})\\000\\000\\000%s" "$msg" >&3
+    echo "DEVICES-TEST: acm reply $(timeout 5 dd bs=64 count=1 <&3 2>/dev/null | tr -dc 'a-z_')"
+    exec 3>&-
+done
 for p in /sys/class/virtio-ports/*; do
     [ -e "$p/name" ] && echo "DEVICES-TEST: port $(cat $p/name)"
 done
