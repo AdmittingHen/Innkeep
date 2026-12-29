@@ -44,7 +44,7 @@ jobs:
           path: /tmp/kvm-guest
           key: arm64-kvm-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/kvm-host.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/fptest.c', 'tools/arm64/build-guest.sh') }}
       - name: Tools
-        run: sudo apt-get install -y -q qemu-system-arm busybox-static flex bison bc libssl-dev libelf-dev cpio > /dev/null
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q --no-install-recommends qemu-system-arm ipxe-qemu qemu-efi-aarch64 busybox-static flex bison bc libssl-dev libelf-dev cpio > /dev/null
       - name: Build the kernel (a KVM host, and the guest too) and the test init
         if: steps.kernel.outputs.cache-hit != 'true'
         run: |

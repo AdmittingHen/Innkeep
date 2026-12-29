@@ -432,6 +432,7 @@ pub struct Machine {
     /// Device resets, run when the guest resets the machine.
     resets: Vec<Box<dyn Fn() + Send>>,
     /// The firmware's code, for KVM to map read-only.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     firmware: Option<Vec<u8>>,
 }
 
