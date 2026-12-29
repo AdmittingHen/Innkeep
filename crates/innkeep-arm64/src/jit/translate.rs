@@ -798,7 +798,34 @@ fn system(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
     if c.el == 0 && !el0_ok && !(l && r == reg::TPIDRRO_EL0) {
         return interp_read(c);
     }
+    // Reads of registers that never change (ID registers, cache types)
+    // or that the block already knows (the exception level) become
+    // constants. EL0 reads of these trap, so EL1 only (DCZID is EL0's too).
+    if l && (c.el == 1 || r == reg::DCZID_EL0) {
+        let k = match r {
+            reg::ID_AA64ISAR0_EL1 => Some(crate::cpu::ID_VALUES.id_aa64isar0_el1),
+            reg::ID_AA64ISAR1_EL1 => Some(crate::cpu::ID_VALUES.id_aa64isar1_el1),
+            reg::ID_AA64MMFR0_EL1 => Some(crate::cpu::ID_VALUES.id_aa64mmfr0_el1),
+            reg::CTR_EL0 => Some(crate::cpu::ID_VALUES.ctr_el0),
+            reg::DCZID_EL0 => Some(crate::cpu::ID_VALUES.dczid_el0),
+            reg::CURRENT_EL => Some(u64::from(c.el) << 2),
+            reg::MIDR_EL1 => Some(crate::cpu::ID_VALUES.midr_el1),
+            _ => None,
+        };
+        if let Some(k) = k {
+            c.a.mov_imm(RAX, k);
+            c.st(RAX, rt, true);
+            return Some(false);
+        }
+    }
     let field = match r {
+        reg::SCTLR_EL1 if l => offset_of!(Cpu, sctlr),
+        reg::TCR_EL1 if l => offset_of!(Cpu, tcr),
+        reg::MAIR_EL1 if l => offset_of!(Cpu, mair),
+        reg::VBAR_EL1 if l => offset_of!(Cpu, vbar),
+        reg::TTBR0_EL1 if l => offset_of!(Cpu, ttbr0),
+        reg::TTBR1_EL1 if l => offset_of!(Cpu, ttbr1),
+        reg::CPACR_EL1 if l => offset_of!(Cpu, cpacr),
         reg::TPIDR_EL0 => offset_of!(Cpu, tpidr_el0),
         reg::TPIDR_EL1 => offset_of!(Cpu, tpidr_el1),
         reg::TPIDRRO_EL0 if l || c.el == 1 => offset_of!(Cpu, tpidrro_el0),
