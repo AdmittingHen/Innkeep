@@ -53,6 +53,22 @@ fi
 if [ -b /dev/sr0 ]; then
     echo "DEVICES-TEST: cdrom $(dd if=/dev/sr0 bs=2048 skip=16 count=1 2>/dev/null | dd bs=1 skip=40 count=11 2>/dev/null)"
 fi
+# Sound, shared folders and the guest agent's port, when attached.
+if [ -d /proc/asound ]; then
+    for i in $(seq 1 50); do [ -e /proc/asound/card0/codec#0 ] && break; sleep 0.2; done
+    echo "DEVICES-TEST: sound $(head -1 /proc/asound/card0/codec#0 2>/dev/null)"
+fi
+if grep -q virtiofs /proc/filesystems 2>/dev/null; then
+    mkdir -p /mnt/share
+    if mount -t virtiofs hostshare /mnt/share 2>/dev/null; then
+        echo "DEVICES-TEST: share read $(cat /mnt/share/hello.txt)"
+        echo GUEST-WROTE-THIS > /mnt/share/from-guest.txt && sync
+        echo "DEVICES-TEST: share write $(cat /mnt/share/from-guest.txt)"
+    fi
+fi
+for p in /sys/class/virtio-ports/*; do
+    [ -e "$p/name" ] && echo "DEVICES-TEST: port $(cat $p/name)"
+done
 printf '\n\n   INNKEEP ARM64 ON THE SCREEN\n' > /dev/tty1
 sleep 3
 echo "DEVICES-TEST: done"

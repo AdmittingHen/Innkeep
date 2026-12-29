@@ -183,6 +183,18 @@ jobs:
           grep -q "guest powered off with exit code 0" /tmp/devices.log
           head -2 /tmp/a64screen.ppm | tail -1 | grep -q "^1280 800"
           python3 -c "d=open('/tmp/a64screen.ppm','rb').read(); n=sum(1 for b in d[-1280*800*3:] if b > 100); print('lit bytes:', n); assert n > 1000"
+      - name: ARM64 sound (HD Audio), a shared folder (virtio-fs) and the guest agent's port
+        run: |
+          mkdir -p /tmp/a64share && echo HELLO-FROM-THE-HOST > /tmp/a64share/hello.txt
+          python3 tools/arm64/console-test.py /tmp/a64extras.log 300 'DEVICES-TEST: done=' -- \
+            ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci \
+            --audio file:/tmp/a64sound.wav --share hostshare=/tmp/a64share --agent
+          tr -d '\r' < /tmp/a64extras.log | grep -a "DEVICES-TEST"
+          grep -q "DEVICES-TEST: sound Codec: " /tmp/a64extras.log
+          grep -q "DEVICES-TEST: share read HELLO-FROM-THE-HOST" /tmp/a64extras.log
+          grep -q "DEVICES-TEST: port org.innkeep.agent" /tmp/a64extras.log
+          [ "$(cat /tmp/a64share/from-guest.txt)" = GUEST-WROTE-THIS ]
       - name: ARM64 network over a USB adapter (CDC-NCM)
         run: |
           python3 tools/usernet-host-test.py /tmp/usbnet.log 18084 > /tmp/usbnethost.log 2>&1 &

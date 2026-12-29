@@ -197,6 +197,60 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             .map_err(|e| e.to_string())?;
     }
 
+    // Sound: Intel HD Audio on PCI (Linux's snd-hda-intel and Windows'
+    // HD Audio class driver both drive it).
+    if let Some(spec) = &args.audio {
+        let (sink, description) = crate::audio::open(spec)?;
+        let memory = Arc::clone(machine.memory());
+        machine.add_pci(move |irq, bar, intx| {
+            Box::new(innkeep_core::audio::Hda::new(
+                memory,
+                irq,
+                bar,
+                Some(intx),
+                sink,
+            ))
+        })?;
+        eprintln!("[innkeep] sound: Intel HD Audio, {description}");
+    }
+    // Shared folders (virtio-fs).
+    for spec in &args.share {
+        let (tag, folder, ro) = crate::parse_share(spec)?;
+        let fs = virtio::VirtioFs::new(&tag, &folder, ro)
+            .map_err(|e| format!("cannot share {}: {e}", folder.display()))?;
+        eprintln!(
+            "[innkeep] shared folder: {} as `{tag}`{} (Linux guest: mount -t virtiofs {tag} /mnt)",
+            folder.display(),
+            if ro { ", read-only" } else { "" }
+        );
+        machine.add_virtio(fs);
+    }
+    // The guest agent's channel (virtio-console).
+    let guest_agent = if args.agent {
+        let mode = crate::agent::ClipboardMode::parse(&args.clipboard)?;
+        let (tx, events) = std::sync::mpsc::channel();
+        let port =
+            machine.add_virtio_shared(virtio::VirtioConsole::new(innkeep_agent::PORT_NAME, tx));
+        let send: crate::devices::PortSender = Arc::new(move |data: &[u8]| {
+            if !port.driver_ready() {
+                return false;
+            }
+            port.with_queues(0, |c, q, m| {
+                c.push(data);
+                c.flush(q, m)
+            });
+            true
+        });
+        eprintln!(
+            "[innkeep] guest agent channel: {} (clipboard: {})",
+            innkeep_agent::PORT_NAME,
+            args.clipboard
+        );
+        Some(crate::agent::Agent::start(send, events, mode))
+    } else {
+        None
+    };
+
     // A screen: virtio-gpu (3D with virtio-gpu-gl), plus a tablet and a
     // keyboard on virtio-input.
     let wants_display =
@@ -344,7 +398,9 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             }
         })
         .map_err(|e| e.to_string())?;
-    eprintln!("[innkeep] ARM64 guest on the software CPU (emulated, slower than a hypervisor)");
+    if !kvm {
+        eprintln!("[innkeep] ARM64 guest on the software CPU (emulated, slower than a hypervisor)");
+    }
 
     // The control channel (innkeep stop, the manager): the power button,
     // power off, the screen size.
@@ -356,7 +412,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
             crate::control::Controls {
                 button: Some(Box::new(move || button.press())),
                 done: done_tx,
-                agent: None,
+                agent: guest_agent,
                 display: display.clone(),
             },
         )?;

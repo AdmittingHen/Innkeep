@@ -527,8 +527,30 @@ impl VmConfig {
         if self.tpm {
             a.extend(["--tpm".into(), dir.join("tpm").display().to_string()]);
         }
-        if !self.shares.is_empty() {
-            return Err("shared folders aren't supported for ARM64 VMs yet".into());
+        if self.agent {
+            a.extend([
+                "--agent".into(),
+                "--clipboard".into(),
+                self.clipboard.clone(),
+            ]);
+        }
+        if self.audio != "none" {
+            let audio = match self.audio.strip_prefix("file:") {
+                Some(p) => format!("file:{}", file(p)),
+                None => self.audio.clone(),
+            };
+            a.extend(["--audio".into(), audio]);
+        }
+        for sh in &self.shares {
+            a.extend([
+                "--share".into(),
+                format!(
+                    "{}={}{}",
+                    sh.tag,
+                    file(&sh.path),
+                    if sh.read_only { ",ro" } else { "" }
+                ),
+            ]);
         }
         if self.usb {
             a.push("--usb".into());
@@ -599,7 +621,8 @@ impl VmConfig {
                 }],
                 net_device: "usb".into(),
                 graphics: "ramfb".into(),
-                audio: "none".into(),
+                // The agent talks over virtio-console, which Windows on Arm
+                // has no driver for without virtio-win.
                 agent: false,
                 ..base
             }),
@@ -608,8 +631,6 @@ impl VmConfig {
                 arch: "arm64".into(),
                 gic: Some(3),
                 secure_boot: false,
-                audio: "none".into(),
-                agent: false,
                 ..base
             }),
             "other" => Ok(Self {
@@ -782,7 +803,8 @@ mod tests {
         has("--net user --net-device usb".into());
         has(format!("--tpm {}", dir.join("tpm").display()));
         has("--display-device ramfb --window".into());
-        assert!(!s.contains("--audio") && !s.contains("--agent") && !s.contains("--sata"));
+        has("--audio host".into());
+        assert!(!s.contains("--agent") && !s.contains("--sata"));
 
         let mut linux = VmConfig::preset("linux-arm").unwrap();
         linux.firmware = fw.join("AAVMF_CODE.fd").display().to_string();
