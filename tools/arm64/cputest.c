@@ -51,6 +51,46 @@ __attribute__((noinline)) static u64 arith(u64 a, u64 b) {
     return r;
 }
 
+// Add/subtract with carry (and their flags), bit reverse, count leading
+// sign bits: asm, so the compiler can't pick other instructions.
+__attribute__((noinline)) static u64 carry_ops(u64 a, u64 b) {
+    u64 x, y, f, g, r = 0;
+    __asm__ volatile("adds %0, %4, %5\n\tadcs %1, %4, %5\n\tmrs %2, nzcv\n\t"
+                     "sbcs %0, %0, %1\n\tadc %1, %1, %0\n\tmrs %3, nzcv\n\t"
+                     "sbc %0, %0, %4"
+                     : "=&r"(x), "=&r"(y), "=&r"(f), "=&r"(g) : "r"(a), "r"(b) : "cc");
+    r ^= x * 3 + y + (f << 2) + g;
+    __asm__ volatile("cmp %2, %3\n\tadcs %0, %2, %3\n\tmrs %1, nzcv"
+                     : "=&r"(x), "=&r"(f) : "r"(a), "r"(b) : "cc");
+    r += x ^ f;
+    __asm__ volatile("cmp %w2, %w3\n\tsbcs %w0, %w2, %w3\n\tmrs %1, nzcv"
+                     : "=&r"(x), "=&r"(f) : "r"(a), "r"(b) : "cc");
+    r ^= x + (f << 1);
+    __asm__ volatile("cmn %w2, %w3\n\tadcs %w0, %w2, %w3\n\tngcs %1, %2\n\tmrs %1, nzcv\n\t"
+                     "adc %w0, %w0, wzr"
+                     : "=&r"(x), "=&r"(g) : "r"(a), "r"(b) : "cc");
+    r += x * 5 + g;
+    __asm__ volatile("rbit %0, %2\n\trbit %w1, %w3" : "=&r"(x), "=&r"(y) : "r"(a), "r"(b));
+    r ^= x + y * 7;
+    __asm__ volatile("cls %0, %2\n\tcls %w1, %w3" : "=&r"(x), "=&r"(y) : "r"(a), "r"(b));
+    r += x * 11 + y;
+    __asm__ volatile("cls %0, xzr\n\tcls %w1, %w2" : "=&r"(x), "=&r"(y) : "r"(~0ul));
+    r ^= x + y;
+    return r;
+}
+
+// Bitfield insert and extract-and-insert, 64- and 32-bit.
+__attribute__((noinline)) static u64 bfm_ops(u64 a, u64 b) {
+    u64 x = a, y = a, z = b, w = b, v = a, u = b;
+    __asm__ volatile("bfi %0, %6, #5, #17\n\tbfxil %1, %6, #13, #29\n\t"
+                     "bfi %w2, %w7, #3, #7\n\tbfxil %w3, %w7, #20, #12\n\t"
+                     "bfi %4, %7, #60, #4\n\tbfi %5, xzr, #8, #8"
+                     : "+r"(x), "+r"(y), "+r"(z), "+r"(w), "+r"(v), "+r"(u) : "r"(b), "r"(a));
+    u64 t = a;
+    __asm__ volatile("bfxil %0, %1, #0, #64" : "+r"(t) : "r"(b));
+    return x ^ (y * 3) ^ (z * 5) ^ (w * 7) ^ (v * 11) ^ (u * 13) ^ (t * 17);
+}
+
 __attribute__((noinline)) static u64 bitfields(u64 a, u64 b) {
     struct { u64 x : 13, y : 7, z : 31, w : 13; } s;
     s.x = a; s.y = b; s.z = a >> 13; s.w = b >> 40;
@@ -68,6 +108,40 @@ __attribute__((noinline)) static u64 overflow(u64 a, u64 b) {
     r += __builtin_sub_overflow((i64)a, (i64)b, &t); r ^= (u64)t;
     r += __builtin_mul_overflow((u32)a, (u32)b, &w); r ^= w;
     r += __builtin_add_overflow((i32)a, (i32)b, (i32 *)&w); r ^= w;
+    return r;
+}
+
+// Loads from a literal pool, CLREX (a store-exclusive after it fails),
+// DC ZVA (zeroes one aligned block of DCZID's size) and ISB.
+__attribute__((noinline)) static u64 system_ops(u64 seed) {
+    u64 x, y, z, r = 0;
+    __asm__ volatile("ldr %0, 1f\n\tldr %w1, 2f\n\tldrsw %2, 2f\n\tb 3f\n\t"
+                     ".balign 8\n1: .quad 0x1122334455667788\n2: .word 0x89abcdef\n\t.word 0\n3:"
+                     : "=r"(x), "=r"(y), "=r"(z));
+    r ^= x + y * 3 + z * 5;
+    static volatile u64 word;
+    u64 status, v;
+    word = seed;
+    __asm__ volatile("ldxr %0, [%2]\n\tclrex\n\tstxr %w1, %0, [%2]"
+                     : "=&r"(v), "=&r"(status) : "r"(&word) : "memory");
+    r += status * 7 + v;
+    __asm__ volatile("ldxr %0, [%2]\n\tstxr %w1, %0, [%2]"
+                     : "=&r"(v), "=&r"(status) : "r"(&word) : "memory");
+    r ^= status;
+    u64 dczid;
+    __asm__ volatile("mrs %0, dczid_el0" : "=r"(dczid));
+    if (!(dczid & 16)) {
+        static unsigned char buf[4096] __attribute__((aligned(2048)));
+        unsigned bs = 4u << (dczid & 15);
+        for (int i = 0; i < 4096; i++) buf[i] = (unsigned char)(seed + i) | 1;
+        unsigned char *p = buf + 1024 + 3;
+        __asm__ volatile("dc zva, %0\n\tisb" : : "r"(p) : "memory");
+        // Exactly the block holding p was zeroed.
+        unsigned zeros = 0, first = 4096;
+        for (int i = 0; i < 4096; i++)
+            if (!buf[i]) { zeros++; if (first == 4096) first = i; }
+        r += (zeros == bs) + 2 * (first == ((1024 + 3) & ~(bs - 1)));
+    }
     return r;
 }
 
@@ -180,15 +254,23 @@ static void sort(u64 *a, int n) {
 int main(void) {
     h = 0;
     for (int i = 0; i < 20000; i++) mix(arith(rnd(), rnd() >> (i & 63)));
+    for (int i = 0; i < 20000; i++) {
+        u64 a = rnd(), b = rnd() >> (i & 63);
+        if (i % 7 == 0) b = ~a; // carries out
+        if (i % 11 == 0) b = 0x8000000000000000ul - a;
+        mix(carry_ops(a, b));
+    }
     hex("arith ", h);
     h = 0;
     for (int i = 0; i < 20000; i++) mix(bitfields(rnd(), rnd()));
+    for (int i = 0; i < 20000; i++) mix(bfm_ops(rnd(), rnd()));
     hex("bitfields ", h);
     h = 0;
     for (int i = 0; i < 20000; i++) mix(overflow(rnd(), rnd() >> (i & 63)));
     hex("overflow ", h);
     h = 0;
     for (int i = 0; i < 200; i++) mix(memory_ops(rnd()));
+    for (int i = 0; i < 200; i++) mix(system_ops(rnd()));
     hex("memory ", h);
     h = 0;
     for (int i = 0; i < 1000; i++) mix(atomics(rnd()));
