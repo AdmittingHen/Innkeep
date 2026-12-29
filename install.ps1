@@ -19,7 +19,7 @@
 #   -Yes              answer yes to every question   (or $env:INNKEEP_YES = 1)
 #   -Uninstall        remove the `innkeep` command   (or $env:INNKEEP_UNINSTALL = 1)
 #   -Agent            inside a VM: install only the guest agent and start it
-#                     at login (needs the virtio-win vioserial driver)
+#                     at login (x86: needs the virtio-win vioserial driver)
 #   -NoFirmware       leave the firmware alone
 #   $env:INNKEEP_SRC  where to clone the source
 #   $env:INNKEEP_REF  branch or tag to build (default main)
@@ -153,7 +153,7 @@ if ($Agent) {
     $lnk.WindowStyle = 7
     $lnk.Save()
     Start-Process $agentExe -WindowStyle Hidden
-    Say 'Done: the agent runs now and at every login. It needs the vioserial driver from virtio-win.'
+    Say 'Done: the agent runs now and at every login. On x86 VMs it needs the vioserial driver from virtio-win; on Windows on Arm VMs it uses the USB serial port.'
     exit 0
 }
 

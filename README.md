@@ -143,7 +143,7 @@ curl -fsSL https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.s
 ```
 
 ```powershell
-# In a Windows guest (first install the vioserial driver from virtio-win):
+# In a Windows guest (x86: first install the vioserial driver from virtio-win; Windows on Arm needs nothing):
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/AdmittingHen/Innkeep/main/install.ps1))) -Agent
 ```
 
