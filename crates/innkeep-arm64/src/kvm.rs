@@ -608,8 +608,9 @@ fn setup_gic(vm: &VmFd, version: u8, cpus: usize) -> Result<bool, String> {
         let _ = cpus; // KVM lays out one 128 KiB redistributor per vCPU, as we do.
         set_attr(&gic, KVM_DEV_ARM_VGIC_GRP_NR_IRQS, 0, Some(&nr_irqs))?;
         let mut its = false;
-        // An ITS for MSIs. (MSI_DEVID is a property of the VM: ask its fd.)
-        if check(&vm.0, KVM_CAP_SIGNAL_MSI) > 0 && check(&vm.0, KVM_CAP_MSI_DEVID) > 0 {
+        // An ITS for MSIs (KVM reports MSI device IDs only once one
+        // exists, so just try).
+        if check(&vm.0, KVM_CAP_SIGNAL_MSI) > 0 {
             match create(KVM_DEV_TYPE_ARM_VGIC_ITS) {
                 Ok(d) => {
                     set_attr(
@@ -625,16 +626,17 @@ fn setup_gic(vm: &VmFd, version: u8, cpus: usize) -> Result<bool, String> {
                         None,
                     )?;
                     // The ITS lives as long as the VM; its fd may close.
-                    its = true;
+                    its = check(&vm.0, KVM_CAP_MSI_DEVID) > 0;
+                    if !its {
+                        eprintln!("[innkeep] KVM's ITS takes no device IDs: PCI devices fall back to INTx");
+                    }
                 }
                 Err(e) => {
                     eprintln!("[innkeep] KVM has no ITS ({e}): PCI devices fall back to INTx")
                 }
             }
         } else {
-            eprintln!(
-                "[innkeep] KVM can't signal MSIs with device IDs: PCI devices fall back to INTx"
-            );
+            eprintln!("[innkeep] KVM can't signal MSIs: PCI devices fall back to INTx");
         }
         // The GIC itself is initialised last, as QEMU does (with its ITS
         // already there, the distributor offers LPIs).

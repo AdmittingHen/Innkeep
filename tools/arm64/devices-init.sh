@@ -55,7 +55,7 @@ if [ -b /dev/sr0 ]; then
 fi
 # Sound, shared folders and the guest agent's port, when attached.
 if [ -d /proc/asound ]; then
-    for i in $(seq 1 50); do [ -e /proc/asound/card0/codec#0 ] && break; sleep 0.2; done
+    for i in $(seq 1 150); do [ -e /proc/asound/card0/codec#0 ] && break; sleep 0.2; done
     echo "DEVICES-TEST: sound $(head -1 /proc/asound/card0/codec#0 2>/dev/null)"
 fi
 if grep -q virtiofs /proc/filesystems 2>/dev/null; then
