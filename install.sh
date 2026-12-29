@@ -13,13 +13,19 @@
 #   3. Gets the source (this checkout, or clones/updates ~/.local/src/Innkeep).
 #   4. Builds and installs the `innkeep` command and the `innkeep-manager`
 #      app into ~/.cargo/bin.
-#   5. On Linux, checks that KVM is usable and offers to fix permissions.
+#   5. Puts the UEFI firmware (for Windows and other UEFI guests, x86 and
+#      ARM64) in Innkeep's data folder: downloaded from the latest release,
+#      or built from source with --build-firmware.
+#   6. On Linux, checks that KVM is usable and offers to fix permissions.
 #
 # Options and environment:
 #   --yes, -y         answer yes to every question (for scripts and CI)
 #   --uninstall       remove the `innkeep` command
 #   --agent           inside a VM: install only the guest agent (clipboard
 #                     sharing, screen resizing) and start it with each login
+#   --build-firmware  build the UEFI firmware from source (edk2; takes a
+#                     while) instead of downloading the release's build
+#   --no-firmware     leave the firmware alone
 #   INNKEEP_SRC       where to clone the source (default ~/.local/src/Innkeep)
 #   INNKEEP_REF       branch or tag to build (default main)
 
@@ -31,13 +37,16 @@ REF="${INNKEEP_REF:-main}"
 ASSUME_YES=0
 UNINSTALL=0
 AGENT=0
+FIRMWARE=download
 
 for arg in "$@"; do
     case "$arg" in
         -y|--yes) ASSUME_YES=1 ;;
         --uninstall) UNINSTALL=1 ;;
         --agent) AGENT=1 ;;
-        -h|--help) sed -n '2,22p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --build-firmware) FIRMWARE=build ;;
+        --no-firmware) FIRMWARE=none ;;
+        -h|--help) sed -n '2,28p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -195,7 +204,69 @@ Categories=System;Emulator;
 DESKTOP
 fi
 
-# ---- 5. KVM (Linux) -------------------------------------------------------------
+# ---- 5. UEFI firmware ------------------------------------------------------------
+
+if [ -n "${INNKEEP_HOME:-}" ]; then DATA="$INNKEEP_HOME"
+elif [ "$OS" = Darwin ]; then DATA="$HOME/Library/Application Support/Innkeep"
+else DATA="${XDG_DATA_HOME:-$HOME/.local/share}/innkeep"; fi
+FW="$DATA/firmware"
+
+build_firmware() {
+    say "Building the UEFI firmware from source (edk2)"
+    if have apt-get; then
+        pkgs="build-essential uuid-dev nasm acpica-tools python3 python3-pip"
+        [ "$(uname -m)" = aarch64 ] || pkgs="$pkgs gcc-aarch64-linux-gnu"
+        ask "Install the tools it needs with: sudo apt-get install -y $pkgs ?" && as_root apt-get install -y $pkgs
+    elif have dnf; then
+        pkgs="gcc make libuuid-devel nasm acpica-tools python3 python3-pip"
+        [ "$(uname -m)" = aarch64 ] || pkgs="$pkgs gcc-aarch64-linux-gnu"
+        ask "Install the tools it needs with: sudo dnf install -y $pkgs ?" && as_root dnf install -y $pkgs
+    fi
+    have virt-fw-vars || pip3 install --user -q virt-firmware 2>/dev/null \
+        || pip3 install --user --break-system-packages -q virt-firmware 2>/dev/null \
+        || warn "couldn't install virt-firmware: no Secure Boot key templates"
+    PATH="$HOME/.local/bin:$PATH"
+    work="$(mktemp -d)"
+    WORK="$work/x86" "$SRC/tools/firmware/build-ovmf.sh" "$FW" || warn "the x86 firmware build failed"
+    WORK="$work/arm" "$SRC/tools/firmware/build-aavmf.sh" "$FW/arm64" || warn "the ARM64 firmware build failed"
+    rm -rf "$work"
+}
+
+download_firmware() {
+    url="https://github.com/AdmittingHen/Innkeep/releases/latest/download/innkeep-firmware.tar.gz"
+    say "Downloading the UEFI firmware from the latest release"
+    tmp="$(mktemp -d)"
+    if curl -fsSL -o "$tmp/fw.tar.gz" "$url" && mkdir -p "$FW" && tar -xzf "$tmp/fw.tar.gz" -C "$FW"; then
+        rm -rf "$tmp"
+        return 0
+    fi
+    rm -rf "$tmp"
+    return 1
+}
+
+case "$FIRMWARE" in
+    none) ;;
+    build) build_firmware ;;
+    download)
+        if [ -f "$FW/CLOUDHV.fd" ] && [ -f "$FW/arm64/AAVMF_CODE.fd" ]; then
+            say "UEFI firmware already in $FW (--build-firmware rebuilds it)"
+        elif ! download_firmware; then
+            warn "no firmware download available yet."
+            if ask "Build the UEFI firmware from source now (needs a C compiler and ~15 minutes)?"; then
+                build_firmware
+            else
+                warn "UEFI guests (Windows, most ISOs) need it: run this again with --build-firmware."
+            fi
+        fi
+        ;;
+esac
+[ -f "$FW/CLOUDHV.fd" ] && say "x86 UEFI firmware: $FW/CLOUDHV.fd"
+[ -f "$FW/arm64/AAVMF_CODE.fd" ] && say "ARM64 UEFI firmware: $FW/arm64/AAVMF_CODE.fd"
+if [ "$OS" = Linux ] && ! have swtpm; then
+    warn "swtpm isn't installed: VMs with a TPM (Windows 11) need it (apt install swtpm, dnf install swtpm)."
+fi
+
+# ---- 6. KVM (Linux) -------------------------------------------------------------
 
 if [ "$OS" = Linux ]; then
     if [ ! -e /dev/kvm ]; then

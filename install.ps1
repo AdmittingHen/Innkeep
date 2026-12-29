@@ -12,12 +12,15 @@
 #      Visual Studio licence; Community is free for individuals and open source.)
 #   2. Gets the source (this checkout, or clones/updates %LOCALAPPDATA%\Innkeep\src).
 #   3. Builds and installs the `innkeep` command into %USERPROFILE%\.cargo\bin.
+#   4. Downloads the UEFI firmware (for Windows and other UEFI guests) from
+#      the latest release into %APPDATA%\Innkeep\firmware.
 #
 # Options and environment:
 #   -Yes              answer yes to every question   (or $env:INNKEEP_YES = 1)
 #   -Uninstall        remove the `innkeep` command   (or $env:INNKEEP_UNINSTALL = 1)
 #   -Agent            inside a VM: install only the guest agent and start it
 #                     at login (needs the virtio-win vioserial driver)
+#   -NoFirmware       leave the firmware alone
 #   $env:INNKEEP_SRC  where to clone the source
 #   $env:INNKEEP_REF  branch or tag to build (default main)
 
@@ -25,7 +28,8 @@
 param(
     [switch]$Yes,
     [switch]$Uninstall,
-    [switch]$Agent
+    [switch]$Agent,
+    [switch]$NoFirmware
 )
 
 $ErrorActionPreference = 'Stop'
@@ -164,6 +168,27 @@ $bin = Join-Path $env:USERPROFILE '.cargo\bin\innkeep.exe'
 if (-not (Test-Path $bin)) { Die 'build finished but innkeep.exe was not found' }
 
 Say "Installed: $bin"
+if (-not $NoFirmware) {
+    $data = if ($env:INNKEEP_HOME) { $env:INNKEEP_HOME } else { Join-Path $env:APPDATA 'Innkeep' }
+    $fw = Join-Path $data 'firmware'
+    if ((Test-Path (Join-Path $fw 'CLOUDHV.fd')) -and (Test-Path (Join-Path $fw 'arm64\AAVMF_CODE.fd'))) {
+        Say "UEFI firmware already in $fw"
+    } else {
+        Say 'Downloading the UEFI firmware from the latest release'
+        $tgz = Join-Path $env:TEMP 'innkeep-firmware.tar.gz'
+        try {
+            Invoke-WebRequest -UseBasicParsing -OutFile $tgz `
+                'https://github.com/AdmittingHen/Innkeep/releases/latest/download/innkeep-firmware.tar.gz'
+            New-Item -ItemType Directory -Force -Path $fw | Out-Null
+            tar -xzf $tgz -C $fw
+            if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
+            Remove-Item $tgz -ErrorAction SilentlyContinue
+            Say "UEFI firmware: $fw"
+        } catch {
+            Warn "no firmware download yet ($_). UEFI guests need it: build it on Linux with tools/firmware/build-ovmf.sh and build-aavmf.sh, and copy it to $fw"
+        }
+    }
+}
 & $bin backends
 $hvp = Get-WindowsOptionalFeature -Online -FeatureName HypervisorPlatform -ErrorAction SilentlyContinue
 if ($hvp -and $hvp.State -ne 'Enabled') {

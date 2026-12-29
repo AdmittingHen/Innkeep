@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# A release: push a tag like v0.2.0. Builds the UEFI firmware (x86 OVMF and
+# ARM64 AAVMF, as the installers want them) and the innkeep and
+# innkeep-manager programs for Linux (x86-64 and ARM64), Windows and macOS,
+# and attaches them to a GitHub release for the tag.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to release (made at the current commit if it doesn't exist)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  firmware:
+    name: UEFI firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build OVMF (x86-64) and AAVMF (ARM64)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential uuid-dev nasm acpica-tools python3 gcc-aarch64-linux-gnu
+          pip install --break-system-packages -q virt-firmware || pip install -q virt-firmware
+          WORK=/tmp/edk2x86 tools/firmware/build-ovmf.sh /tmp/fw
+          WORK=/tmp/edk2x86 BUILD_TYPE=DEBUG tools/firmware/build-ovmf.sh /tmp/fw
+          WORK=/tmp/edk2arm tools/firmware/build-aavmf.sh /tmp/fw/arm64
+          tar -C /tmp/fw -czf /tmp/innkeep-firmware.tar.gz .
+          ls -la /tmp/innkeep-firmware.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: /tmp/innkeep-firmware.tar.gz
+
+  programs:
+    name: programs (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-22.04 }
+          - { name: linux-aarch64, os: ubuntu-22.04-arm }
+          - { name: windows-x86_64, os: windows-latest }
+          - { name: macos-aarch64, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build
+        run: cargo build --release --locked -p innkeep-cli -p innkeep-manager -p innkeep-agent
+      - name: Package
+        shell: bash
+        run: |
+          d=innkeep-${{ matrix.name }}
+          mkdir -p $d
+          for b in innkeep innkeep-manager innkeep-agent; do
+            for f in target/release/$b target/release/$b.exe; do [ -f $f ] && cp $f $d/; done
+          done
+          cp LICENSE README.md $d/
+          if [ "${{ runner.os }}" = Windows ]; then 7z a -bd $d.zip $d > /dev/null; else tar -czf $d.tar.gz $d; fi
+          ls -la $d.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-${{ matrix.name }}
+          path: innkeep-${{ matrix.name }}.*
+
+  release:
+    needs: [firmware, programs]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          ls -la dist
+          (cd dist && sha256sum * > SHA256SUMS)
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Innkeep $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --clobber

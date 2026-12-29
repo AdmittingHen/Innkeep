@@ -54,7 +54,7 @@ cp "$FV/QEMU_VARS.fd" "$OUT/AAVMF_VARS.fd" && truncate -s 64M "$OUT/AAVMF_VARS.f
 cp "$OUT/AAVMF_CODE.fd" "$OUT/AAVMF_CODE.ms.fd"
 if command -v virt-fw-vars > /dev/null; then
     virt-fw-vars --input "$OUT/AAVMF_VARS.fd" --output "$OUT/AAVMF_VARS.ms.fd" \
-        --enroll-redhat --secure-boot > /dev/null
+        --enroll-generate "Innkeep VM" --secure-boot > /dev/null 2>&1
     truncate -s 64M "$OUT/AAVMF_VARS.ms.fd"
 else
     echo "virt-fw-vars not found: no AAVMF_VARS.ms.fd (pip install virt-firmware)" >&2
