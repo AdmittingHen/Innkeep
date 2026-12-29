@@ -736,6 +736,23 @@ fn system(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
                     _ => None, // SB
                 };
             }
+            (4, _) if (op1, op2) == (3, 7) && c.el == 1 => {
+                // DAIFClr: leave the block only if it unmasks IRQ or FIQ
+                // that were masked, so a pending interrupt is taken.
+                c.a.load(false, RAX, RBX, offset_of!(Cpu, daif) as i32);
+                c.a.mov(false, RCX, RAX);
+                c.a.alu_imm(Alu::And, false, RAX, !((crm << 6) as i32));
+                c.a.store(false, RBX, offset_of!(Cpu, daif) as i32, RAX);
+                let unmask = ((crm & 3) << 6) as i32;
+                if unmask != 0 {
+                    c.a.alu_imm(Alu::And, false, RCX, unmask);
+                    let stay = c.a.jcc(CC_E);
+                    c.set_pc(pc.wrapping_add(4));
+                    c.exit();
+                    c.a.bind(stay);
+                }
+                return Some(false);
+            }
             (4, _) if (op1, op2) == (3, 6) => {
                 // DAIFSet: masking needs no check.
                 c.a.load(false, RAX, RBX, offset_of!(Cpu, daif) as i32);
@@ -763,7 +780,23 @@ fn system(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
             // DC ZVA (memset's zeroing): in the interpreter, but the block
             // carries on (a fault leaves it from the helper).
             (3, 4, 1) => {
-                c.call_interp(pc, i);
+                // Natively when the 64-byte block's page is in the fast
+                // TLB for writes (DCZID says 64 bytes); else the helper.
+                let mut slow = Vec::new();
+                if c.el == 0 {
+                    // EL0 may use it only with SCTLR_EL1.DZE.
+                    c.a.load(true, RCX, RBX, off(offset_of!(Cpu, sctlr)));
+                    c.a.bt_imm(true, RCX, 14);
+                    slow.push(c.a.jcc(CC_AE));
+                }
+                c.ld(RAX, rt, true);
+                c.a.alu_imm(Alu::And, true, RAX, -64);
+                slow.extend(c.fast_lookup(8, 64));
+                c.a.alu(Alu::Xor, false, RDX, RDX);
+                for k in 0..8 {
+                    c.a.store(true, RAX, k * 8, RDX);
+                }
+                c.slow_path(slow, pc, i);
                 return Some(false);
             }
             // Cache cleans and invalidates by address or set/way: there
@@ -1434,6 +1467,60 @@ fn exclusive(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
             }
             Some(())
         }
+        (0, 1) if size == 3 => {
+            // LDXP/LDAXP and STXP/STLXP of two X registers (the 128-bit
+            // atomics Windows uses): a 16-byte monitor, and the store a
+            // lock cmpxchg16b against the value loaded.
+            let excl_pa = off(offset_of!(Cpu, excl_pa));
+            let excl_size = off(offset_of!(Cpu, excl_size));
+            let excl_val = off(offset_of!(Cpu, excl_val));
+            c.ld_sp(RAX, rn, true);
+            let mut slow: Vec<Fixup> = c.check_aligned(16).into_iter().collect();
+            if l {
+                slow.extend(c.fast_lookup(0, 16));
+                c.a.load(true, RDX, RAX, 0);
+                c.a.load(true, R8, RAX, 8);
+                c.a.mov_imm(RCX, c.ram_host);
+                c.a.alu(Alu::Sub, true, RAX, RCX);
+                c.a.store(true, RBX, excl_pa, RAX);
+                c.a.mov_imm(RCX, 16);
+                c.a.store(true, RBX, excl_size, RCX);
+                c.a.store(true, RBX, excl_val, RDX);
+                c.a.store(true, RBX, excl_val + 8, R8);
+                c.st(RDX, rt, true);
+                c.st(R8, rt2, true);
+            } else {
+                slow.extend(c.fast_lookup(8, 16));
+                c.a.mov(true, R9, RAX);
+                c.a.mov_imm(RCX, c.ram_host);
+                c.a.alu(Alu::Sub, true, RAX, RCX);
+                c.a.cmp_mem(RAX, RBX, excl_pa);
+                let wrong_pa = c.a.jcc(CC_NE);
+                c.a.load(true, RCX, RBX, excl_size);
+                c.a.alu_imm(Alu::Cmp, true, RCX, 16);
+                let wrong_size = c.a.jcc(CC_NE);
+                c.ld(R10, rt, true);
+                c.ld(RCX, rt2, true);
+                c.a.load(true, RAX, RBX, excl_val);
+                c.a.load(true, RDX, RBX, excl_val + 8);
+                c.a.push(RBX);
+                c.a.mov(true, RBX, R10);
+                c.a.lock_cmpxchg16b_r9();
+                c.a.pop(RBX);
+                c.a.setcc(CC_NE, R8);
+                c.a.extend(false, 8, false, R8, R8);
+                let stored = c.a.jmp();
+                c.a.bind(wrong_pa);
+                c.a.bind(wrong_size);
+                c.a.mov_imm(R8, 1);
+                c.a.bind(stored);
+                c.a.alu(Alu::Xor, false, RCX, RCX);
+                c.a.store(true, RBX, excl_size, RCX);
+                c.st(R8, rs, false);
+            }
+            c.slow_path(slow, pc, i);
+            Some(())
+        }
         (1, 1) if rt2 == 31 => {
             // CAS: lock cmpxchg; Rs gets the old value.
             c.ld_sp(RAX, rn, true);
@@ -1700,7 +1787,10 @@ fn fp_finish(c: &mut Ctx, slow: &mut Vec<Fixup>, d: u32, double: bool, negate: b
 /// conversions, moves and selects, on SSE. Inputs that are NaNs, and
 /// non-default FPCR settings, go to the interpreter.
 fn fp(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
-    if bit(i, 31) != 0 || bit(i, 30) != 0 || bit(i, 29) != 0 {
+    // Bit 31 is sf in the integer conversions (64-bit general registers):
+    // only those have it set.
+    let conversion = bits(i, 28, 24) == 0b11110 && bit(i, 21) == 1 && bits(i, 15, 10) == 0;
+    if (bit(i, 31) != 0 && !conversion) || bit(i, 30) != 0 || bit(i, 29) != 0 {
         return None;
     }
     let double = match bits(i, 23, 22) {

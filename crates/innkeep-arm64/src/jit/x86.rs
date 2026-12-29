@@ -480,6 +480,14 @@ impl Asm {
         self.rmw_sized(true, bytes, &[0x0F, 0xB0], base, src);
     }
 
+    /// lock cmpxchg16b [r9]: compares RDX:RAX with the 16 bytes there and,
+    /// if equal, stores RCX:RBX (ZF set); else loads them into RDX:RAX.
+    pub fn lock_cmpxchg16b_r9(&mut self) {
+        for b in [0xF0, 0x49, 0x0F, 0xC7, 0x09] {
+            self.b(b);
+        }
+    }
+
     /// lock xadd [base], src (src gets the old value).
     pub fn lock_xadd(&mut self, bytes: u32, base: u8, src: u8) {
         self.rmw_sized(true, bytes, &[0x0F, 0xC0], base, src);
