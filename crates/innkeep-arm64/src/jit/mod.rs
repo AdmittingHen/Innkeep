@@ -291,8 +291,14 @@ pub static STATS: [std::sync::atomic::AtomicU64; 2048] =
 pub static MISS: [std::sync::atomic::AtomicU64; 6] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 6];
 pub static COMPILES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// System instructions the interpreter ran, by L:op0:op1:CRn:CRm:op2.
+pub static SYS_STATS: [std::sync::atomic::AtomicU64; 1 << 17] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 1 << 17];
 pub(crate) unsafe extern "C" fn interp(cpu: *mut Cpu, pc: u64, insn: u64) {
     STATS[(insn >> 21) as usize & 2047].fetch_add(1, Ordering::Relaxed);
+    if insn as u32 & 0xFFC0_0000 == 0xD500_0000 {
+        SYS_STATS[(insn >> 5) as usize & 0x1FFFF].fetch_add(1, Ordering::Relaxed);
+    }
     // SAFETY: called from a block with the CPU it runs.
     let cpu = unsafe { &mut *cpu };
     cpu.pc = pc;

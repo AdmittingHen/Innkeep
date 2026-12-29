@@ -34,6 +34,8 @@ pub const CC_G: u8 = 0xF;
 pub enum Alu {
     Add = 0,
     Or = 1,
+    Adc = 2,
+    Sbb = 3,
     And = 4,
     Sub = 5,
     Xor = 6,
@@ -45,6 +47,8 @@ impl Alu {
         match self {
             Alu::Add => 0x01,
             Alu::Or => 0x09,
+            Alu::Adc => 0x11,
+            Alu::Sbb => 0x19,
             Alu::And => 0x21,
             Alu::Sub => 0x29,
             Alu::Xor => 0x31,
@@ -155,6 +159,11 @@ impl Asm {
     }
 
     /// op dst, src.
+    /// Complements the carry flag.
+    pub fn cmc(&mut self) {
+        self.b(0xF5);
+    }
+
     pub fn alu(&mut self, op: Alu, w: bool, dst: u8, src: u8) {
         self.rex(w, src, dst, false);
         self.b(op.rr_opcode());

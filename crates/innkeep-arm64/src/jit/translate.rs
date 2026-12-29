@@ -553,8 +553,38 @@ fn dp_imm(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
             }
             c.st(RAX, rd, sf);
         }
+        0b110 if bits(i, 30, 29) == 1 => {
+            // BFM (BFI, BFXIL): the rotated source's bits under wmask go
+            // into the destination, then tmask keeps the rest of it.
+            if (sf as u32) != bit(i, 22) {
+                return None;
+            }
+            let r = bits(i, 21, 16);
+            let s_ = bits(i, 15, 10);
+            if !sf && (r > 31 || s_ > 31) {
+                return None;
+            }
+            let (wmask, tmask) = decode_bit_masks(bit(i, 22), s_, r, false, size)?;
+            let all = if sf { u64::MAX } else { 0xFFFF_FFFF };
+            c.ld(RAX, rn, sf);
+            if r != 0 {
+                c.a.shift_imm(Shift::Ror, sf, RAX, r as u8);
+            }
+            c.ld(RDX, rd, sf);
+            c.a.mov_imm(RCX, wmask);
+            c.a.alu(Alu::And, sf, RAX, RCX);
+            c.a.mov_imm(RCX, !wmask & all);
+            c.a.alu(Alu::And, sf, RCX, RDX);
+            c.a.alu(Alu::Or, sf, RAX, RCX); // bot
+            c.a.mov_imm(RCX, tmask);
+            c.a.alu(Alu::And, sf, RAX, RCX);
+            c.a.mov_imm(RCX, !tmask & all);
+            c.a.alu(Alu::And, sf, RDX, RCX);
+            c.a.alu(Alu::Or, sf, RAX, RDX);
+            c.st(RAX, rd, sf);
+        }
         0b110 => {
-            // SBFM / UBFM (BFM goes to the interpreter).
+            // SBFM / UBFM.
             let opc = bits(i, 30, 29);
             if (sf as u32) != bit(i, 22) || (opc != 0 && opc != 2) {
                 return None;
@@ -645,7 +675,7 @@ fn branch(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
         return Some(true);
     }
     if i & 0xFFC0_0000 == 0xD500_0000 {
-        return system(c, i);
+        return system(c, i, pc);
     }
     if i & 0xFE00_0000 == 0xD600_0000 {
         let opc = bits(i, 24, 21);
@@ -666,7 +696,7 @@ fn branch(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
 
 /// The system instructions that are hot in kernels: hints, barriers,
 /// masking interrupts and the thread/stack registers.
-fn system(c: &mut Ctx, i: u32) -> Option<bool> {
+fn system(c: &mut Ctx, i: u32, pc: u64) -> Option<bool> {
     let l = bit(i, 21) == 1;
     let op0 = bits(i, 20, 19);
     let op1 = bits(i, 18, 16);
@@ -690,8 +720,20 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
                         }
                         Some(false)
                     }
-                    6 => None, // ISB: back to the dispatcher (code may have changed)
-                    _ => None, // CLREX, SB
+                    // ISB: end the block. Code changes are caught page by
+                    // page and system register writes leave the block
+                    // anyway, so the next one can be chained to.
+                    6 => {
+                        c.chain(pc.wrapping_add(4));
+                        Some(true)
+                    }
+                    2 => {
+                        // CLREX: disarm the exclusive monitor.
+                        c.a.alu(Alu::Xor, false, RAX, RAX);
+                        c.a.store(true, RBX, offset_of!(Cpu, excl_size) as i32, RAX);
+                        Some(false)
+                    }
+                    _ => None, // SB
                 };
             }
             (4, _) if (op1, op2) == (3, 6) => {
@@ -704,6 +746,35 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
             _ => return None,
         }
     }
+    if op0 == 1 && !l && crn == 8 {
+        // TLBI: the helper flushes this CPU's TLBs (fast TLB included,
+        // which generated code reads each time) and tells the others, so
+        // the block can carry on.
+        c.call_interp(pc, i);
+        return Some(false);
+    }
+    if op0 == 1 && !l && crn == 7 {
+        match (op1, crm, op2) {
+            // IC IVAU: the helper drops the page's code if it has to.
+            (3, 5, 1) => {
+                c.call_interp(pc, i);
+                return Some(false);
+            }
+            // DC ZVA (memset's zeroing): in the interpreter, but the block
+            // carries on (a fault leaves it from the helper).
+            (3, 4, 1) => {
+                c.call_interp(pc, i);
+                return Some(false);
+            }
+            // Cache cleans and invalidates by address or set/way: there
+            // are no caches to keep coherent.
+            (3, 10..=14, 1) => return Some(false),
+            // The EL1-only ones (EL0 gets them from the interpreter, which
+            // faults them).
+            (0, 6 | 10 | 14, 1 | 2) if c.el == 1 => return Some(false),
+            _ => {}
+        }
+    }
     if op0 < 2 {
         return None;
     }
@@ -713,8 +784,19 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
         r,
         reg::TPIDR_EL0 | reg::TPIDRRO_EL0 | reg::NZCV | reg::FPCR | reg::FPSR
     );
+    // MRS reads change nothing the block depends on (a read that faults
+    // leaves it from the helper), so those the code below doesn't do
+    // natively run in the interpreter and the block carries on.
+    let interp_read = |c: &mut Ctx| {
+        if l {
+            c.call_interp(pc, i);
+            Some(false)
+        } else {
+            None
+        }
+    };
     if c.el == 0 && !el0_ok && !(l && r == reg::TPIDRRO_EL0) {
-        return None;
+        return interp_read(c);
     }
     let field = match r {
         reg::TPIDR_EL0 => offset_of!(Cpu, tpidr_el0),
@@ -732,6 +814,20 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
             c.st(RAX, rt, true);
             return Some(false);
         }
+        reg::DAIF => {
+            // Masking carries on; unmasking IRQ or FIQ leaves the block,
+            // so a pending interrupt is taken now.
+            c.ld(RAX, rt, false);
+            c.a.alu_imm(Alu::And, false, RAX, 0x3C0);
+            c.a.store(false, RBX, offset_of!(Cpu, daif) as i32, RAX);
+            c.a.alu_imm(Alu::And, false, RAX, 0xC0);
+            c.a.alu_imm(Alu::Cmp, false, RAX, 0xC0);
+            let masked = c.a.jcc(CC_E);
+            c.set_pc(pc.wrapping_add(4));
+            c.exit();
+            c.a.bind(masked);
+            return Some(false);
+        }
         reg::NZCV => {
             if l {
                 c.a.load(false, RAX, RBX, nzcv_off());
@@ -744,7 +840,7 @@ fn system(c: &mut Ctx, i: u32) -> Option<bool> {
             }
             return Some(false);
         }
-        _ => return None,
+        _ => return interp_read(c),
     } as i32;
     if l {
         c.a.load(true, RAX, RBX, field);
@@ -852,6 +948,24 @@ fn dp_reg(c: &mut Ctx, i: u32) -> Option<()> {
         return Some(());
     }
     match bits(i, 24, 21) {
+        0b0000 if bits(i, 15, 10) == 0 => {
+            // ADC / ADCS / SBC / SBCS: the carry in comes from NZCV.C (bit
+            // 1). SBC is Rn + NOT(Rm) + C, x86's sbb with the carry
+            // complemented.
+            let sub = bit(i, 30) == 1;
+            c.ld(RAX, rn, sf);
+            c.ld(RCX, rm, sf);
+            c.a.load(false, RDX, RBX, nzcv_off());
+            c.a.bt_imm(false, RDX, 1);
+            if sub {
+                c.a.cmc();
+            }
+            c.a.alu(if sub { Alu::Sbb } else { Alu::Adc }, sf, RAX, RCX);
+            if bit(i, 29) == 1 {
+                c.flags_arith(sub);
+            }
+            c.st(RAX, rd, sf);
+        }
         0b0010 => {
             // CCMN / CCMP
             if bit(i, 29) == 0 || bit(i, 10) != 0 || bit(i, 4) != 0 {
@@ -956,6 +1070,34 @@ fn dp_reg(c: &mut Ctx, i: u32) -> Option<()> {
                     c.a.alu(Alu::And, sf, RCX, RDX);
                     c.a.alu(Alu::Or, sf, RAX, RCX);
                 }
+                (0, _) => {
+                    // RBIT: swap bits, then pairs, then nibbles; then bytes.
+                    for (k, m) in [
+                        (1u8, 0x5555_5555_5555_5555u64),
+                        (2, 0x3333_3333_3333_3333),
+                        (4, 0x0F0F_0F0F_0F0F_0F0F),
+                    ] {
+                        c.a.mov(sf, RCX, RAX);
+                        c.a.shift_imm(Shift::Shr, sf, RCX, k);
+                        c.a.mov_imm(RDX, m);
+                        c.a.alu(Alu::And, sf, RCX, RDX);
+                        c.a.alu(Alu::And, sf, RAX, RDX);
+                        c.a.shift_imm(Shift::Shl, sf, RAX, k);
+                        c.a.alu(Alu::Or, sf, RAX, RCX);
+                    }
+                    c.a.bswap(sf, RAX);
+                }
+                (5, _) => {
+                    // CLS: CLZ of x ^ (x >> 1, arithmetic), less one.
+                    c.a.mov(sf, RCX, RAX);
+                    c.a.shift_imm(Shift::Sar, sf, RCX, 1);
+                    c.a.alu(Alu::Xor, sf, RAX, RCX);
+                    c.a.mov_imm(RCX, if sf { 127 } else { 63 });
+                    c.a.bsr(sf, RAX, RAX);
+                    c.a.cmov(CC_E, sf, RAX, RCX);
+                    c.a.alu_imm(Alu::Xor, sf, RAX, if sf { 63 } else { 31 });
+                    c.a.alu_imm(Alu::Sub, sf, RAX, 1);
+                }
                 (4, _) => {
                     // CLZ: bsr gives the top set bit; zero gives the size.
                     c.a.mov_imm(RCX, if sf { 127 } else { 63 });
@@ -1029,6 +1171,24 @@ fn load_store(c: &mut Ctx, i: u32, pc: u64) -> Option<()> {
     }
     if bits(i, 29, 27) == 0b101 {
         return pair(c, i, pc);
+    }
+    if bits(i, 29, 27) == 0b011 && bit(i, 24) == 0 {
+        // LDR (literal): a load from pc + imm19 * 4.
+        let addr = pc.wrapping_add(sext(u64::from(bits(i, 23, 5)) << 2, 21));
+        let (size, signed) = match bits(i, 31, 30) {
+            0 => (2, false),
+            1 => (3, false),
+            2 => (2, true),       // LDRSW
+            _ => return Some(()), // PRFM (literal)
+        };
+        c.a.mov_imm(RAX, addr);
+        c.emit_load(size, pc);
+        if size == 2 {
+            // (signed, from bits, to 64 bits)
+            c.a.extend(signed, 32, true, RAX, RAX);
+        }
+        c.st(RAX, rt, true);
+        return Some(());
     }
     if bits(i, 29, 27) != 0b111 {
         return None;

@@ -1273,10 +1273,29 @@ impl Cpu {
                     self.bus.invalidate_code();
                 }
                 (3, 5, 1) => {
-                    // IC IVAU: forget translated code on that page.
-                    if let Ok(pa) = self.translate(self.xr(rt), Access::Read) {
+                    // IC IVAU. Stores to code pages already drop their
+                    // translated code (and DMA too); the one kind that can
+                    // skip that check goes through a fast-TLB write entry
+                    // made before the page held code, so the page's code
+                    // only has to go if this CPU has one. (Linux and
+                    // Windows issue one per cache line, so dropping the
+                    // page every time recompiled it 64 times over.)
+                    let va = self.xr(rt);
+                    if let Ok(pa) = self.translate(va, Access::Read) {
                         crate::CODE_INVAL[1].fetch_add(1, Ordering::Relaxed);
-                        self.bus.invalidate_page(pa);
+                        let slot = ((va >> 12) as usize) & (FAST_TLB - 1);
+                        let page = va & !0xFFF;
+                        let stale = self.ftlb.iter().any(|t| t[slot].write == page);
+                        if self.bus.strict_ic() {
+                            self.bus.invalidate_page(pa);
+                        } else if stale && self.bus.is_code(pa) {
+                            self.bus.code_written(pa);
+                            for t in self.ftlb.iter_mut() {
+                                if t[slot].write == page {
+                                    t[slot].write = 1;
+                                }
+                            }
+                        }
                     }
                 }
                 _ => {} // data-cache maintenance: nothing to do

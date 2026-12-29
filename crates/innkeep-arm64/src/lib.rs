@@ -215,10 +215,16 @@ impl Bus {
     /// throwing everything away each time was most of its JIT time.
     /// INNKEEP_JIT_IALLU=1 brings the old behaviour back, for debugging.
     pub fn invalidate_code(&self) {
-        static ALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        if *ALL.get_or_init(|| std::env::var("INNKEEP_JIT_IALLU").is_ok_and(|v| v == "1")) {
+        if self.strict_ic() {
             self.code_gen.fetch_add(1, Ordering::AcqRel);
         }
+    }
+
+    /// INNKEEP_JIT_IALLU=1: IC IALLU and IC IVAU throw translated code away
+    /// as on hardware without the write tracking (for debugging).
+    pub fn strict_ic(&self) -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| std::env::var("INNKEEP_JIT_IALLU").is_ok_and(|v| v == "1"))
     }
 
     /// A device wrote `len` bytes at `pa` (DMA): code translated from
@@ -1055,6 +1061,30 @@ impl Machine {
                 v.sort_unstable_by(|a, b| b.cmp(a));
                 for (c, i) in v.iter().take(12) {
                     eprintln!("[innkeep] arm64: interp {:#05x}: {c}", i);
+                }
+                // The system instructions among them, by encoding.
+                let mut v: Vec<(u64, usize)> = jit::SYS_STATS
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.load(Ordering::Relaxed) > 0)
+                    .map(|(i, c)| (c.load(Ordering::Relaxed), i))
+                    .collect();
+                v.sort_unstable_by(|a, b| b.cmp(a));
+                for (c, k) in v.iter().take(12) {
+                    let f = |hi: usize, lo: usize| (k >> lo) & ((1 << (hi - lo + 1)) - 1);
+                    eprintln!(
+                        "[innkeep] arm64: interp {} op0={} op1={} C{} C{} op2={}: {c}",
+                        if f(16, 16) == 1 {
+                            "MRS/SYSL"
+                        } else {
+                            "MSR/SYS/hint"
+                        },
+                        f(15, 14),
+                        f(13, 11),
+                        f(10, 7),
+                        f(6, 3),
+                        f(2, 0)
+                    );
                 }
             }
         }
