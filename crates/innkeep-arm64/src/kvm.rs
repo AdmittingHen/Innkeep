@@ -290,6 +290,7 @@ pub(crate) struct Setup<'a> {
     pub gic_version: u8,
     /// The firmware, mapped read-only at the bottom of the address space.
     pub firmware: Option<&'a [u8]>,
+    pub host: &'a Arc<crate::HostRequest>,
     pub entry: u64,
     pub x0: u64,
 }
@@ -543,9 +544,26 @@ pub(crate) fn run(s: Setup<'_>) -> Result<Exit, String> {
         }
         handles.push(h);
     }
+    // Resets and power-offs from the host.
+    let watcher = {
+        let (stopper, host) = (Arc::clone(&stopper), Arc::clone(s.host));
+        std::thread::Builder::new()
+            .name("kvm-host-requests".into())
+            .spawn(move || {
+                while !stopper.done.load(Ordering::Acquire) {
+                    if let Some(e) = host.take() {
+                        stopper.finish(Ok(e));
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            })
+            .map_err(|e| e.to_string())?
+    };
     for h in handles {
         let _ = h.join();
     }
+    let _ = watcher.join();
     s.gic.set_forward(None);
     debug(format_args!(
         "{} MMIO exits in {:.1} s",

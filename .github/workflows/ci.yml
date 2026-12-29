@@ -199,6 +199,19 @@ jobs:
           grep -q "DEVICES-TEST: share read HELLO-FROM-THE-HOST" /tmp/a64extras.log
           grep -q "DEVICES-TEST: port org.innkeep.agent" /tmp/a64extras.log
           [ "$(cat /tmp/a64share/from-guest.txt)" = GUEST-WROTE-THIS ]
+      - name: ARM64 reset from the host (the control channel's reset)
+        run: |
+          ./target/release/innkeep boot --arch arm64 --cpus 2 --kernel /tmp/arm64-guest/Image \
+            --initrd /tmp/devices.cpio --memory-mib 512 --virtio pci --control /tmp/a64ctl \
+            < /dev/null > /tmp/a64reset.log 2>&1 &
+          for i in $(seq 1 120); do grep -aq "busybox is up" /tmp/a64reset.log && break; sleep 1; done
+          python3 -c "
+          import socket
+          p, t = open('/tmp/a64ctl').read().split()
+          s = socket.create_connection(('127.0.0.1', int(p))); s.sendall(f'{t} reset\\n'.encode()); print(s.recv(100))"
+          wait
+          grep -a "innkeep\]" /tmp/a64reset.log
+          [ "$(grep -ac 'busybox is up' /tmp/a64reset.log)" = 2 ]
       - name: ARM64 network over a USB adapter (CDC-NCM)
         run: |
           python3 tools/usernet-host-test.py /tmp/usbnet.log 18084 > /tmp/usbnethost.log 2>&1 &

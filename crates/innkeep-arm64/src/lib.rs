@@ -361,6 +361,23 @@ fn memory_pages(m: &GuestMemory) -> usize {
     m.size().div_ceil(4096)
 }
 
+/// Asks a running machine to reset or power off from outside (the host's
+/// controls), as a reset button or pulling the plug would.
+#[derive(Default)]
+pub struct HostRequest {
+    pending: Mutex<Option<Exit>>,
+}
+
+impl HostRequest {
+    pub fn request(&self, e: Exit) {
+        *self.pending.lock().expect("host request") = Some(e);
+    }
+
+    fn take(&self) -> Option<Exit> {
+        self.pending.lock().expect("host request").take()
+    }
+}
+
 /// How the guest ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
@@ -432,6 +449,8 @@ pub struct Machine {
     config: Config,
     /// Device resets, run when the guest resets the machine.
     resets: Vec<Box<dyn Fn() + Send>>,
+    /// Resets and power-offs asked for by the host.
+    host: Arc<HostRequest>,
     /// The firmware's code, for KVM to map read-only.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     firmware: Option<Vec<u8>>,
@@ -536,6 +555,7 @@ impl Machine {
             intx_counts: Arc::new(Default::default()),
             config,
             resets,
+            host: Arc::new(HostRequest::default()),
             firmware,
         })
     }
@@ -614,6 +634,11 @@ impl Machine {
     /// to it (Windows' basic display driver does). Firmware boots only.
     pub fn add_ramfb(&mut self, display: innkeep_core::display::Display) {
         self.ramfb = Some(display);
+    }
+
+    /// A handle for resetting or powering off the running machine.
+    pub fn host_request(&self) -> Arc<HostRequest> {
+        Arc::clone(&self.host)
     }
 
     /// Runs `f` when the guest resets the machine, before the devices
@@ -1029,6 +1054,7 @@ impl Machine {
                 cpus: self.config.cpus,
                 gic_version: self.config.gic_version,
                 firmware: self.firmware.as_deref(),
+                host: &self.host,
                 entry,
                 x0,
             });
@@ -1042,6 +1068,7 @@ impl Machine {
             exit: Mutex::new(None),
             cpus: (0..ncpu).map(|_| CpuSlot::default()).collect(),
             start: Instant::now(),
+            host: Arc::clone(&self.host),
         });
         *power.cpus[0].state.lock().expect("cpu state") = CpuState::On;
         let mut threads = Vec::new();
@@ -1153,6 +1180,7 @@ struct Power {
     exit: Mutex<Option<Exit>>,
     cpus: Vec<CpuSlot>,
     start: Instant,
+    host: Arc<HostRequest>,
 }
 
 impl Power {
@@ -1219,6 +1247,10 @@ fn run_cpu(cpu: &mut Cpu, gic: &Arc<Gic>, power: &Power) -> bool {
     let (mut last_pc, mut same, mut in_wfi) = (u64::MAX, 0u32, false);
     loop {
         if power.done() {
+            return false;
+        }
+        if let Some(e) = power.host.take() {
+            power.finish(e);
             return false;
         }
         if trace_pc && last_trace.elapsed() >= Duration::from_secs(1) {

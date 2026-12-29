@@ -335,6 +335,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
         || args.usb
         || !args.usb_disk.is_empty()
         || args.usb_cdrom.is_some()
+        || !args.usb_host.is_empty()
         || usb_net.is_some()
     {
         let mut usb: Vec<Box<dyn innkeep_core::usb::UsbDevice>> = Vec::new();
@@ -364,8 +365,16 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
                     .map_err(|e| format!("cannot open USB disk {file}: {e}"))?;
             usb.push(Box::new(disk));
         }
-        if !args.usb_host.is_empty() {
-            return Err("--usb-host isn't supported for ARM64 guests yet".into());
+        #[cfg(not(target_os = "linux"))]
+        if let Some(spec) = args.usb_host.first() {
+            return Err(format!(
+                "--usb-host {spec}: passing host USB devices through works on Linux hosts only so far"
+            ));
+        }
+        #[cfg(target_os = "linux")]
+        for spec in &args.usb_host {
+            let dev = crate::usbhost::HostDevice::open(&crate::usbhost::find(spec)?)?;
+            usb.push(Box::new(dev));
         }
         let memory = Arc::clone(machine.memory());
         let mut ports = Vec::new();
@@ -434,6 +443,7 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
     if let Some(path) = &args.control {
         let (done_tx, done_rx) = std::sync::mpsc::channel();
         let button = machine.power_button.clone();
+        let host_request = machine.host_request();
         crate::control::start(
             path,
             crate::control::Controls {
@@ -450,7 +460,8 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
                 while let Ok(outcome) = done_rx.recv() {
                     match outcome {
                         Ok(innkeep_core::RunOutcome::Reset) => {
-                            eprintln!("[innkeep] reset from the host isn't supported for ARM64 guests yet");
+                            eprintln!("[innkeep] reset from the host");
+                            host_request.request(Exit::Reset);
                         }
                         _ => {
                             eprintln!("[innkeep] powered off from the host");
