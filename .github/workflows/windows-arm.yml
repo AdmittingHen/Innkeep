@@ -77,9 +77,24 @@ jobs:
           Write-Output "link: $($url.Substring(0, [Math]::Min(60, $url.Length)))..."
           "url=$url" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
 
+  agent:
+    # The guest agent for Windows on Arm, put on the answer stick.
+    name: innkeep-agent for Windows on Arm
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - run: cargo build --release -p innkeep-agent --target aarch64-pc-windows-msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: innkeep-agent-arm64
+          path: target/aarch64-pc-windows-msvc/release/innkeep-agent.exe
+
   install:
     name: Windows 11 on Arm installer
-    needs: link
+    needs: [link, agent]
     runs-on: ubuntu-latest
     # To push the screenshots and logs to the windows-arm-results branch.
     permissions:
@@ -110,6 +125,11 @@ jobs:
           sudo apt-get install -y -q build-essential uuid-dev acpica-tools gcc-aarch64-linux-gnu > /dev/null
           pip install --break-system-packages -q virt-firmware || pip install -q virt-firmware
           WORK=/tmp/edk2work tools/firmware/build-aavmf.sh /tmp/aavmf
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: innkeep-agent-arm64
+          path: /tmp/agent
       - uses: actions/cache@v4
         id: iso
         with:
@@ -153,7 +173,8 @@ jobs:
           ln -sf /tmp/ikhome/vms/win/disk.qcow2 /tmp/win.qcow2
           extra=""
           if [ "$UNATTENDED" = true ]; then
-            tools/windows/make-answer-disk.sh /tmp/answer.img
+            tools/windows/make-answer-disk.sh /tmp/answer.img tools/windows/autounattend-arm64.xml \
+              $(ls /tmp/agent/innkeep-agent.exe 2>/dev/null)
             extra="--usb-disk /tmp/answer.img,ro"
           fi
           mkdir -p /tmp/shots
@@ -178,6 +199,19 @@ jobs:
             fi
             [ $((t % 60)) -eq 0 ] || continue
             n=$((t / 60))
+            # Once Windows is at the desktop: is the guest agent there, and
+            # does the clipboard go both ways?
+            if grep -aq "WINDOWS-TEST: desktop reached" /tmp/win.log && [ ! -f /tmp/agent-ok ]; then
+              st=$(./target/release/innkeep agent win status 2>&1 | head -3)
+              echo "agent: $st" | tee -a /tmp/agent.log
+              if echo "$st" | grep -q "^connected"; then
+                ./target/release/innkeep agent win clipboard-set "INNKEEP-CLIPBOARD-$n" >> /tmp/agent.log 2>&1
+                sleep 2
+                got=$(./target/release/innkeep agent win clipboard-get 2>&1)
+                echo "agent clipboard: $got" | tee -a /tmp/agent.log
+                echo "$got" | grep -q "INNKEEP-CLIPBOARD-$n" && touch /tmp/agent-ok
+              fi
+            fi
             echo "$n min: $(grep -a 'arm64: cpu' /tmp/win-innkeep.log | tail -n "$CPUS" | sed 's/.*arm64: //' | tr '\n' ' ')"
             grep -av 'arm64: cpu' /tmp/win-innkeep.log | tail -n +"$((seen + 1))" | head -20
             seen=$(grep -avc 'arm64: cpu' /tmp/win-innkeep.log)
@@ -206,6 +240,7 @@ jobs:
           rm -rf /tmp/results && mkdir /tmp/results
           cp /tmp/shots/*.png /tmp/results/ 2>/dev/null || true
           cp /tmp/win.log /tmp/results/ 2>/dev/null || true
+          cp /tmp/agent.log /tmp/results/ 2>/dev/null || true
           # Everything but the per-second PC trace, plus the trace's tail.
           grep -av 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -c 20000000 > /tmp/results/win-innkeep.log 2>/dev/null || true
           grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
