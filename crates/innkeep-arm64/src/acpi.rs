@@ -382,6 +382,7 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
             base as u32,
             innkeep_core::devices::TPM_CRB_SIZE as u32,
         )]));
+        t.extend(aml::tpm_dsm());
         sb.extend(aml::device("TPM0", &t));
     }
 

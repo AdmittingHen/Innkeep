@@ -247,6 +247,68 @@ pub fn notify(object: &str, value: u64) -> Vec<u8> {
     b
 }
 
+/// `LEqual(a, b)` (integers, strings or buffers).
+pub fn lequal(a: &[u8], b2: &[u8]) -> Vec<u8> {
+    let mut b = vec![0x93];
+    b.extend_from_slice(a);
+    b.extend_from_slice(b2);
+    b
+}
+
+/// `Return(value)`.
+pub fn return_(value: &[u8]) -> Vec<u8> {
+    let mut b = vec![0xA4];
+    b.extend_from_slice(value);
+    b
+}
+
+/// `ArgN` of the method.
+pub fn arg(n: u8) -> Vec<u8> {
+    vec![0x68 + n]
+}
+
+/// A GUID as `ToUUID("...")` gives it: a 16-byte buffer, the first three
+/// fields little-endian.
+pub fn uuid(s: &str) -> Vec<u8> {
+    let hex: String = s.chars().filter(|c| *c != '-').collect();
+    let b: Vec<u8> = (0..16)
+        .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("uuid hex"))
+        .collect();
+    let mut o = vec![b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6]];
+    o.extend_from_slice(&b[8..]);
+    buffer(&o)
+}
+
+/// The TPM's `_DSM`, which Windows' TPM driver asks for the physical
+/// presence interface (PPI 1.3) and the memory-clear (MOR) settings:
+/// requests are taken but nothing needs confirming or doing at boot.
+/// Without it, every query fails (TPM event 15 in Windows' log).
+pub fn tpm_dsm() -> Vec<u8> {
+    let f = |n: u64, v: Vec<u8>| if_(&lequal(&arg(2), &integer(n)), &return_(&v));
+    let mut ppi = Vec::new();
+    ppi.extend(f(0, buffer(&[0xFF, 0x01]))); // functions 0-8
+    ppi.extend(f(1, string("1.3")));
+    ppi.extend(f(3, package(&[integer(0), integer(0)]))); // nothing pending
+    ppi.extend(f(4, integer(2))); // a reboot carries out requests
+    ppi.extend(f(5, package(&[integer(0), integer(0), integer(0)])));
+    ppi.extend(f(6, integer(3))); // no preferred language
+    ppi.extend(f(8, integer(4))); // allowed without confirmation
+    ppi.extend(return_(&integer(0))); // 2, 7: request taken
+    let mut mor = Vec::new();
+    mor.extend(f(0, buffer(&[0x03])));
+    mor.extend(return_(&integer(0)));
+    let mut b = if_(
+        &lequal(&arg(0), &uuid("3DDDFAA6-361B-4EB4-A424-8D10089D1653")),
+        &ppi,
+    );
+    b.extend(if_(
+        &lequal(&arg(0), &uuid("376054ED-CC13-4675-901C-4756D7F2D45D")),
+        &mor,
+    ));
+    b.extend(return_(&buffer(&[0])));
+    method("_DSM", 4, &b)
+}
+
 /// Resource descriptors for `ResourceTemplate()`; finish with [`end_tag`].
 pub mod resource {
     /// WordBusNumber: buses `min..=max`.
@@ -324,6 +386,17 @@ pub mod resource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn uuid_bytes() {
+        assert_eq!(
+            uuid("3DDDFAA6-361B-4EB4-A424-8D10089D1653")[4..],
+            [
+                0xA6, 0xFA, 0xDD, 0x3D, 0x1B, 0x36, 0xB4, 0x4E, 0xA4, 0x24, 0x8D, 0x10, 0x08, 0x9D,
+                0x16, 0x53
+            ]
+        );
+    }
 
     #[test]
     fn pkg_length_encodings() {

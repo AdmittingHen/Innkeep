@@ -216,6 +216,7 @@ fn dsdt(config: &AcpiConfig) -> Vec<u8> {
         tpm.extend(aml::name_decl("_CID", &aml::string("MSFT0101")));
         tpm.extend(aml::name_decl("_UID", &aml::integer(1)));
         tpm.extend(aml::name_decl("_CRS", &aml::buffer(&crs)));
+        tpm.extend(aml::tpm_dsm());
         sb.extend(aml::device("TPM0", &tpm));
     }
 
