@@ -347,17 +347,7 @@ impl Bus {
                 8 => AtomicU64::from_ptr(p as *mut u64)
                     .compare_exchange(old as u64, new as u64, sc, sc)
                     .is_ok(),
-                _ => {
-                    let _g = self.pair_lock.lock().expect("pair lock");
-                    let lo = AtomicU64::from_ptr(p as *mut u64);
-                    let hi = AtomicU64::from_ptr(p.add(8) as *mut u64);
-                    if lo.load(sc) != old as u64 || hi.load(sc) != (old >> 64) as u64 {
-                        return false;
-                    }
-                    lo.store(new as u64, sc);
-                    hi.store((new >> 64) as u64, sc);
-                    true
-                }
+                _ => cas128(p, old, new, &self.pair_lock),
             }
         }
     }
@@ -1435,4 +1425,81 @@ fn decompress_if_gzip(data: &[u8]) -> Result<Vec<u8>, String> {
     }
     miniz_oxide::inflate::decompress_to_vec(&data[pos.min(data.len())..])
         .map_err(|e| format!("cannot decompress the kernel: {e:?}"))
+}
+
+/// A 16-byte compare-and-swap at `p` (16-byte aligned). On x86-64 hosts it
+/// is `lock cmpxchg16b`, the same instruction the JIT's STXP uses, so the
+/// two can't lose each other's updates; elsewhere (no JIT) a lock.
+///
+/// # Safety
+/// `p` must point to 16 writable, 16-byte aligned bytes.
+#[allow(unused_variables)]
+unsafe fn cas128(p: *mut u8, old: u128, new: u128, lock: &Mutex<()>) -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let ok: u8;
+        // RBX can't be named as an operand (LLVM keeps it), so the new
+        // low half goes in another register and is swapped in around the
+        // instruction.
+        // SAFETY: as the caller promises.
+        unsafe {
+            std::arch::asm!(
+                "xchg {lo}, rbx",
+                "lock cmpxchg16b [{p}]",
+                "sete {ok}",
+                "xchg {lo}, rbx",
+                p = in(reg) p,
+                lo = inout(reg) new as u64 => _,
+                ok = out(reg_byte) ok,
+                in("rcx") (new >> 64) as u64,
+                inout("rax") old as u64 => _,
+                inout("rdx") (old >> 64) as u64 => _,
+                options(nostack),
+            );
+        }
+        ok != 0
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let _g = lock.lock().expect("pair lock");
+        let sc = Ordering::SeqCst;
+        // SAFETY: as the caller promises.
+        let (lo, hi) = unsafe {
+            (
+                AtomicU64::from_ptr(p as *mut u64),
+                AtomicU64::from_ptr(p.add(8) as *mut u64),
+            )
+        };
+        if lo.load(sc) != old as u64 || hi.load(sc) != (old >> 64) as u64 {
+            return false;
+        }
+        lo.store(new as u64, sc);
+        hi.store((new >> 64) as u64, sc);
+        true
+    }
+}
+
+#[cfg(test)]
+mod cas128_tests {
+    use super::*;
+
+    #[test]
+    fn swaps_only_on_match() {
+        #[repr(align(16))]
+        struct A([u8; 16]);
+        let mut a = A([0; 16]);
+        a.0[..8].copy_from_slice(&1u64.to_le_bytes());
+        a.0[8..].copy_from_slice(&2u64.to_le_bytes());
+        let lock = Mutex::new(());
+        let p = a.0.as_mut_ptr();
+        let old = 1u128 | (2u128 << 64);
+        let new = 3u128 | (4u128 << 64);
+        // SAFETY: an aligned local.
+        unsafe {
+            assert!(!cas128(p, old + 1, new, &lock));
+            assert!(cas128(p, old, new, &lock));
+            assert!(!cas128(p, old, new, &lock));
+        }
+        assert_eq!(u128::from_le_bytes(a.0), new);
+    }
 }
