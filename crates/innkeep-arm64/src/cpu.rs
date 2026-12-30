@@ -1006,9 +1006,6 @@ impl Cpu {
                 }
                 let immr = bits(i, 21, 16);
                 let imms = bits(i, 15, 10);
-                if !sf && (immr | imms) > 31 {
-                    return Err(Exception::undefined());
-                }
                 let (wmask, tmask) = decode_bit_masks(n, imms, immr, false, size)
                     .ok_or_else(Exception::undefined)?;
                 let src = self.xr(rn) & ones(size);
@@ -2149,9 +2146,6 @@ impl Cpu {
             bits(i, 14, 10),
         );
         let o0 = bit(i, 15);
-        if bits(i, 30, 29) != 0 {
-            return Err(Exception::undefined());
-        }
         let x = self.xr(rn);
         let y = self.xr(rm);
         let a = self.xr(ra);

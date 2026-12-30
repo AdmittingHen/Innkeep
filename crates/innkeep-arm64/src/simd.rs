@@ -1474,12 +1474,6 @@ impl Cpu {
     fn simd_dp_inner(&mut self, i: u32) -> Exec {
         // Scalar FP and FP/integer conversions: x0x11110 ...
         if i & 0x5F00_0000 == 0x1E00_0000 {
-            // S (bit 29) is always 0; M/sf (bit 31) only in the conversions
-            // to and from integers and fixed point.
-            let conversion = bit(i, 21) == 0 || bits(i, 15, 10) == 0;
-            if bit(i, 29) == 1 || (bit(i, 31) == 1 && !conversion) {
-                return undef();
-            }
             return self.fp_scalar(i);
         }
         if i & 0xFF00_0000 == 0x1F00_0000 {

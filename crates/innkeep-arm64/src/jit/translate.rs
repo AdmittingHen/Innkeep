@@ -1172,9 +1172,6 @@ fn dp_reg(c: &mut Ctx, i: u32) -> Option<()> {
         op if op & 8 == 8 => {
             let ra = bits(i, 14, 10);
             let o0 = bit(i, 15);
-            if bits(i, 30, 29) != 0 {
-                return None; // unallocated: the interpreter makes it UNDEFINED
-            }
             match (bits(i, 23, 21), o0) {
                 (0, _) => {
                     c.ld(RAX, rn, sf);
