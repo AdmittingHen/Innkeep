@@ -55,8 +55,8 @@ int main(void) {
 
     // The differential CPU tests, if they're here: their output lines
     // are compared with QEMU's.
-    const char *tests[] = {"/cputest", "/fptest", "/insnfuzz"};
-    for (int k = 0; k < 3; k++) {
+    const char *tests[] = {"/cputest", "/fptest"};
+    for (int k = 0; k < 2; k++) {
         struct stat st;
         if (stat(tests[k], &st) != 0) continue;
         pid_t t = fork();

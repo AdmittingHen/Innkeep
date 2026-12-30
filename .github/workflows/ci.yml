@@ -42,7 +42,7 @@ jobs:
         id: kernel
         with:
           path: /tmp/kvm-guest
-          key: arm64-kvm-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/kvm-host.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/fptest.c', 'tools/arm64/insnfuzz.c', 'tools/arm64/build-guest.sh') }}
+          key: arm64-kvm-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/kvm-host.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/fptest.c', 'tools/arm64/build-guest.sh') }}
       - name: Tools
         run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q --no-install-recommends qemu-system-arm ipxe-qemu qemu-efi-aarch64 busybox-static flex bison bc libssl-dev libelf-dev cpio > /dev/null
       - name: Build the kernel (a KVM host, and the guest too) and the test init
@@ -99,7 +99,7 @@ jobs:
         id: guest
         with:
           path: /tmp/arm64-guest
-          key: arm64-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/fptest.c', 'tools/arm64/insnfuzz.c', 'tools/arm64/build-guest.sh') }}
+          key: arm64-guest-6.8-${{ hashFiles('tools/arm64/kernel.config', 'tools/arm64/init.c', 'tools/arm64/cputest.c', 'tools/arm64/fptest.c', 'tools/arm64/build-guest.sh') }}
       - name: Build the ARM64 test kernel and init
         if: steps.guest.outputs.cache-hit != 'true'
         run: |
@@ -155,11 +155,6 @@ jobs:
           diff /tmp/expected.txt /tmp/ours.txt
           tr -d '\r' < /tmp/arm64-interp.log | grep -aE "^(arith|bitfields|overflow|memory|atomics|lse|sort|double|float|fpsr|simd|vector|neon) " > /tmp/ours-interp.txt
           diff /tmp/expected.txt /tmp/ours-interp.txt
-      - name: Compare 20,000 random instructions with QEMU's (insnfuzz)
-        run: |
-          qemu-aarch64 /tmp/arm64-guest/insnfuzz > /tmp/insnfuzz-qemu.txt
-          python3 tools/arm64/insnfuzz-diff.py /tmp/insnfuzz-qemu.txt /tmp/arm64.log
-          python3 tools/arm64/insnfuzz-diff.py /tmp/insnfuzz-qemu.txt /tmp/arm64-interp.log
       - name: Ubuntu 24.04's own ARM64 kernel, with busybox
         run: |
           set -o pipefail

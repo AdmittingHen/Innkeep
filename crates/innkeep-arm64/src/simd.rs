@@ -5,9 +5,9 @@
 //!
 //! FP follows ARM's rules where they differ from the host's: NaN
 //! propagation and the default NaN, signed zeros in max/min, saturating
-//! conversions. Arithmetic is done in the host's round-to-nearest and then
-//! moved to FPCR's rounding mode from the sign of its exact error; FPCR.FZ
-//! flushes denormal inputs (raising IDC) and tiny results (raising UFC).
+//! conversions. Arithmetic rounds to nearest (FPCR.RMode is honoured by the
+//! FRINT and conversion instructions that use it); exception flags in FPSR
+//! aren't raised.
 
 use crate::cpu::{bit, bits, extend, ones, sext, Cpu, Exception, Exec};
 
@@ -63,31 +63,9 @@ fn quiet(x: u64, dbl: bool) -> u64 {
 
 struct Fp {
     dn: bool,
-    /// FPCR.FZ: denormals in and out are zeros.
-    fz: bool,
-    /// FPCR.AHP: half precision without infinities and NaNs.
-    ahp: bool,
     rmode: u32,
     /// Exception flags raised (FPSR's IOC, DZC, OFC, UFC, IXC bits).
     flags: std::cell::Cell<u32>,
-}
-
-/// The next value up (`up`) or down from FP bits `r` (one ulp; zeros step
-/// to the smallest denormal of the direction, infinities to the largest
-/// finite value).
-fn step(r: u64, dbl: bool, up: bool) -> u64 {
-    let sign_bit: u64 = if dbl { 1 << 63 } else { 1 << 31 };
-    let neg = r & sign_bit != 0;
-    let mag = r & !sign_bit;
-    if mag == 0 {
-        return if up { 1 } else { sign_bit | 1 };
-    }
-    // Away from zero adds to the magnitude, towards zero takes from it.
-    if up != neg {
-        r + 1
-    } else {
-        r - 1
-    }
 }
 
 /// A finite f64's magnitude as an integer times a power of two.
@@ -177,7 +155,6 @@ const DZC: u32 = 2;
 const OFC: u32 = 4;
 const UFC: u32 = 8;
 const IXC: u32 = 16;
-const IDC: u32 = 128;
 const MIN_NORMAL64: f64 = f64::MIN_POSITIVE;
 const MIN_NORMAL32: f64 = f32::MIN_POSITIVE as f64;
 
@@ -202,28 +179,24 @@ impl Fp {
     /// inexact. `ops` are the operands as f64 (exact for singles); `r`
     /// the result as f64. Exactness comes from error-free transformations
     /// (TwoSum, FMA residuals).
-    /// Returns the exact result minus `r` (only its sign and whether it is
-    /// zero mean anything), 0 for exact and special results.
-    fn arith_flags(&self, op: Op, ops: &[f64], r: f64, dbl: bool) -> f64 {
+    fn arith_flags(&self, op: Op, ops: &[f64], r: f64, dbl: bool) {
         if r.is_nan() {
             self.raise(IOC);
-            return 0.0;
+            return;
         }
         let finite = ops.iter().all(|x| x.is_finite());
         if op == Op::Div && ops[1] == 0.0 && ops[0] != 0.0 && ops[0].is_finite() {
             self.raise(DZC);
-            return 0.0;
+            return;
         }
         if r.is_infinite() {
             if finite {
                 self.raise(OFC | IXC);
-                // The exact result was finite: nearer zero.
-                return -r.signum();
             }
-            return 0.0;
+            return;
         }
         if !finite {
-            return 0.0;
+            return;
         }
         // The exact result minus the rounded one: only its sign and
         // whether it is zero matter. For singles the f64 computation is
@@ -277,7 +250,7 @@ impl Fp {
                     let (a, b, c, r) = (ops[0], ops[1], ops[2], r);
                     let p = a * b;
                     if p.abs() < TINY && a != 0.0 && b != 0.0 {
-                        if c.abs().max(r.abs()) < f64::MAX / UP && (p * UP).abs() >= TINY {
+                        if c.abs().max(r.abs()) < 1.0 / TINY && (p * UP).abs() >= TINY {
                             let (a, c, r) = (a * UP, c * UP, r * UP);
                             let p = a * b;
                             let ep = a.mul_add(b, -p);
@@ -323,7 +296,7 @@ impl Fp {
             }
         };
         if exact_minus_r == 0.0 {
-            return 0.0;
+            return;
         }
         self.raise(IXC);
         let min = if dbl { MIN_NORMAL64 } else { MIN_NORMAL32 };
@@ -332,384 +305,6 @@ impl Fp {
         if r.abs() < min || (r.abs() == min && exact_minus_r.signum() != r.signum()) {
             self.raise(UFC);
         }
-        exact_minus_r
-    }
-
-    /// A double to single precision (not NaN), in FPCR's rounding mode,
-    /// with its flags and FZ's flush of tiny results.
-    fn to_single(&self, x: f64) -> u64 {
-        let r = u64::from((x as f32).to_bits());
-        self.finish(Op::Add, &[x, 0.0], r, false)
-    }
-
-    /// A single or double (as f64, exact) to half precision, in FPCR's
-    /// rounding mode, raising inexact, underflow and overflow. NaNs keep
-    /// their top payload bits, quieted (or become the default NaN).
-    fn to_half(&self, x: f64) -> u64 {
-        if self.ahp {
-            return self.to_half_ahp(x);
-        }
-        if x.is_nan() {
-            if self.dn {
-                return 0x7E00;
-            }
-            return u64::from(f32_to_f16(x as f32)) | 0x200;
-        }
-        let sign: u64 = if x.is_sign_negative() { 0x8000 } else { 0 };
-        let a = x.abs();
-        if a.is_infinite() {
-            return sign | 0x7C00;
-        }
-        if a == 0.0 {
-            return sign;
-        }
-        let neg = sign != 0;
-        let mode = self.rmode;
-        let round = |q: f64| match mode {
-            1 => {
-                if neg {
-                    q.floor()
-                } else {
-                    q.ceil()
-                }
-            }
-            2 => {
-                if neg {
-                    q.ceil()
-                } else {
-                    q.floor()
-                }
-            }
-            3 => q.floor(),
-            _ => q.round_ties_even(),
-        };
-        let min_normal = 2f64.powi(-14);
-        let e = if a < min_normal {
-            -14
-        } else {
-            a.log2().floor() as i32
-        };
-        // Guard log2's rounding: the exponent with 2^e <= a < 2^(e+1).
-        let e = if a < min_normal {
-            -14
-        } else if 2f64.powi(e) > a {
-            e - 1
-        } else if 2f64.powi(e + 1) <= a {
-            e + 1
-        } else {
-            e
-        };
-        let quantum = 2f64.powi(e - 10);
-        let q = a / quantum;
-        let n = round(q);
-        let inexact = n != q;
-        let v = n * quantum;
-        if inexact {
-            self.raise(IXC);
-            if a < min_normal {
-                self.raise(UFC);
-            }
-        }
-        if v >= 65536.0 {
-            self.raise(OFC | IXC);
-            let to_max = mode == 3 || (mode == 1 && neg) || (mode == 2 && !neg);
-            return sign | if to_max { 0x7BFF } else { 0x7C00 };
-        }
-        if v < min_normal {
-            return sign | n as u64; // denormal (or, at 1024, the smallest normal)
-        }
-        let ev = if v >= 2f64.powi(e + 1) { e + 1 } else { e };
-        let frac = (v / 2f64.powi(ev - 10)) as u64 - 1024;
-        sign | ((ev + 15) as u64) << 10 | frac
-    }
-
-    /// FRECPE: ARM's reciprocal estimate (FPRecipEstimate), bit for bit.
-    fn recip_estimate(&self, a: u64, dbl: bool) -> u64 {
-        let a = self.din(a, dbl);
-        if let Some(n) = self.nans(&[a], dbl) {
-            self.snan_flags(&[a], dbl);
-            return n;
-        }
-        let (n, f) = if dbl { (64u32, 52u32) } else { (32, 23) };
-        let sign_bit = 1u64 << (n - 1);
-        let sign = a & sign_bit != 0;
-        let x = Self::to_f64(a, dbl).abs();
-        let inf = if dbl {
-            0x7FF0_0000_0000_0000
-        } else {
-            0x7F80_0000
-        };
-        let max_normal = if dbl {
-            0x7FEF_FFFF_FFFF_FFFF
-        } else {
-            0x7F7F_FFFF
-        };
-        let sbit = if sign { sign_bit } else { 0 };
-        if x.is_infinite() {
-            return sbit;
-        }
-        if x == 0.0 {
-            self.raise(DZC);
-            return sbit | inf;
-        }
-        let tiny = if dbl {
-            2f64.powi(-1024)
-        } else {
-            2f64.powi(-128)
-        };
-        if x < tiny {
-            self.raise(OFC | IXC);
-            let to_inf = match self.rmode {
-                0 => true,
-                1 => !sign,
-                2 => sign,
-                _ => false,
-            };
-            return sbit | if to_inf { inf } else { max_normal };
-        }
-        if self.fz && x >= if dbl { 2f64.powi(1022) } else { 2f64.powi(126) } {
-            self.raise(UFC);
-            return sbit;
-        }
-        let mut exp = ((a >> f) & ((1 << (n - 1 - f)) - 1)) as i64;
-        let mut frac = a & ((1 << f) - 1);
-        if exp == 0 {
-            if frac >> (f - 1) == 0 {
-                exp = -1;
-                frac = (frac << 2) & ((1 << f) - 1);
-            } else {
-                frac = (frac << 1) & ((1 << f) - 1);
-            }
-        }
-        let scaled = 256 | (frac >> (f - 8));
-        let mut result_exp = if dbl { 2045 - exp } else { 253 - exp };
-        let est = {
-            let a = scaled * 2 + 1;
-            let b = (1u64 << 19) / a;
-            b.div_ceil(2)
-        };
-        let mut fraction = (est & 0xFF) << (f - 8);
-        if result_exp == 0 {
-            fraction = (1 << (f - 1)) | (fraction >> 1);
-        } else if result_exp == -1 {
-            fraction = (1 << (f - 2)) | (fraction >> 2);
-            result_exp = 0;
-        }
-        sbit | ((result_exp as u64) << f) | fraction
-    }
-
-    /// FRSQRTE: ARM's reciprocal square root estimate (FPRSqrtEstimate).
-    fn rsqrt_estimate(&self, a: u64, dbl: bool) -> u64 {
-        let a = self.din(a, dbl);
-        if let Some(n) = self.nans(&[a], dbl) {
-            self.snan_flags(&[a], dbl);
-            return n;
-        }
-        let (n, f) = if dbl { (64u32, 52u32) } else { (32, 23) };
-        let sign_bit = 1u64 << (n - 1);
-        let sign = a & sign_bit != 0;
-        let x = Self::to_f64(a, dbl).abs();
-        let inf = if dbl {
-            0x7FF0_0000_0000_0000
-        } else {
-            0x7F80_0000
-        };
-        if x == 0.0 {
-            self.raise(DZC);
-            return if sign { sign_bit } else { 0 } | inf;
-        }
-        if sign {
-            self.raise(IOC);
-            return self.default_nan(dbl);
-        }
-        if x.is_infinite() {
-            return 0;
-        }
-        let mut exp = ((a >> f) & ((1 << (n - 1 - f)) - 1)) as i64;
-        let mut frac = a & ((1 << f) - 1);
-        if exp == 0 {
-            while frac >> (f - 1) == 0 {
-                frac = (frac << 1) & ((1 << f) - 1);
-                exp -= 1;
-            }
-            frac = (frac << 1) & ((1 << f) - 1);
-        }
-        let scaled = if exp & 1 == 0 {
-            256 | (frac >> (f - 8))
-        } else {
-            128 | (frac >> (f - 7))
-        };
-        let result_exp = if dbl {
-            (3068 - exp) / 2
-        } else {
-            (380 - exp) / 2
-        };
-        let est = {
-            let mut a = scaled;
-            if a < 256 {
-                a = a * 2 + 1;
-            } else {
-                a = (a >> 1) << 1;
-                a = (a + 1) * 2;
-            }
-            let mut b = 512u64;
-            while a * (b + 1) * (b + 1) < (1 << 28) {
-                b += 1;
-            }
-            b.div_ceil(2)
-        };
-        ((result_exp as u64) << f) | ((est & 0xFF) << (f - 8))
-    }
-
-    /// Alternative half precision: exponent 31 is ordinary numbers (up
-    /// to 131008); NaNs become zero and infinities and overflows the
-    /// largest value, raising invalid.
-    fn to_half_ahp(&self, x: f64) -> u64 {
-        let sign: u64 = if x.is_sign_negative() { 0x8000 } else { 0 };
-        if x.is_nan() {
-            self.raise(IOC);
-            return 0;
-        }
-        if x.is_infinite() {
-            self.raise(IOC);
-            return sign | 0x7FFF;
-        }
-        let a = x.abs();
-        if a == 0.0 {
-            return sign;
-        }
-        let neg = sign != 0;
-        let mode = self.rmode;
-        let round = |q: f64| match mode {
-            1 => {
-                if neg {
-                    q.floor()
-                } else {
-                    q.ceil()
-                }
-            }
-            2 => {
-                if neg {
-                    q.ceil()
-                } else {
-                    q.floor()
-                }
-            }
-            3 => q.floor(),
-            _ => q.round_ties_even(),
-        };
-        let min_normal = 2f64.powi(-14);
-        let mut e = if a < min_normal {
-            -14
-        } else {
-            a.log2().floor() as i32
-        };
-        if a >= min_normal {
-            if 2f64.powi(e) > a {
-                e -= 1;
-            } else if 2f64.powi(e + 1) <= a {
-                e += 1;
-            }
-        }
-        let quantum = 2f64.powi(e - 10);
-        let q = a / quantum;
-        let n = round(q);
-        let v = n * quantum;
-        if v >= 131072.0 {
-            self.raise(IOC);
-            return sign | 0x7FFF;
-        }
-        if n != q {
-            self.raise(IXC);
-            if a < min_normal {
-                self.raise(UFC);
-            }
-        }
-        if v < min_normal {
-            return sign | n as u64;
-        }
-        let ev = if v >= 2f64.powi(e + 1) { e + 1 } else { e };
-        let frac = (v / 2f64.powi(ev - 10)) as u64 - 1024;
-        sign | ((ev + 15) as u64) << 10 | frac
-    }
-
-    /// A denormal input under FZ: a zero of its sign, raising IDC.
-    fn din(&self, a: u64, dbl: bool) -> u64 {
-        if !self.fz {
-            return a;
-        }
-        let (exp, frac, sign) = if dbl {
-            ((a >> 52) & 0x7FF, a & ((1 << 52) - 1), a & (1 << 63))
-        } else {
-            ((a >> 23) & 0xFF, a & ((1 << 23) - 1), a & (1 << 31))
-        };
-        if exp == 0 && frac != 0 {
-            self.raise(IDC);
-            sign
-        } else {
-            a
-        }
-    }
-
-    /// Finishes an arithmetic result `r` (rounded to nearest by the host):
-    /// flags, FPCR's rounding mode, and FZ's flush of tiny results.
-    fn finish(&self, op: Op, ops: &[f64], r: u64, dbl: bool) -> u64 {
-        let before = self.flags.get();
-        let e = self.arith_flags(op, ops, Self::to_f64(r, dbl), dbl);
-        let mut r = r;
-        // An exact zero sum of addends that aren't both +0 is -0 when
-        // rounding towards minus infinity (the host gave +0).
-        if self.rmode == 2 && e == 0.0 && r == 0 {
-            let neg = |x: f64| x.is_sign_negative();
-            let minus = match op {
-                Op::Add => neg(ops[0]) || neg(ops[1]),
-                Op::Fma => (neg(ops[0]) != neg(ops[1])) || neg(ops[2]),
-                _ => false,
-            };
-            if minus {
-                r = if dbl { 1 << 63 } else { 1 << 31 };
-            }
-        }
-        if e != 0.0 && !is_nan(r, dbl) {
-            let neg = Self::sign(r, dbl);
-            let up = match self.rmode {
-                1 => e > 0.0,
-                2 => false,
-                3 => neg && e > 0.0,
-                _ => false,
-            };
-            let down = match self.rmode {
-                2 => e < 0.0,
-                3 => !neg && e < 0.0,
-                _ => false,
-            };
-            if up || down {
-                let was_inf = Self::to_f64(r, dbl).is_infinite();
-                r = step(r, dbl, up);
-                if !was_inf && Self::to_f64(r, dbl).is_infinite() {
-                    self.raise(OFC);
-                }
-            }
-        }
-        if self.fz {
-            let tiny_now = self.flags.get() & UFC != 0 && before & UFC == 0;
-            let x = Self::to_f64(r, dbl);
-            let min = if dbl { MIN_NORMAL64 } else { MIN_NORMAL32 };
-            if (tiny_now || (x != 0.0 && x.abs() < min)) && !x.is_nan() {
-                r = if Self::sign(r, dbl) {
-                    if dbl {
-                        1 << 63
-                    } else {
-                        1 << 31
-                    }
-                } else {
-                    0
-                };
-                self.flags
-                    .set(before | UFC | (self.flags.get() & !(UFC | IXC) & !before));
-            }
-        }
-        r
     }
 
     /// Invalid operation for signalling NaN operands.
@@ -759,7 +354,6 @@ impl Fp {
         f32op: fn(f32, f32) -> f32,
         f64op: fn(f64, f64) -> f64,
     ) -> u64 {
-        let (a, b) = (self.din(a, dbl), self.din(b, dbl));
         if let Some(n) = self.nans(&[a, b], dbl) {
             self.snan_flags(&[a, b], dbl);
             return n;
@@ -773,7 +367,7 @@ impl Fp {
         if negate_b {
             y = -y;
         }
-        let r = self.finish(op, &[x, y], r, dbl);
+        self.arith_flags(op, &[x, y], Self::to_f64(r, dbl), dbl);
         self.result(r, &[a, b], dbl)
     }
 
@@ -786,26 +380,6 @@ impl Fp {
     fn mul(&self, a: u64, b: u64, dbl: bool) -> u64 {
         self.bin(a, b, dbl, Op::Mul, false, |x, y| x * y, |x, y| x * y)
     }
-    /// FMULX: as FMUL, except that infinity times zero is 2 (of the
-    /// product's sign) rather than invalid.
-    fn mulx(&self, a: u64, b: u64, dbl: bool) -> u64 {
-        let (fa, fb) = (self.din(a, dbl), self.din(b, dbl));
-        let (x, y) = (Self::to_f64(fa, dbl), Self::to_f64(fb, dbl));
-        if !x.is_nan()
-            && !y.is_nan()
-            && ((x.is_infinite() && y == 0.0) || (x == 0.0 && y.is_infinite()))
-        {
-            let neg = Self::sign(fa, dbl) != Self::sign(fb, dbl);
-            let two = if dbl {
-                2.0f64.to_bits()
-            } else {
-                u64::from(2.0f32.to_bits())
-            };
-            return if neg { self.neg(two, dbl) } else { two };
-        }
-        self.mul(a, b, dbl)
-    }
-
     fn div(&self, a: u64, b: u64, dbl: bool) -> u64 {
         self.bin(a, b, dbl, Op::Div, false, |x, y| x / y, |x, y| x / y)
     }
@@ -820,7 +394,6 @@ impl Fp {
 
     /// a*b + c, fused.
     fn fma(&self, c: u64, a: u64, b: u64, dbl: bool) -> u64 {
-        let (c, a, b) = (self.din(c, dbl), self.din(a, dbl), self.din(b, dbl));
         if let Some(n) = self.nans(&[c, a, b], dbl) {
             self.snan_flags(&[c, a, b], dbl);
             // inf * 0 is invalid even with a quiet NaN addend, and then
@@ -850,12 +423,11 @@ impl Fp {
             Self::to_f64(b, dbl),
             Self::to_f64(c, dbl),
         ];
-        let r = self.finish(Op::Fma, &ops, r, dbl);
+        self.arith_flags(Op::Fma, &ops, Self::to_f64(r, dbl), dbl);
         self.result(r, &[c, a, b], dbl)
     }
 
     fn sqrt(&self, a: u64, dbl: bool) -> u64 {
-        let a = self.din(a, dbl);
         if let Some(n) = self.nans(&[a], dbl) {
             self.snan_flags(&[a], dbl);
             return n;
@@ -865,7 +437,7 @@ impl Fp {
         } else {
             u64::from(f32::from_bits(a as u32).sqrt().to_bits())
         };
-        let r = self.finish(Op::Sqrt, &[Self::to_f64(a, dbl)], r, dbl);
+        self.arith_flags(Op::Sqrt, &[Self::to_f64(a, dbl)], Self::to_f64(r, dbl), dbl);
         self.result(r, &[a], dbl)
     }
 
@@ -886,12 +458,6 @@ impl Fp {
     }
 
     fn max_min(&self, a: u64, b: u64, dbl: bool, max: bool, num: bool) -> u64 {
-        // FZ flushes denormal operands, unless a NaN is involved (as QEMU).
-        let (a, b) = if is_nan(a, dbl) || is_nan(b, dbl) {
-            (a, b)
-        } else {
-            (self.din(a, dbl), self.din(b, dbl))
-        };
         if num {
             self.snan_flags(&[a, b], dbl);
             // maxNum/minNum: a quiet NaN loses to a number.
@@ -924,7 +490,6 @@ impl Fp {
     /// NZCV for FCMP (FCMPE when `signal`: any NaN is invalid), raising
     /// the flags.
     fn compare_flags(&self, a: u64, b: u64, dbl: bool, signal: bool) -> u32 {
-        let (a, b) = (self.din(a, dbl), self.din(b, dbl));
         let any_nan = is_nan(a, dbl) || is_nan(b, dbl);
         if (signal && any_nan) || is_snan(a, dbl) || is_snan(b, dbl) {
             self.raise(IOC);
@@ -949,7 +514,6 @@ impl Fp {
     /// Rounds to an integral value: rmode 0 nearest-even, 1 +inf, 2 -inf,
     /// 3 zero, 4 nearest-away.
     fn round_int(&self, a: u64, dbl: bool, rmode: u32) -> u64 {
-        let a = self.din(a, dbl);
         if let Some(n) = self.nans(&[a], dbl) {
             self.snan_flags(&[a], dbl);
             return n;
@@ -981,7 +545,6 @@ impl Fp {
 
     /// FP to integer, saturating, NaN to 0.
     fn to_int(&self, a: u64, dbl: bool, rmode: u32, signed: bool, size64: bool, fbits: u32) -> u64 {
-        let a = self.din(a, dbl);
         let mut x = Self::to_f64(a, dbl);
         if fbits > 0 {
             x *= (2.0f64).powi(fbits as i32);
@@ -1017,34 +580,18 @@ impl Fp {
         }
     }
 
-    /// Integer (or fixed point with `fbits` fraction bits) to FP, in
-    /// FPCR's rounding mode, raising inexact when the value doesn't fit.
+    /// Integer to FP, raising inexact when the value doesn't fit exactly.
     fn int_to_fp(&self, v: u64, signed: bool, size64: bool, dbl: bool, fbits: u32) -> u64 {
-        let mut r = Self::from_int(v, signed, size64, dbl, fbits);
-        let exact: i128 = match (signed, size64) {
-            (true, true) => i128::from(v as i64),
-            (true, false) => i128::from(v as u32 as i32),
-            (false, true) => i128::from(v),
-            (false, false) => i128::from(v as u32),
-        };
-        // r * 2^fbits is the integer rounded to r's precision.
-        let back = Self::to_f64(r, dbl) * (2.0f64).powi(fbits as i32);
-        let diff = exact - back as i128;
-        if diff != 0 {
-            self.raise(IXC);
-            let neg = exact < 0;
-            let up = match self.rmode {
-                1 => diff > 0,
-                3 => neg && diff > 0,
-                _ => false,
+        let r = Self::from_int(v, signed, size64, dbl, fbits);
+        if fbits == 0 {
+            let exact: i128 = match (signed, size64) {
+                (true, true) => i128::from(v as i64),
+                (true, false) => i128::from(v as u32 as i32),
+                (false, true) => i128::from(v),
+                (false, false) => i128::from(v as u32),
             };
-            let down = match self.rmode {
-                2 => diff < 0,
-                3 => !neg && diff < 0,
-                _ => false,
-            };
-            if up || down {
-                r = step(r, dbl, up);
+            if Self::to_f64(r, dbl) as i128 != exact {
+                self.raise(IXC);
             }
         }
         r
@@ -1187,8 +734,6 @@ impl Cpu {
     fn fp(&self) -> Fp {
         Fp {
             dn: (self.fpcr >> 25) & 1 == 1,
-            fz: (self.fpcr >> 24) & 1 == 1,
-            ahp: (self.fpcr >> 26) & 1 == 1,
             rmode: ((self.fpcr >> 22) & 3) as u32,
             flags: std::cell::Cell::new(0),
         }
@@ -1724,12 +1269,9 @@ impl Cpu {
             if src_snan {
                 fp.raise(IOC);
             }
-            // FZ flushes single and double sources.
-            let x = if !nan && ty <= 1 {
-                Fp::to_f64(fp.din(a, ty == 1), ty == 1)
-            } else {
-                x
-            };
+            if to == 0 && !nan {
+                fp.arith_flags(Op::Add, &[x, 0.0], f64::from(x as f32), false);
+            }
             let (v, size) = match to {
                 0 => {
                     let r = if nan {
@@ -1744,7 +1286,7 @@ impl Cpu {
                             ((a >> (src_size - 1)) & 1) << 31 | 0x7FC0_0000 | payload
                         }
                     } else {
-                        fp.to_single(x)
+                        u64::from((x as f32).to_bits())
                     };
                     (r, 32)
                 }
@@ -1764,7 +1306,7 @@ impl Cpu {
                     };
                     (r, 64)
                 }
-                3 => (fp.to_half(x), 16),
+                3 => (u64::from(f32_to_f16(x as f32)), 16),
                 _ => return undef(),
             };
             self.set_scalar(rd, v, size);
@@ -2055,8 +1597,6 @@ mod flag_tests {
     fn fp() -> Fp {
         Fp {
             dn: false,
-            fz: false,
-            ahp: false,
             rmode: 0,
             flags: std::cell::Cell::new(0),
         }
