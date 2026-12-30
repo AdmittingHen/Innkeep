@@ -1,0 +1,173 @@
+[innkeep] firmware screen resolution: 1920x1080
+[innkeep] arm64: software CPU
+[innkeep] TPM 2.0: swtpm, state in /tmp/ikhome/vms/win/tpm
+[innkeep] NVMe disk: /tmp/ikhome/vms/win/disk.qcow2 (65536 MiB, qcow2)
+[innkeep] network: user (NAT; guest 52:54:00:00:1d:26 gets 10.0.2.15 by DHCP, gateway 10.0.2.2, DNS 10.0.2.3)
+[innkeep] sound: Intel HD Audio, to the sound server
+[innkeep] guest agent channel: USB serial port (clipboard: both)
+[innkeep] USB port 5: USB network adapter (CDC-NCM)
+[innkeep] USB port 6: USB serial port (CDC-ACM)
+[innkeep] USB port 7: USB keyboard
+[innkeep] USB port 8: USB tablet
+[innkeep] USB port 9: USB CD-ROM
+[innkeep] USB port 10: USB disk
+[innkeep] VNC display on 127.0.0.1:5905 (no password; connect with any VNC viewer)
+[innkeep] ARM64 guest on the software CPU (emulated, slower than a hypervisor)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xfffff8002dad8b10 sp_el1 0xfffff8002dad89f0 spsel false
+x0=0xfffff800268c1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c36eb420 x7=0x1388 x8=0xfffff7e7c05a0930 x9=0xfffff7e7c05a0930 x10=0x0 x11=0x0
+x12=0x218231 x13=0x1388 x14=0x2625a x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xfffff800268c0000 x19=0xffffd805c36eb010 x20=0xfffff800268c0980 x21=0x0 x22=0x0 x23=0xfffff800268c1d80
+x24=0x0 x25=0xfffff800268c932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff8002dad8b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000344 esr 0x9600000b far 0xffff88802422a000
+cnt 0x7efa5efd vtimer ctl 0x1 cval 0x7effa2e1 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c794a1b10 sp_el1 0xffffeb8c794a19f0 spsel false
+x0=0xffffaf81dc706d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5497420 x7=0x0 x8=0xfffff7e7c05a0ca8 x9=0xfffff7e7c05a0930 x10=0x3 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc705000 x19=0xffffd805c5497010 x20=0xffffaf81dc705980 x21=0x0 x22=0x0 x23=0xffffaf81dc706d80
+x24=0x0 x25=0xffffaf81dc70e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c794a1b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000144 esr 0x9600000b far 0xffff8880242438b8
+cnt 0x8afee9fb vtimer ctl 0x2 cval 0x8af6de06 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c79459b10 sp_el1 0xffffeb8c794599f0 spsel false
+x0=0xffffaf81dc5c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5496440 x7=0x0 x8=0xfffff7e7c05a0a58 x9=0xfffff7e7c05a0930 x10=0x1 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc5c4000 x19=0xffffd805c5496030 x20=0xffffaf81dc5c4980 x21=0x0 x22=0x0 x23=0xffffaf81dc5c5d80
+x24=0x0 x25=0xffffaf81dc5cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c79459b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000144 esr 0x9600000b far 0xffff888024287b08
+cnt 0x9dab4639 vtimer ctl 0x2 cval 0x9da3285b ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: undefined instruction at EL0 pc 0x7ffb05a0c3f0: 0xd5384250
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c794a1b10 sp_el1 0xffffeb8c7a993090 spsel false
+x0=0xffffaf81dc706d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5497420 x7=0x0 x8=0xfffff7e7c05a0ca8 x9=0xfffff7e7c05a0930 x10=0x3 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc705000 x19=0xffffd805c5497010 x20=0xffffaf81dc705980 x21=0x0 x22=0x0 x23=0xffffaf81dc706d80
+x24=0x0 x25=0xffffaf81dc70e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c794a1b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff80031576fb8 spsr 0xa0000144 esr 0x9600004f far 0xffff9d04f1f40000
+cnt 0x443137554 vtimer ctl 0x2 cval 0x443147bdc ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c794a1b10 sp_el1 0xffffeb8c794a19f0 spsel false
+x0=0xffffaf81dc706d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5497420 x7=0x0 x8=0xfffff7e7c05a0ca8 x9=0xfffff7e7c05a0930 x10=0x3 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc705000 x19=0xffffd805c5497010 x20=0xffffaf81dc705980 x21=0x0 x22=0x0 x23=0xffffaf81dc706d80
+x24=0x0 x25=0xffffaf81dc70e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c794a1b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000144 esr 0x9600004f far 0xffff9d04fb200000
+cnt 0x544ff343e vtimer ctl 0x2 cval 0x544f72d3a ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c794a1b10 sp_el1 0xffffeb8c7a3caa50 spsel false
+x0=0xffffaf81dc706d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5497420 x7=0x0 x8=0xfffff7e7c05a0ca8 x9=0xfffff7e7c05a0930 x10=0x3 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc705000 x19=0xffffd805c5497010 x20=0xffffaf81dc705980 x21=0x0 x22=0x0 x23=0xffffaf81dc706d80
+x24=0x0 x25=0xffffaf81dc70e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c794a1b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0x7ffb05c39044 spsr 0x40000040 esr 0x56001004 far 0xffff9d04f7080000
+cnt 0x580d18ccc vtimer ctl 0x2 cval 0x580c98292 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c7947db10 sp_el1 0xffffeb8c7947d9f0 spsel false
+x0=0xffffaf81dc5ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c548e440 x7=0x0 x8=0xfffff7e7c05a0b80 x9=0xfffff7e7c05a0930 x10=0x2 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc5eb000 x19=0xffffd805c548e030 x20=0xffffaf81dc5eb980 x21=0x0 x22=0x0 x23=0xffffaf81dc5ecd80
+x24=0x0 x25=0xffffaf81dc5f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c7947db10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000144 esr 0x56000004 far 0xffff9d05141a9008
+cnt 0xb10c34b37 vtimer ctl 0x2 cval 0xb10c03c70 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffeb8c7947db10 sp_el1 0xffffeb8c7947d9f0 spsel false
+x0=0xffffaf81dc5ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c548e440 x7=0x0 x8=0xfffff7e7c05a0b80 x9=0xfffff7e7c05a0930 x10=0x2 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc5eb000 x19=0xffffd805c548e030 x20=0xffffaf81dc5eb980 x21=0x0 x22=0x0 x23=0xffffaf81dc5ecd80
+x24=0x0 x25=0xffffaf81dc5f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c7947db10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000344 esr 0x56000058 far 0xffff9d05068c0000
+cnt 0x1dc18c1a05 vtimer ctl 0x2 cval 0x1dc183c106 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c794a1b10 sp_el1 0xffffeb8c7a993950 spsel false
+x0=0xffffaf81dc706d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5497420 x7=0x0 x8=0xfffff7e7c05a0ca8 x9=0xfffff7e7c05a0930 x10=0x3 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc705000 x19=0xffffd805c5497010 x20=0xffffaf81dc705980 x21=0x0 x22=0x0 x23=0xffffaf81dc706d80
+x24=0x0 x25=0xffffaf81dc70e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c794a1b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff80031839de8 spsr 0x20000144 esr 0x9600004b far 0xffff888032e2ba70
+cnt 0x208a42652d vtimer ctl 0x2 cval 0x208a3c970b ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c7947db10 sp_el1 0xffffeb8c7a993270 spsel false
+x0=0xffffaf81dc5ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c548e440 x7=0x0 x8=0xfffff7e7c05a0b80 x9=0xfffff7e7c05a0930 x10=0x2 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc5eb000 x19=0xffffd805c548e030 x20=0xffffaf81dc5eb980 x21=0x0 x22=0x0 x23=0xffffaf81dc5ecd80
+x24=0x0 x25=0xffffaf81dc5f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c7947db10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003183a180 spsr 0x80000144 esr 0x9600004f far 0xffff9d055ba00000
+cnt 0x20ebc89d5c vtimer ctl 0x2 cval 0x20ebc8d107 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8003167fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffeb8c794a1b10 sp_el1 0xffffeb8c794a19f0 spsel false
+x0=0xffffaf81dc706d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd805c5497420 x7=0x0 x8=0xfffff7e7c05a0ca8 x9=0xfffff7e7c05a0930 x10=0x3 x11=0x0
+x12=0xfffff80031e17a00 x13=0x0 x14=0x0 x15=0xfffff800317173b0 x16=0x8a6a442df3c3 x17=0x8a6a442df3c3
+x18=0xffffaf81dc705000 x19=0xffffd805c5497010 x20=0xffffaf81dc705980 x21=0x0 x22=0x0 x23=0xffffaf81dc706d80
+x24=0x0 x25=0xffffaf81dc70e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffeb8c794a1b10
+x30=0xfffff8003167fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80031836800 elr 0xfffff8003170b5ec spsr 0x60000144 esr 0x56000034 far 0xffff88803544bd40
+cnt 0x21f4355cbc vtimer ctl 0x2 cval 0x21f4314a33 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+swtpm: Data client disconnected
