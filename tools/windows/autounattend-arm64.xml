@@ -65,6 +65,13 @@
           <Order>1</Order>
           <Path>reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f</Path>
         </RunSynchronousCommand>
+        <!-- With a TPM that does PPI and MOR, Windows turns on BitLocker
+             device encryption by itself: slow under emulation, and it
+             leaves C: unreadable from the host for the log copy. -->
+        <RunSynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <Path>reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f</Path>
+        </RunSynchronousCommand>
       </RunSynchronous>
     </component>
   </settings>
@@ -124,6 +131,12 @@
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
           <CommandLine>cmd /c "mode COM1 BAUD=115200 &amp; echo WINDOWS-TEST: desktop reached > COM1"</CommandLine>
+        </SynchronousCommand>
+        <!-- COM1 isn't always the PL011 (the agent's USB serial port can
+             be enumerated first), so tell every non-USB serial port too. -->
+        <SynchronousCommand wcm:action="add">
+          <Order>5</Order>
+          <CommandLine>powershell -NoProfile -Command "$m = Get-ItemProperty HKLM:\HARDWARE\DEVICEMAP\SERIALCOMM; foreach ($e in $m.PSObject.Properties) { if ($e.Name -like '\Device\*' -and $e.Name -notlike '*USBSER*') { try { $p = New-Object System.IO.Ports.SerialPort $e.Value, 115200; $p.Open(); $p.WriteLine('WINDOWS-TEST: desktop reached'); $p.Close() } catch {} } }"</CommandLine>
         </SynchronousCommand>
       </FirstLogonCommands>
     </component>

@@ -200,8 +200,10 @@ jobs:
             [ $((t % 60)) -eq 0 ] || continue
             n=$((t / 60))
             # Once Windows is at the desktop: is the guest agent there, and
-            # does the clipboard go both ways?
-            if grep -aq "WINDOWS-TEST: desktop reached" /tmp/win.log && [ ! -f /tmp/agent-ok ]; then
+            # does the clipboard go both ways? (Also asked every 10 minutes
+            # after the first hour, in case the desktop marker never makes
+            # it to the serial log.)
+            if [ ! -f /tmp/agent-ok ] && { grep -aq "WINDOWS-TEST: desktop reached" /tmp/win.log || { [ $n -ge 60 ] && [ $((n % 10)) -eq 0 ]; }; }; then
               st=$(./target/release/innkeep agent win status 2>&1 | head -3)
               echo "agent: $st" | tee -a /tmp/agent.log
               if echo "$st" | grep -q "^connected"; then
