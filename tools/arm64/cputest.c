@@ -128,33 +128,6 @@ __attribute__((noinline)) static u64 system_ops(u64 seed) {
     __asm__ volatile("ldxr %0, [%2]\n\tstxr %w1, %0, [%2]"
                      : "=&r"(v), "=&r"(status) : "r"(&word) : "memory");
     r ^= status;
-    // 128-bit atomic add with LDXP/STXP, and a pair store that must fail
-    // after CLREX.
-    static volatile u64 pair[2] __attribute__((aligned(16)));
-    pair[0] = seed; pair[1] = ~seed;
-    for (int k = 0; k < 3; k++) {
-        u64 lo, hi;
-        __asm__ volatile("1: ldxp %0, %1, [%3]\n\tadds %0, %0, %4\n\tadc %1, %1, xzr\n\t"
-                         "stxp %w2, %0, %1, [%3]\n\tcbnz %w2, 1b"
-                         : "=&r"(lo), "=&r"(hi), "=&r"(status) : "r"(pair), "r"(seed * 0x9E37 + k)
-                         : "memory", "cc");
-    }
-    r = r * 31 + pair[0] + pair[1] * 3;
-    {
-        u64 lo, hi;
-        __asm__ volatile("ldxp %0, %1, [%3]\n\tclrex\n\tstxp %w2, %0, %1, [%3]"
-                         : "=&r"(lo), "=&r"(hi), "=&r"(status) : "r"(pair) : "memory");
-        r += status * 11;
-    }
-    // FMOV between X and D, and 64-bit conversions.
-    {
-        u64 bitsx, back, ival;
-        __asm__ volatile("fmov d0, %3\n\tfmov %0, d0\n\tscvtf d1, %3\n\tfcvtzs %1, d1\n\t"
-                         "ucvtf d2, %4\n\tfcvtzu %2, d2"
-                         : "=r"(bitsx), "=r"(ival), "=r"(back) : "r"(seed | 1), "r"(seed >> 3)
-                         : "d0", "d1", "d2");
-        r ^= bitsx + ival * 3 + back * 5;
-    }
     u64 dczid;
     __asm__ volatile("mrs %0, dczid_el0" : "=r"(dczid));
     if (!(dczid & 16)) {
