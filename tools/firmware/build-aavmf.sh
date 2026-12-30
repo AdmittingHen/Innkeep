@@ -40,7 +40,8 @@ python3 "$SCRIPT_DIR/patch-ramfb.py" .
 if [ "$(uname -m)" != aarch64 ]; then
     export GCC_AARCH64_PREFIX="${GCC_AARCH64_PREFIX:-aarch64-linux-gnu-}"
 fi
-make -s -C BaseTools -j"$(nproc)"
+# (Older BaseTools C needs pre-C23 rules: newer gcc defaults to C23.)
+make -s -C BaseTools -j"$(nproc)" CC="gcc -std=gnu11" BUILD_CC="gcc -std=gnu11"
 set +u
 set --
 # shellcheck disable=SC1091
