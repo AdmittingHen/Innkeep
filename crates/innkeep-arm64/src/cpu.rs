@@ -28,25 +28,6 @@ pub mod ec {
     pub const BRK: u32 = 0x3C;
 }
 
-/// ID and cache-type register values (the JIT reads them as constants).
-pub(crate) struct IdValues {
-    pub midr_el1: u64,
-    pub id_aa64isar0_el1: u64,
-    pub id_aa64isar1_el1: u64,
-    pub id_aa64mmfr0_el1: u64,
-    pub ctr_el0: u64,
-    pub dczid_el0: u64,
-}
-
-pub(crate) const ID_VALUES: IdValues = IdValues {
-    midr_el1: 0x410F_D083,
-    id_aa64isar0_el1: 0x1021_0000,
-    id_aa64isar1_el1: 0x0010_0000,
-    id_aa64mmfr0_el1: 0x0F00_0021,
-    ctr_el0: 0x9444_C004,
-    dczid_el0: 4,
-};
-
 /// Why the CPU stopped stepping.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop {
@@ -1362,26 +1343,26 @@ impl Cpu {
 
     pub fn mrs(&mut self, r: u32) -> u64 {
         match r {
-            reg::MIDR_EL1 => ID_VALUES.midr_el1, // Cortex-A72-like
+            reg::MIDR_EL1 => 0x410F_D083, // Cortex-A72-like
             reg::MPIDR_EL1 => 0x8000_0000 | self.id as u64,
             reg::REVIDR_EL1 => 0,
             // EL0/EL1 AArch64, FP and AdvSIMD, and with a GICv3 its system
             // register interface.
             reg::ID_AA64PFR0_EL1 => 0x0000_0011 | u64::from(self.irq.sysreg_interface()) << 24,
             // ARMv8.1 atomics (LSE), CRC32 and RDM (SQRDMLAH/SQRDMLSH).
-            reg::ID_AA64ISAR0_EL1 => ID_VALUES.id_aa64isar0_el1,
+            reg::ID_AA64ISAR0_EL1 => 0x1021_0000,
             // LDAPR (RCPC).
-            reg::ID_AA64ISAR1_EL1 => ID_VALUES.id_aa64isar1_el1,
+            reg::ID_AA64ISAR1_EL1 => 0x0010_0000,
             reg::FPCR => self.fpcr,
             reg::FPSR => self.fpsr,
             // ARMv8 debug, PMUv3.
             reg::ID_AA64DFR0_EL1 => 0x106,
-            reg::ID_AA64MMFR0_EL1 => ID_VALUES.id_aa64mmfr0_el1, // 4K pages, 16-bit ASIDs, 36-bit PA
+            reg::ID_AA64MMFR0_EL1 => 0x0F00_0021, // 4K pages, 16-bit ASIDs, 36-bit PA
             // 64-byte lines; no data-cache cleaning needed, but the
             // instruction cache must be invalidated after writing code
             // (it tells the JIT which code changed).
-            reg::CTR_EL0 => ID_VALUES.ctr_el0,
-            reg::DCZID_EL0 => ID_VALUES.dczid_el0, // DC ZVA zeroes 64 bytes
+            reg::CTR_EL0 => 0x9444_C004,
+            reg::DCZID_EL0 => 4, // DC ZVA zeroes 64 bytes
             reg::CLIDR_EL1 => 0x0A20_0023,
             reg::CCSIDR_EL1 => 0x700F_E01A,
             reg::CSSELR_EL1 => self.csselr,
