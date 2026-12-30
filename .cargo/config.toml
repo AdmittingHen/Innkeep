@@ -1,0 +1,4 @@
+# Windows programs link the C runtime statically, so they start on a clean
+# Windows install (no VCRUNTIME140.dll there) -- the guest agent above all.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

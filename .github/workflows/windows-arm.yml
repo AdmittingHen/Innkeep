@@ -297,6 +297,8 @@ jobs:
           head -20 /tmp/wer.txt | while read -r w; do
             timeout 30 sudo cp "$w" "/tmp/winlogs/$(echo "$w" | md5sum | cut -c1-8)-Report.wer" < /dev/null || true
           done
+          for f in Innkeep/agent.log; do [ -f "$f" ] && sudo cp "$f" /tmp/winlogs/innkeep-agent.log || true; done
+          ls -la Innkeep > /tmp/winlogs/innkeep-dir.txt 2>&1 || true
           timeout 120 sudo find Windows/Minidump Windows/LiveKernelReports -type f -size -60M -exec cp {} /tmp/winlogs/ \; 2>/dev/null || true
           [ -f Windows/MEMORY.DMP ] && sudo head -c 8192 Windows/MEMORY.DMP > /tmp/winlogs/MEMORY.DMP.header || true
           timeout 60 sudo find . -maxdepth 3 -iname '*.dmp' 2>/dev/null | head -20 || true

@@ -125,7 +125,7 @@
              to start at every login, and started now. -->
         <SynchronousCommand wcm:action="add">
           <Order>4</Order>
-          <CommandLine>cmd /c "for %d in (D E F G H I J) do if exist %d:\innkeep-agent.exe (mkdir C:\Innkeep &amp; copy /y %d:\innkeep-agent.exe C:\Innkeep\ &amp; reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v InnkeepAgent /d C:\Innkeep\innkeep-agent.exe /f &amp; start "" C:\Innkeep\innkeep-agent.exe)"</CommandLine>
+          <CommandLine>cmd /c "for %d in (D E F G H I J) do if exist %d:\innkeep-agent.exe (mkdir C:\Innkeep &amp; copy /y %d:\innkeep-agent.exe C:\Innkeep\ &amp; reg add HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v InnkeepAgent /d C:\Innkeep\innkeep-agent.exe /f &amp; start "" /min cmd /c C:\Innkeep\innkeep-agent.exe 2^&gt;C:\Innkeep\agent.log)"</CommandLine>
         </SynchronousCommand>
         <!-- Shows up in the VM's serial log when the desktop is reached. -->
         <SynchronousCommand wcm:action="add">
