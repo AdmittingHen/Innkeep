@@ -505,6 +505,9 @@ impl VmConfig {
             }
             None => {}
         }
+        if !self.resolution.is_empty() {
+            a.extend(["--resolution".into(), self.resolution.clone()]);
+        }
         for d in &self.disks {
             match d.bus.as_str() {
                 "nvme" => a.extend(["--nvme-disk".into(), file(&d.path)]),
@@ -818,7 +821,13 @@ mod tests {
         has("--display-device ramfb --window".into());
         has("--audio host".into());
         has("--agent --clipboard both --agent-device usb".into());
-        assert!(!s.contains("--sata"));
+        assert!(!s.contains("--sata") && !s.contains("--resolution"));
+        cfg.resolution = "1920x1080".into();
+        let s = cfg
+            .boot_args(&dir, &StartOverrides::default())
+            .unwrap()
+            .join(" ");
+        assert!(s.contains("--resolution 1920x1080"), "{s}");
 
         let mut linux = VmConfig::preset("linux-arm").unwrap();
         linux.firmware = fw.join("AAVMF_CODE.fd").display().to_string();
