@@ -108,12 +108,19 @@ impl Agent {
         for ev in events {
             match ev {
                 PortEvent::Open(open) => {
+                    eprintln!(
+                        "[innkeep] guest agent port {}",
+                        if open { "opened by the guest" } else { "closed by the guest" }
+                    );
                     decoder = Decoder::default();
                     if !open {
                         self.state.0.lock().expect("agent lock").hello = None;
                     }
                 }
                 PortEvent::Data(d) => {
+                    if !self.connected() {
+                        eprintln!("[innkeep] guest agent port: {} bytes", d.len());
+                    }
                     decoder.push(&d);
                     while let Some(m) = decoder.next_message() {
                         match m {

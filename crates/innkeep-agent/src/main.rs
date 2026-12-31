@@ -98,21 +98,28 @@ impl Clip {
     }
 }
 
+const HELLO_RETRY: Duration = Duration::from_secs(5);
+
 fn serve(mut port: port::Port) -> io::Result<()> {
     let mut clip = Clip::open();
     let mut features = vec!["clipboard".to_string()];
     if resize::supported() {
         features.push("resize".into());
     }
-    port.write_all(
-        &Message::Hello {
-            version: VERSION,
-            agent: format!("innkeep-agent {}", env!("CARGO_PKG_VERSION")),
-            os: std::env::consts::OS.into(),
-            features,
-        }
-        .encode(),
-    )?;
+    let hello = Message::Hello {
+        version: VERSION,
+        agent: format!("innkeep-agent {}", env!("CARGO_PKG_VERSION")),
+        os: std::env::consts::OS.into(),
+        features,
+    }
+    .encode();
+    port.write_all(&hello)?;
+    eprintln!("innkeep-agent: hello sent");
+    // Until the host answers, say hello again now and then: the host may
+    // not have been listening yet (a USB serial port is "open" to the
+    // guest before Innkeep sees it).
+    let mut host_said_hello = false;
+    let mut next_hello = Instant::now() + HELLO_RETRY;
     let mut decoder = Decoder::default();
     let mut buf = vec![0u8; 64 << 10];
     // What the clipboard held when we last synced it either way.
@@ -130,7 +137,12 @@ fn serve(mut port: port::Port) -> io::Result<()> {
                 }
             };
             match m {
-                Message::HostHello { .. } => {}
+                Message::HostHello { .. } => {
+                    if !host_said_hello {
+                        eprintln!("innkeep-agent: the host answered");
+                    }
+                    host_said_hello = true;
+                }
                 Message::Clipboard { text } => {
                     clip.set(&text);
                     last_clip = text;
@@ -148,6 +160,10 @@ fn serve(mut port: port::Port) -> io::Result<()> {
                 }
                 _ => {}
             }
+        }
+        if !host_said_hello && Instant::now() >= next_hello {
+            next_hello = Instant::now() + HELLO_RETRY;
+            port.write_all(&hello)?;
         }
         if Instant::now() >= next_poll {
             next_poll = Instant::now() + CLIPBOARD_POLL;
@@ -277,7 +293,8 @@ mod port {
     use std::time::Duration;
 
     use windows_sys::Win32::Devices::Communication::{
-        EscapeCommFunction, SetCommTimeouts, COMMTIMEOUTS, SETDTR,
+        EscapeCommFunction, GetCommState, SetCommState, SetCommTimeouts, COMMTIMEOUTS, DCB,
+        SETDTR,
     };
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
@@ -405,9 +422,24 @@ mod port {
                 WriteTotalTimeoutMultiplier: 0,
                 WriteTotalTimeoutConstant: 0,
             };
-            // SAFETY: our open handle.
+            // SAFETY: our open handle; dcb is a plain struct.
             unsafe {
                 SetCommTimeouts(handle, &t);
+                // 115200 8N1 and no flow control, whatever the port was
+                // left with: with CTS or DSR flow control a write would
+                // wait for lines nothing raises.
+                let mut dcb: DCB = std::mem::zeroed();
+                dcb.DCBlength = std::mem::size_of::<DCB>() as u32;
+                if GetCommState(handle, &mut dcb) != 0 {
+                    dcb.BaudRate = 115200;
+                    dcb.ByteSize = 8;
+                    dcb.Parity = 0;
+                    dcb.StopBits = 0;
+                    // fBinary=1, DTR control enable (1 << 4); no CTS/DSR
+                    // flow, DSR sensitivity, XON/XOFF or RTS handshaking.
+                    dcb._bitfield = 1 | (1 << 4) | (1 << 12);
+                    SetCommState(handle, &dcb);
+                }
                 EscapeCommFunction(handle, SETDTR);
             }
         }
