@@ -1,0 +1,357 @@
+[Device Install Log]
+     OS Version = 10.0.26300
+     Service Pack = 0.0
+     Suite = 0x0100
+     ProductType = 1
+     Architecture = arm64
+
+[BeginLog]
+
+[Boot Session: 2026/12/31 09:12:26.874]
+
+>>>  [Device Install (Hardware initiated) - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#6&3181b2d0&0&INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}]
+>>>  Section start 2026/12/31 09:14:50.841
+     ump: Install needed due to device having problem code CM_PROB_NOT_CONFIGURED
+     utl: {Select Drivers - SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#6&3181b2d0&0&INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}} 09:14:53.084
+     utl:      Driver Node:
+     utl:           Status         - Selected
+     utl:           Driver INF     - wpdfs.inf (C:\WINDOWS\System32\DriverStore\FileRepository\wpdfs.inf_arm64_30eca7276bdbaa0b\wpdfs.inf)
+     utl:           Class GUID     - {eec5ad98-8080-425f-922a-dabf3de3f69a}
+     utl:           Driver Version - 06/21/2006,10.0.26100.5074
+     utl:           Configuration  - wpdbusenum\fs
+     utl:           Driver Rank    - 00FF2000
+     utl:           Signer Score   - Inbox (0D000003)
+     utl: {Select Drivers - exit(0x00000000} 09:14:54.039
+!    dvi: Device class {eec5ad98-8080-425f-922a-dabf3de3f69a} is not configurable.
+     dvi: Install flags: 0x00010000
+     dvi: Searching for compatible ID(s):
+     dvi:      wpdbusenum\fs
+     dvi:      swd\generic
+     dvi: Class GUID of device changed to: {eec5ad98-8080-425f-922a-dabf3de3f69a}.
+     ndv: {Core Device Install} 09:14:56.309
+     dvi:      {Install Device - SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#6&3181B2D0&0&INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}} 09:14:56.835
+     dvi:           Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:           Config Flags: 0x00000000
+     dvi:           Parent Device: STORAGE\Volume\_??_USBSTOR#Disk&Ven_Innkeep&Prod_USB_Disk&Rev_1.0#6&3181b2d0&0&INNKEEP0001&0#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}
+     dvi:           {DIF_ALLOW_INSTALL} 09:14:58.983
+     dvi:                Using exported function 'WpdClassInstaller' in module 'C:\WINDOWS\system32\wpd_ci.dll'.
+     dvi:                Class installer == wpd_ci.dll,WpdClassInstaller
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoinstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoinstaller.dll
+     dvi:                CoInstaller 1: Enter 09:15:05.123
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 09:15:05.672
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 09:15:09.007
+     dvi:                Default installer: Exit
+     dvi:           {DIF_ALLOW_INSTALL - exit(0xe000020e)} 09:15:09.276
+     dvi:           {DIF_INSTALLDEVICEFILES} 09:15:11.072
+     dvi:                CoInstaller 1: Enter 09:15:11.261
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 09:15:11.626
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 09:15:11.914
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLDEVICEFILES - exit(0x00000000)} 09:15:14.381
+     dvi:           {_SCAN_FILE_QUEUE} 09:15:14.511
+     flq:                File 'C:\WINDOWS\system32\DRIVERS\UMDF\WpdFs.dll' pruned from copy.
+     dvi:           {_SCAN_FILE_QUEUE - exit(0x00000000)} 09:16:09.481
+     flq:           {FILE_QUEUE_COMMIT} 09:16:09.900
+     flq:           {FILE_QUEUE_COMMIT - exit(0x00000000)} 09:16:09.995
+     dvi:           {DIF_REGISTER_COINSTALLERS} 09:16:10.196
+     dvi:                Reset Device: Resetting device configuration. 09:16:10.515
+     dvi:                Reset Device: Resetting device configuration completed. 09:16:10.756
+     dvi:                CoInstaller 1: Enter 09:16:11.017
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 09:16:11.292
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 09:16:11.505
+     inf:                     {Install from INF Section - Basic_Install.CoInstallers} 09:16:12.015
+     inf:                          Flags         - 0x001001ee
+     inf:                     {Install from INF Section - exit(0x00000000)} 09:16:12.402
+     dvi:                     {DIF_DESTROYPRIVATEDATA} 09:16:12.499
+     dvi:                          CoInstaller 1: Enter 09:16:12.601
+     dvi:                          CoInstaller 1: Exit
+     dvi:                          Class installer: Enter 09:16:12.805
+     dvi:                          Class installer: Exit
+     dvi:                          Default installer: Enter 09:16:13.056
+     dvi:                          Default installer: Exit
+     dvi:                     {DIF_DESTROYPRIVATEDATA - exit(0xe000020e)} 09:16:13.298
+     dvi:                Default installer: Exit
+     dvi:           {DIF_REGISTER_COINSTALLERS - exit(0x00000000)} 09:16:13.542
+     dvi:           {DIF_INSTALLINTERFACES} 09:16:13.727
+     dvi:                Using exported function 'CoDeviceInstall' in module 'C:\WINDOWS\system32\WUDFCoInstaller.dll'.
+     dvi:                CoInstaller 1 == WUDFCoInstaller.dll
+     dvi:                CoInstaller 1: Enter 09:16:14.118
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 09:16:14.329
+     dvi:                Class installer: Exit
+     dvi:                Default installer: Enter 09:16:14.634
+     dvi:                Default installer: Exit
+     dvi:           {DIF_INSTALLINTERFACES - exit(0x00000000)} 09:16:15.314
+     dvi:           {DIF_INSTALLDEVICE} 09:16:15.443
+     dvi:                CoInstaller 1: Enter 09:16:15.568
+     inf:                     {Install from INF Section - WpdFs_Install} 09:16:16.423
+     inf:                          Flags         - 0x00000004
+     inf:                     {Install from INF Section - exit(0x00000000)} 09:16:16.544
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 09:16:16.793
+     dvi:                     {Install DEVICE}
+     inf:                          {Install from INF Section - Basic_Install} 09:16:17.635
+     inf:                               Flags         - 0x001005ee
+     inf:                          {Install from INF Section - exit(0x00000000)} 09:16:17.776
+     inf:                          {Install from INF Section - Basic_Install.Hw} 09:16:17.857
+     inf:                               Flags         - 0x00100004
+     inf:                          {Install from INF Section - exit(0x00000000)} 09:16:18.160
+     dvi:                          {Writing Device Properties}
+     dvi:                               Strong Name=wpdfs.inf:0c0663c081fd6f5b:Basic_Install:10.0.26100.5074:wpdbusenum\fs
+     dvi:                          {Writing Device Properties - Complete}
+     inf:                          AddService=WUDFWpdFs,0x000001fa,WUDFWpdFs_ServiceInstall  (wpdfs.inf line 39)
+     dvi:                          Add Service: Modified existing service 'WUDFWpdFs'.
+     inf:                          {Install from INF Section - WUDFWpdFs_ServiceInstall} 09:16:19.696
+     inf:                               Flags         - 0x00100004
+     inf:                          {Install from INF Section - exit(0x00000000)} 09:16:19.862
+     dvi:                     {Install DEVICE exit (0x00000000)}
+     dvi:                     Install Device: Configuring device class. 09:16:20.589
+     dvi:                     Install Device: Configuring device class completed. 09:16:20.693
+     dvi:                     Device Status: 0x01802400 [0x01 - 0xc0000493]
+     dvi:                     Install Device: Starting device 'SWD\WPDBUSENUM\_??_USBSTOR#DISK&VEN_INNKEEP&PROD_USB_DISK&REV_1.0#6&3181B2D0&0&INNKEEP0001&0#{53F56307-B6BF-11D0-94F2-00A0C91EFB8B}'. 09:16:20.971
+     dvi:                     Install Device: Starting device completed. 09:16:27.253
+     dvi:                Class installer: Exit
+     dvi:                CoInstaller 1: Enter (Post Processing) 09:16:27.943
+     dvi:                CoInstaller 1: Exit (Post Processing)
+     dvi:           {DIF_INSTALLDEVICE - exit(0x00000000)} 09:16:28.078
+     dvi:           {DIF_NEWDEVICEWIZARD_FINISHINSTALL} 09:16:28.108
+     dvi:                CoInstaller 1: Enter 09:16:28.180
+     dvi:                CoInstaller 1: Exit
+     dvi:                Class installer: Enter 09:16:28.302
+     dvi:                Class installer: Exit
+     dvi:           {DIF_NEWDEVICEWIZARD_FINISHINSTALL - exit(0x00000000)} 09:16:37.891
+     dvi:      {Install Device - exit(0x00000000)} 09:16:38.096
+     dvi: {Core Device Install - exit(0x00000000)} 09:16:38.128
+     dvi: {DIF_DESTROYPRIVATEDATA} 09:16:38.200
+     dvi:      CoInstaller 1: Enter 09:16:38.239
+     dvi:      CoInstaller 1: Exit
+     dvi:      Class installer: Enter 09:16:38.357
+     dvi:      Class installer: Exit
+     dvi:      Default installer: Enter 09:16:38.466
+     dvi:      Default installer: Exit
+     dvi: {DIF_DESTROYPRIVATEDATA - exit(0xe000020e)} 09:16:38.632
+<<<  Section end 2026/12/31 09:16:40.216
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Setup Import Driver Package - C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf]
+>>>  Section start 2026/12/31 09:25:26.077
+      cmd: C:\WINDOWS\System32\spoolsv.exe
+     inf: Provider: Microsoft
+     inf: Class GUID: {4D36E979-E325-11CE-BFC1-08002BE10318}
+     inf: Driver Version: 06/21/2006,10.0.26100.4484
+     inf: Catalog File: prnms009.cat
+     ump: Import flags: 0x0000000D
+     pol: {Driver package policy check} 09:25:27.751
+     pol: {Driver package policy check - exit(0x00000000)} 09:25:27.772
+     sto: {Stage Driver Package: C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 09:25:27.813
+     inf:      Provider       = Microsoft
+     inf:      Class GUID     = {4d36e979-e325-11ce-bfc1-08002be10318}
+     inf:      Class Version  = 4.0
+     inf:      Driver Version = 06/21/2006,10.0.26100.4484
+     inf:      Catalog File   = prnms009.cat
+     inf:      Version Flags  = 0x00000003
+     inf:      {Query Configurability: C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf} 09:25:28.235
+     inf:           Driver package is fully isolated.
+     inf:           Driver package 'prnms009.Inf' is configurable.
+     inf:      {Query Configurability: exit(0x00000000)} 09:25:28.355
+     flq:      {FILE_QUEUE_COMMIT} 09:25:28.459
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW_devmode_map.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\MPDW_devmode_map.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.cat' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\prnms009.cat'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\prnms009.Inf' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\prnms009.Inf'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-PDC.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\MPDW-PDC.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-manifest.ini' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\MPDW-manifest.ini'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-pipelineconfig.xml' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\MPDW-pipelineconfig.xml'.
+     flq:           Copying 'C:\WINDOWS\system32\spool\tools\Microsoft Print To PDF\MPDW-constraints.js' to 'C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\MPDW-constraints.js'.
+     flq:      {FILE_QUEUE_COMMIT - exit(0x00000000)} 09:25:29.926
+     sto:      {DRIVERSTORE IMPORT VALIDATE} 09:25:30.006
+     sig:           Driver package catalog is valid.
+     sig:           {_VERIFY_FILE_SIGNATURE} 09:25:32.388
+     sig:                Key      = prnms009.Inf
+     sig:                FilePath = C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\prnms009.Inf
+     sig:                Catalog  = C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}\prnms009.cat
+     sig:                Success: File is signed in catalog.
+     sig:           {_VERIFY_FILE_SIGNATURE exit(0x00000000)} 09:25:36.948
+     sto:      {DRIVERSTORE IMPORT VALIDATE: exit(0x00000000)} 09:25:37.281
+     sig:      Signer Score  = 0x0D000003 (Inbox)
+     sig:      Signer Name   = Microsoft Windows
+     sto:      {Core Driver Package Import: prnms009.inf_arm64_023db06c1074c092} 09:25:37.654
+     sto:           {DRIVERSTORE IMPORT BEGIN} 09:25:37.704
+     sto:           {DRIVERSTORE IMPORT BEGIN: exit(0x00000000)} 09:25:37.732
+     cpy:           {Copy Directory: C:\WINDOWS\System32\DriverStore\Temp\{18b24f2e-5290-374b-abb2-206fd1a36836}} 09:25:37.774
+     cpy:                Target Path = C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092
+     cpy:           {Copy Directory: exit(0x00000000)} 09:25:38.204
+     idb:           {Register Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092\prnms009.Inf} 09:25:39.062
+     idb:                Created driver package object 'prnms009.inf_arm64_023db06c1074c092' in DRIVERS database node.
+     idb:                Created driver INF file object 'oem0.inf' in DRIVERS database node.
+     idb:                Registered driver package 'prnms009.inf_arm64_023db06c1074c092' with 'oem0.inf'.
+     idb:           {Register Driver Package: exit(0x00000000)} 09:25:39.444
+     idb:           {Publish Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\prnms009.inf_arm64_023db06c1074c092\prnms009.Inf} 09:25:39.476
+     idb:                Activating driver package 'prnms009.inf_arm64_023db06c1074c092'.
+     cpy:                Published 'prnms009.inf_arm64_023db06c1074c092\prnms009.inf' to 'oem0.inf'.
+     idb:                Indexed 2 device IDs for 'prnms009.inf_arm64_023db06c1074c092'.
+     sto:                Flushed driver database node 'DRIVERS'. Time = 31 ms
+     sto:                Flushed driver database node 'SYSTEM'. Time = 32 ms
+     idb:           {Publish Driver Package: exit(0x00000000)} 09:25:40.038
+     sto:           {DRIVERSTORE IMPORT END} 09:25:40.207
+     dvi:                Flushed all driver package files to disk. Time = 24 ms
+     sig:                Installed catalog 'prnms009.cat' as 'oem0.cat'.
+     sto:           {DRIVERSTORE IMPORT END: exit(0x00000000)} 09:25:40.661
+     sto:      {Core Driver Package Import: exit(0x00000000)} 09:25:40.697
+     sto: {Stage Driver Package: exit(0x00000000)} 09:25:40.945
+<<<  Section end 2026/12/31 09:25:43.346
+<<<  [Exit status: SUCCESS]
+
+
+>>>  [Device Install (Install Windows Update driver) - swc\ven_msft&audio_effectpack_voiceclarity]
+>>>  Section start 2026/12/31 10:26:40.908
+      cmd: "C:\WINDOWS\uus\ARM64\wuaucltcore.exe" /DeploymentHandlerFullPath \\?\C:\Windows\UUS\ARM64\UpdateDeploy.dll /ClassId 85f7aeac-8678-42a0-8bf1-1c6e0c5bbffb /RunHandlerComServer
+     dvs: Flight Id = RD:13C0F8
+     dvs: Recovery Id = 9243f9e1-976d-4a72-ae67-2163e58cf5e3
+     dvs: INF path: C:\WINDOWS\SoftwareDistribution\Download\Install
+     dvs: Found 1 driver updates under 'C:\WINDOWS\SoftwareDistribution\Download\Install'. 10:26:40.988
+     dvs: {Driver Setup Import Driver Package: C:\WINDOWS\SoftwareDistribution\Download\Install\voiceclarityep_audio_component.inf} 10:26:41.149
+     ump:      Import flags: 0x00040001
+     pol:      {Driver package policy check} 10:26:41.852
+     pol:      {Driver package policy check - exit(0x00000000)} 10:26:41.872
+     sto:      {Stage Driver Package: C:\WINDOWS\SoftwareDistribution\Download\Install\voiceclarityep_audio_component.inf} 10:26:41.902
+     inf:           Provider       = Microsoft Corporation
+     inf:           Class GUID     = {5989fce8-9cd0-467d-8a6a-5419e31529d4}
+     inf:           Driver Version = 10/16/2026,1.0.4.55794
+     inf:           Catalog File   = voiceclarityep_audio_component.cat
+     inf:           Version Flags  = 0x00000003
+     inf:           {Query Configurability: C:\WINDOWS\SoftwareDistribution\Download\Install\voiceclarityep_audio_component.inf} 10:26:42.653
+     inf:                Driver package is fully isolated.
+     inf:                Driver package 'voiceclarityep_audio_component.inf' is configurable.
+     inf:           {Query Configurability: exit(0x00000000)} 10:26:42.772
+     flq:           {FILE_QUEUE_COMMIT} 10:26:42.812
+     flq:                Copying 'C:\WINDOWS\SoftwareDistribution\Download\Install\voiceclarityep_audio_component.cat' to 'C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}\voiceclarityep_audio_component.cat'.
+     flq:                Copying 'C:\WINDOWS\SoftwareDistribution\Download\Install\voiceclarityep_audio_component.inf' to 'C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}\voiceclarityep_audio_component.inf'.
+     flq:                Copying 'C:\WINDOWS\SoftwareDistribution\Download\Install\voiceclaritycpuapo.dll' to 'C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}\voiceclaritycpuapo.dll'.
+     flq:           {FILE_QUEUE_COMMIT - exit(0x00000000)} 10:26:46.184
+     sto:           {DRIVERSTORE IMPORT VALIDATE} 10:26:46.273
+     sig:                Driver package catalog is valid.
+     sig:                {_VERIFY_FILE_SIGNATURE} 10:26:46.861
+     sig:                     Key      = voiceclarityep_audio_component.inf
+     sig:                     FilePath = C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}\voiceclarityep_audio_component.inf
+     sig:                     Catalog  = C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}\voiceclarityep_audio_component.cat
+     sig:                     Success: File is signed in catalog.
+     sig:                {_VERIFY_FILE_SIGNATURE exit(0x00000000)} 10:26:47.656
+     sto:           {DRIVERSTORE IMPORT VALIDATE: exit(0x00000000)} 10:26:49.117
+     sig:           Catalog File: C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}\voiceclarityep_audio_component.cat
+     sig:           Signer Score  = 0x0D000005 (WHQL)
+     sig:           Signer Name   = Microsoft Windows Hardware Compatibility Publisher
+     sig:           Submission ID = 29989680_14230031404434655_1152921505702204872
+     sto:           {Core Driver Package Import: voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64} 10:26:49.719
+     sto:                {DRIVERSTORE IMPORT BEGIN} 10:26:49.751
+     sto:                {DRIVERSTORE IMPORT BEGIN: exit(0x00000000)} 10:26:49.777
+     cpy:                {Copy Directory: C:\WINDOWS\System32\DriverStore\Temp\{2efd1e57-fdbe-7842-8d62-2242f3e0fd7f}} 10:26:49.807
+     cpy:                     Target Path = C:\WINDOWS\System32\DriverStore\FileRepository\voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64
+     cpy:                {Copy Directory: exit(0x00000000)} 10:26:49.922
+     idb:                {Register Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64\voiceclarityep_audio_component.inf} 10:26:53.056
+     idb:                     Created driver package object 'voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64' in DRIVERS database node.
+     idb:                     Created driver INF file object 'oem1.inf' in DRIVERS database node.
+     idb:                     Registered driver package 'voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64' with 'oem1.inf'.
+     idb:                {Register Driver Package: exit(0x00000000)} 10:26:53.267
+     idb:                {Publish Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64\voiceclarityep_audio_component.inf} 10:26:53.285
+     idb:                     Activating driver package 'voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64'.
+     cpy:                     Published 'voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64\voiceclarityep_audio_component.inf' to 'oem1.inf'.
+     idb:                     Indexed 3 device IDs for 'voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64'.
+     sto:                     Flushed driver database node 'DRIVERS'. Time = 31 ms
+     sto:                     Flushed driver database node 'SYSTEM'. Time = 15 ms
+     idb:                {Publish Driver Package: exit(0x00000000)} 10:26:53.682
+     sto:                {DRIVERSTORE IMPORT END} 10:26:53.770
+     dvi:                     Flushed all driver package files to disk. Time = 942 ms
+     sig:                     Installed catalog 'voiceclarityep_audio_component.cat' as 'oem1.cat'.
+     sto:                {DRIVERSTORE IMPORT END: exit(0x00000000)} 10:26:55.007
+     sto:           {Core Driver Package Import: exit(0x00000000)} 10:26:55.027
+     sto:      {Stage Driver Package: exit(0x00000000)} 10:26:55.091
+     dvs:      Driver Package:
+     dvs:           Outcome        - Imported
+     dvs:           Driver INF     - voiceclarityep_audio_component.inf (oem1.inf)
+     dvs:           Class GUID     - {5989fce8-9cd0-467d-8a6a-5419e31529d4}
+     dvs:           Driver Version - 10/16/2026,1.0.4.55794
+     dvi:      Flushed SOFTWARE registry hive. 10:26:56.219
+     dvi:      Flushed SYSTEM registry hive. 10:26:56.231
+     dvi:      Flushed DRIVERS registry hive. 10:26:56.251
+     dvs: {Driver Setup Import Driver Package - exit (0x00000000)} 10:26:56.271
+     dvs: {Driver Setup Update Device: SWD\DRIVERENUM\{96bedf2c-18cb-4a15-b821-5e95ed0fea61}#VocaEffectPack&1&14b536d1&0} 10:26:56.349
+     utl:      {Select Drivers - SWD\DRIVERENUM\{96bedf2c-18cb-4a15-b821-5e95ed0fea61}#VocaEffectPack&1&14b536d1&0} 10:26:56.391
+     utl:           Driver Node:
+     utl:                Status         - Selected
+     utl:                Driver INF     - oem1.inf (C:\WINDOWS\System32\DriverStore\FileRepository\voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64\voiceclarityep_audio_component.inf)
+     utl:                Class GUID     - {5989fce8-9cd0-467d-8a6a-5419e31529d4}
+     utl:                Driver Version - 10/16/2026,1.0.4.55794
+     utl:                Configuration  - SWC\VEN_MSFT&AUDIO_EFFECTPACK_VOICECLARITY
+     utl:                Driver Rank    - 00FF0000
+     utl:                Signer Score   - WHQL (0D000005)
+     utl:                Submission ID  - 29989680_14230031404434655_1152921505702204872
+     utl:                Flight IDs     - RD:13C0F8
+     utl:                Attributes     - Universal
+     utl:           Driver Node:
+     utl:                Status         - Outranked | Installed
+     utl:                Driver INF     - c_swcomponent.inf (C:\WINDOWS\System32\DriverStore\FileRepository\c_swcomponent.inf_arm64_f9ca1537a48d9b84\c_swcomponent.inf)
+     utl:                Class GUID     - {5c4c3332-344d-483c-8739-259e934c9cc8}
+     utl:                Driver Version - 06/21/2006,10.0.26100.1
+     utl:                Configuration  - SWC\Generic [SoftwareComponent]
+     utl:                Driver Rank    - 00FF3000
+     utl:                Signer Score   - Inbox (0D000003)
+     utl:           Driver Node:
+     utl:                Status         - Outranked
+     utl:                Driver INF     - c_swdevice.inf (C:\WINDOWS\System32\DriverStore\FileRepository\c_swdevice.inf_arm64_48e2537252733bf7\c_swdevice.inf)
+     utl:                Class GUID     - {62f9c741-b25a-46ce-b54c-9bccce08b6f2}
+     utl:                Driver Version - 06/21/2006,10.0.26100.1
+     utl:                Configuration  - SWD\GenericRaw [SoftwareDevice]
+     utl:                Driver Rank    - 00FF3001
+     utl:                Signer Score   - Inbox (0D000003)
+     utl:      {Select Drivers - exit(0x00000000} 10:26:56.846
+     dvs:      Installing best driver (oem1.inf) on device 'SWD\DRIVERENUM\{96bedf2c-18cb-4a15-b821-5e95ed0fea61}#VocaEffectPack&1&14b536d1&0'.
+     ump:      {Plug and Play Service: Device Install for SWD\DRIVERENUM\{96BEDF2C-18CB-4A15-B821-5E95ED0FEA61}#VOCAEFFECTPACK&1&14B536D1&0}
+     dvi:           Install flags: 0x00010001
+     dvi:           {Core Device Install} 10:26:57.439
+     dvi:                {Configure Device - SWD\DRIVERENUM\{96BEDF2C-18CB-4A15-B821-5E95ED0FEA61}#VOCAEFFECTPACK&1&14B536D1&0} 10:26:57.509
+     dvi:                     Device Status: 0x0180200a
+     dvi:                     Config Flags: 0x00000000
+     dvi:                     Parent Device: SWD\COMPUTER\MFG_Innkeep&FAM_Virtual_Machine&PROD_Innkeep_Virtual_Machine&SKU_ARM64
+     sto:                     {Configure Driver Package: C:\WINDOWS\System32\DriverStore\FileRepository\voiceclarityep_audio_component.inf_arm64_0b85da3861b1fb64\voiceclarityep_audio_component.inf} 10:26:57.596
+     sto:                          Source Filter  = SWC\VEN_MSFT&AUDIO_EFFECTPACK_VOICECLARITY
+     inf:                          Config Options = IsolationCompat
+     inf:                          Class GUID     = {5989fce8-9cd0-467d-8a6a-5419e31529d4}
+     inf:                          Class Options  = Configurable
+     inf:                          {Configure Driver: Voice Clarity}
+     inf:                               Section Name = MSVoiceClarityComponentAPO_Install.NTarm64
+     inf:                               Hardware Id  = SWC\VEN_MSFT&AUDIO_EFFECTPACK_VOICECLARITY
+     inf:                               {Configure Driver Configuration: MSVoiceClarityComponentAPO_Install.NTarm64}
+     inf:                                    Service Name  = <none>
+     inf:                                    Config Flags  = 0x00000000
+     inf:                               {Configure Driver Configuration: exit(0x00000000)}
+     inf:                          {Configure Driver: exit(0x00000000)}
+     flq:                          {FILE_QUEUE_COMMIT} 10:26:58.112
+     flq:                          {FILE_QUEUE_COMMIT - exit(0x00000000)} 10:26:58.130
+     sto:                          Driver configuration complete.
+     sto:                     {Configure Driver Package: exit(0x00000000)} 10:26:58.176
+     dvi:                     Install Device: Configuring device. 10:26:58.205
+     dvi:                          Configuration: oem1.inf:SWC\VEN_MSFT&AUDIO_EFFECTPACK_VOICECLARITY,*
+     dvi:                     Install Device: Configuring device completed. 10:26:58.456
+     dvi:                     Device Status: 0x0180200a
+     dvi:                     Install Device: Removing device 'SWD\DRIVERENUM\{96BEDF2C-18CB-4A15-B821-5E95ED0FEA61}#VOCAEFFECTPACK&1&14B536D1&0' and sub-tree. 10:26:58.539
+     dvi:                     Install Device: Removing device sub-tree completed. 10:26:58.590
+     dvi:                     Install Device: Restarting device. 10:26:58.608
+     dvi:                     Install Device: Restarting device completed. 10:26:58.694
+     dvi:                {Configure Device - exit(0x00000000)} 10:26:58.736
+     dvi:           {Core Device Install - exit(0x00000000)} 10:26:58.800
+     ump:      {Plug and Play Service: Device Install exit(00000000)}
+     dvs:      {Install Related Drivers - SWD\DRIVERENUM\{96bedf2c-18cb-4a15-b821-5e95ed0fea61}#VocaEffectPack&1&14b536d1&0} 10:26:58.927
+     dvs:      {Install Related Drivers: exit(0x00000000)} 10:26:58.995
+     dvs: {Driver Setup Update Device - exit(0x00000000)} 10:26:59.013
+     dvs: Created driver update {c392a1ca-be43-5122-86e1-3e79a8eae743}. HardwareId = swc\ven_msft&audio_effectpack_voiceclarity
+<<<  Section end 2026/12/31 10:26:59.248
+<<<  [Exit status: SUCCESS]
+
