@@ -1,0 +1,5 @@
+total 404
+drwxr-xr-x  1 root root      0 Dec 31 01:17 .
+drwxrwxrwx  1 root root   4096 Dec 31 01:17 ..
+-rwxr-xr-x  1 root root     25 Dec 31 01:17 agent.log
+-rwxr-xr-x+ 1 root root 409600 Dec 30 23:36 innkeep-agent.exe
