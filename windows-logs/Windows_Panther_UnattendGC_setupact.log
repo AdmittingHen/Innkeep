@@ -1,0 +1,73 @@
+﻿2026-12-31 05:01:12, Info                         [windeploy.exe] ------------------------------------------------
+2026-12-31 05:01:12, Info                         [windeploy.exe] WinDeploy.exe launched with command-line []...
+2026-12-31 05:01:12, Info                         [windeploy.exe] LogBootDeviceInfo:The firmware boot device ARC path is [multi(0)disk(0)rdisk(0)partition(1)] and NT path is [\Device\Harddisk0\Partition1].
+2026-12-31 05:01:12, Info                         [windeploy.exe] LogBootDeviceInfo:The system boot device ARC path is [multi(0)disk(0)rdisk(0)partition(3)] and NT path is [\Device\Harddisk0\Partition3].
+2026-12-31 05:01:12, Info                         [windeploy.exe] Waiting for essential OOBE services to start...
+2026-12-31 05:01:12, Info                         [windeploy.exe] Essential OOBE services started successfully.
+2026-12-31 05:01:12, Info                         [windeploy.exe] Windeploy: Executing PreSysprep commands
+2026-12-31 05:01:12, Info                         [windeploy.exe] FbeExecuteExtensions: Launching process(es) in inclusive mode
+2026-12-31 05:01:12, Info                         [windeploy.exe] ExecuteCommandFromValue: Executing command line: C:\$WINDOWS.~BT\Sources\SetupPlatform.exe /presysprep
+2026-12-31 05:06:51, Info                         [windeploy.exe] ExecuteCommandFromValue: Command line execution succeeded; exit code [0]
+2026-12-31 05:06:51, Info                         [windeploy.exe] FbeExecuteExtensions: Processed 1 extension(s)
+2026-12-31 05:06:51, Info                         [windeploy.exe] Found generalization state [0x4], setup.exe completion flag [False] --> launching setup.exe.
+2026-12-31 05:06:51, Info                         [windeploy.exe] Windeploy: Running default setup.
+2026-12-31 05:06:51, Info                         [windeploy.exe] Launching [C:\WINDOWS\system32\oobe\setup.exe]...
+2026-12-31 05:11:49, Info                         [svchost.exe] Enter WinReIsWimBootEnabled
+2026-12-31 05:11:49, Info                         [svchost.exe] Parameters: pszWinDir: NULL
+2026-12-31 05:11:49, Info                         [svchost.exe] Exit WinReIsWimBootEnabled returns 0 with last error: 0x2
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] SetupUGC launched with command line [specialize]
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] SetupUGC running to process unattend settings for pass [specialize]
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Processing any RunSynchronous setting...
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Running commands is not yet in progress
+2026-12-31 06:04:56, Info       [0x090008] PANTHR CBlackboard::Open: C:\WINDOWS\panther\commandexec\CommandExec succeeded.
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found run command in registry: credentials = { domain is not specified, username is not specified, password info not logged }
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found run command in registry: will continue execution without examining exit code
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found run command in registry: path = [reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f]
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found RunSynchronous command: [reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f]
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found run command in registry: credentials = { domain is not specified, username is not specified, password info not logged }
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found run command in registry: will continue execution without examining exit code
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found run command in registry: path = [reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f]
+2026-12-31 06:04:56, Info                         [SETUPUGC.EXE] Found RunSynchronous command: [reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f]
+2026-12-31 06:04:57, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-31 06:05:01, Info                         [SETUPUGC.EXE] Finished executing [reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f] synchronously
+2026-12-31 06:05:01, Info                         [SETUPUGC.EXE] Process returned with exit code 0x0
+2026-12-31 06:05:01, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2026-12-31 06:05:05, Info                         [SETUPUGC.EXE] Finished executing [reg add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f] synchronously
+2026-12-31 06:05:05, Info                         [SETUPUGC.EXE] Process returned with exit code 0x0
+2026-12-31 06:05:05, Info       [0x090009] PANTHR CBlackboard::Close: c:\windows\panther\commandexec\commandexec.
+2026-12-31 06:05:05, Info                         [SETUPUGC.EXE] Processing any RunAsynchronous setting...
+2026-12-31 06:05:05, Info                         [SETUPUGC.EXE] Running commands is not yet in progress
+2026-12-31 06:05:05, Info       [0x090008] PANTHR CBlackboard::Open: C:\WINDOWS\panther\commandexec\CommandExec succeeded.
+2026-12-31 06:05:05, Info       [0x090009] PANTHR CBlackboard::Close: c:\windows\panther\commandexec\commandexec.
+2026-12-31 06:05:05, Info                         [SETUPUGC.EXE] Processing ExtendOSPartition setting (if present)...
+2026-12-31 06:05:05, Info                         [SETUPUGC.EXE] SetupUGC returning with exit code [0]
+2026-12-31 06:05:07, Info                         [Shell Unattend] Running 'specialize' pass
+2026-12-31 06:05:07, Info                         [Shell Unattend] ComputerName set to INNKEEP-ARM 
+2026-12-31 06:05:07, Info                         [Shell Unattend] TimeZone: Time zone set to 'UTC' 
+2026-12-31 06:05:07, Info                         [Shell Unattend] Exiting 'specialize' pass with status 0x002c1000
+2026-12-31 06:05:11, Info                         [windeploy.exe] Process exited with exit code [0x0]
+2026-12-31 06:05:11, Info                         [windeploy.exe] Found completion flag [True], reboot requested flag [True] --> rebooting computer before proceeding with deployment...
+2026-12-31 06:05:11, Info                         [windeploy.exe] Windeploy: Executing PostSysprep commands
+2026-12-31 06:05:11, Info                         [windeploy.exe] FbeExecuteExtensions: Launching process(es) in inclusive mode
+2026-12-31 06:05:11, Info                         [windeploy.exe] ExecuteCommandFromValue: Executing command line: C:\$WINDOWS.~BT\Sources\SetupPlatform.exe /postsysprep
+2026-12-31 06:05:20, Info                         [windeploy.exe] ExecuteCommandFromValue: Command line execution succeeded; exit code [0]
+2026-12-31 06:05:20, Info                         [windeploy.exe] FbeExecuteExtensions: Processed 1 extension(s)
+2026-12-31 06:05:27, Info                         [windeploy.exe] OrchestrateAreOnlyOOBEServicesRunning: Found a non-OOBE service AppIDSvc
+2026-12-31 06:05:27, Info                         [windeploy.exe] OrchestrateDetermineComputerNameChange: Checking computer name change conditions:
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Did Setup change computer name? TRUE
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Could OOBE change computer name? FALSE
+2026-12-31 06:05:27, Info                         [windeploy.exe] ShouldShutdownAfterSetup: Checking reboot conditions:
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Are only OOBE services running? FALSE
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Is there a computer name change? TRUE
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Was Winlogon reboot requested? TRUE
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Is Upgrade in progress? FALSE
+2026-12-31 06:05:27, Info                         [windeploy.exe]   Is this Audit mode boot? FALSE
+2026-12-31 06:05:27, Info                         [windeploy.exe] Reboot required after setup.exe and PostSysprep commands, before launching OOBE.
+2026-12-31 06:05:27, Info                         [windeploy.exe] Making sure that SystemSetupInProgress is cleared.
+2026-12-31 06:05:27, Info                         [windeploy.exe] An immediate reboot or shutdown was requested/required...
+2026-12-31 06:05:27, Info                         [windeploy.exe] Refreshing the boot sequence.
+2026-12-31 06:05:28, Info                         [windeploy.exe] Flushing registry to disk...
+2026-12-31 06:05:28, Info                         [windeploy.exe] Flush took 62 ms.
+2026-12-31 06:05:28, Info                         [windeploy.exe] WinDeploy.exe exiting with code [0x0]
