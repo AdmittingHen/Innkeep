@@ -110,7 +110,11 @@ impl Agent {
                 PortEvent::Open(open) => {
                     eprintln!(
                         "[innkeep] guest agent port {}",
-                        if open { "opened by the guest" } else { "closed by the guest" }
+                        if open {
+                            "opened by the guest"
+                        } else {
+                            "closed by the guest"
+                        }
                     );
                     decoder = Decoder::default();
                     if !open {

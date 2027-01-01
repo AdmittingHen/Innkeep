@@ -293,8 +293,7 @@ mod port {
     use std::time::Duration;
 
     use windows_sys::Win32::Devices::Communication::{
-        EscapeCommFunction, GetCommState, SetCommState, SetCommTimeouts, COMMTIMEOUTS, DCB,
-        SETDTR,
+        EscapeCommFunction, GetCommState, SetCommState, SetCommTimeouts, COMMTIMEOUTS, DCB, SETDTR,
     };
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
