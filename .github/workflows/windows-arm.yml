@@ -311,7 +311,8 @@ jobs:
           set +e
           sudo apt-get install -y -qq wimtools >/dev/null
           mkdir -p /tmp/iso /tmp/winlogs/dlls
-          sudo mount -o loop,ro /tmp/win.iso /tmp/iso
+          [ -f /tmp/win.iso ] || { echo "no ISO on this run"; exit 0; }
+          sudo mount -o loop,ro /tmp/win.iso /tmp/iso || exit 0
           wim=$(ls /tmp/iso/sources/install.wim /tmp/iso/sources/install.esd 2>/dev/null | head -1)
           for f in ucrtbase.dll msvcp_win.dll vcruntime140.dll vcruntime140_1.dll \
                    msvcp140.dll KernelBase.dll ntdll.dll combase.dll \
@@ -321,7 +322,7 @@ jobs:
             timeout 300 wimextract "$wim" 1 "/Windows/System32/$f" --dest-dir=/tmp/winlogs/dlls --no-acls --nullglob >/dev/null 2>&1
           done
           ls -la /tmp/winlogs/dlls
-          sudo umount /tmp/iso
+          sudo umount /tmp/iso || true
       - name: Push again with Windows' own logs
         if: always()
         env:
