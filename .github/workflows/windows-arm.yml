@@ -246,7 +246,7 @@ jobs:
           # Everything but the per-second PC trace, plus the trace's tail.
           grep -av 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -c 20000000 > /tmp/results/win-innkeep.log 2>/dev/null || true
           grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
-          if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
+          if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp -r /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
           cd /tmp/results
           git init -q -b "$BRANCH"
           git add -A
@@ -288,11 +288,11 @@ jobs:
                    '$WINDOWS.~BT/Sources/Panther/setupact.log' '$WINDOWS.~BT/Sources/Panther/setuperr.log'; do
             [ -f "$f" ] && timeout 60 sudo cp "$f" "/tmp/winlogs/$(echo "$f" | tr '/$~% ' '_____')" || true
           done
-          # The DLLs that crashed, to disassemble at the faulting offset, and
-          # Windows Error Reporting's own reports.
-          for dll in windowscodecs.dll ucrtbase.dll; do
-            [ -f "Windows/System32/$dll" ] && timeout 60 sudo cp "Windows/System32/$dll" /tmp/winlogs/ || true
-          done
+          # Crash dumps that Windows Error Reporting wrote (LocalDumps is set
+          # in the answer file), and its own reports. (The DLLs themselves
+          # come from the ISO below: on the installed disk they're stored
+          # compressed, which the NTFS driver here reads as zeros.)
+          timeout 120 sudo find CrashDumps -name '*.dmp' -size -200M -exec cp {} /tmp/winlogs/ \; 2>/dev/null || true
           timeout 120 sudo find ProgramData/Microsoft/Windows/WER -name Report.wer 2>/dev/null > /tmp/wer.txt || true
           head -20 /tmp/wer.txt | while read -r w; do
             timeout 30 sudo cp "$w" "/tmp/winlogs/$(echo "$w" | md5sum | cut -c1-8)-Report.wer" < /dev/null || true
@@ -305,6 +305,23 @@ jobs:
           ls -la /tmp/winlogs
           cd /; sudo umount /mnt/win; sudo losetup -d "$dev"
           sudo chown -R "$(id -u)" /tmp/winlogs
+      - name: Pull the DLLs crashes point at out of the ISO
+        if: always()
+        run: |
+          set +e
+          sudo apt-get install -y -qq wimtools >/dev/null
+          mkdir -p /tmp/iso /tmp/winlogs/dlls
+          sudo mount -o loop,ro /tmp/win.iso /tmp/iso
+          wim=$(ls /tmp/iso/sources/install.wim /tmp/iso/sources/install.esd 2>/dev/null | head -1)
+          for f in ucrtbase.dll msvcp_win.dll vcruntime140.dll vcruntime140_1.dll \
+                   msvcp140.dll KernelBase.dll ntdll.dll combase.dll \
+                   AppXDeploymentServer.dll AppXDeploymentExtensions.desktop.dll \
+                   AppXDeploymentExtensions.onecore.dll AppxPackaging.dll \
+                   AppXDeploymentClient.dll StateRepository.Core.dll Windows.StateRepository.dll; do
+            timeout 300 wimextract "$wim" 1 "/Windows/System32/$f" --dest-dir=/tmp/winlogs/dlls --no-acls --nullglob >/dev/null 2>&1
+          done
+          ls -la /tmp/winlogs/dlls
+          sudo umount /tmp/iso
       - name: Push again with Windows' own logs
         if: always()
         env:
@@ -317,7 +334,7 @@ jobs:
           # Everything but the per-second PC trace, plus the trace's tail.
           grep -av 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -c 20000000 > /tmp/results/win-innkeep.log 2>/dev/null || true
           grep -a 'arm64: cpu[0-9]* pc ' /tmp/win-innkeep.log | tail -n 4000 > /tmp/results/win-pc-trace.log 2>/dev/null || true
-          if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
+          if [ -d /tmp/winlogs ]; then mkdir -p /tmp/results/windows-logs && cp -r /tmp/winlogs/* /tmp/results/windows-logs/ 2>/dev/null || true; fi
           cd /tmp/results
           git init -q -b "$BRANCH"
           git add -A
