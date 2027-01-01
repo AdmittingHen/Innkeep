@@ -1156,14 +1156,62 @@ impl Cpu {
                     next: false,
                 })
             }
-            (1, 0) => Err(Exception {
-                ec: ec::BRK,
-                iss: imm,
-                far: None,
-                next: false,
-            }),
+            (1, 0) => {
+                if imm == 0xF003 && self.el == 0 {
+                    self.log_fastfail();
+                }
+                Err(Exception {
+                    ec: ec::BRK,
+                    iss: imm,
+                    far: None,
+                    next: false,
+                })
+            }
             _ => Err(Exception::undefined()),
         }
+    }
+
+    /// Windows' `__fastfail` (BRK #0xF003) in a program: logs the reason,
+    /// the PC and the frame-pointer chain (with each caller's instructions
+    /// just before the return address, to find the function in a DLL), so
+    /// a crash inside a guest program can be traced to its caller.
+    #[cold]
+    fn log_fastfail(&mut self) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static LOGGED: AtomicU32 = AtomicU32::new(0);
+        if LOGGED.fetch_add(1, Ordering::Relaxed) >= 16 {
+            return;
+        }
+        let mut line = format!(
+            "[innkeep] guest fastfail {:#x}: pc {:#x} lr {:#x} sp {:#x} x1 {:#x} x2 {:#x}",
+            self.x[0], self.pc, self.x[30], self.sp_el0, self.x[1], self.x[2]
+        );
+        let code = |cpu: &mut Self, at: u64| -> String {
+            (0..6u64)
+                .map(|k| {
+                    let a = at.wrapping_sub(20).wrapping_add(k * 4);
+                    cpu.read(a, 4)
+                        .map_or("????????".into(), |v| format!("{:08x}", v))
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        line += &format!("\n  at pc: {}", code(self, self.pc + 4));
+        let mut fp = self.x[29];
+        for _ in 0..24 {
+            if fp == 0 || fp & 7 != 0 {
+                break;
+            }
+            let (Ok(next), Ok(ret)) = (self.read(fp, 8), self.read(fp + 8, 8)) else {
+                break;
+            };
+            line += &format!("\n  frame {fp:#x}: ret {ret:#x}  {}", code(self, ret));
+            if next <= fp {
+                break;
+            }
+            fp = next;
+        }
+        eprintln!("{line}");
     }
 
     fn system(&mut self, i: u32) -> Exec {
