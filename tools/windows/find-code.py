@@ -138,7 +138,7 @@ def extras(dirs):
                     if kind == "ti":
                         words = struct.unpack_from("<8I", d, off(rva))
                         print(f"{f} throwinfo {rva:#x} raw: " + " ".join(f"{w:08x}" for w in words))
-                        cta = next((w for w in words[1:4] if w and w < len(d) * 4), 0)
+                        cta = words[3]
                         try:
                             off(cta)
                         except ValueError:
