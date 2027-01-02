@@ -1,0 +1,1706 @@
+[innkeep] firmware screen resolution: 1920x1080
+[innkeep] arm64: software CPU
+[innkeep] TPM 2.0: swtpm, state in /tmp/ikhome/vms/win/tpm
+[innkeep] NVMe disk: /tmp/ikhome/vms/win/disk.qcow2 (65536 MiB, qcow2)
+[innkeep] network: user (NAT; guest 52:54:00:00:1d:b0 gets 10.0.2.15 by DHCP, gateway 10.0.2.2, DNS 10.0.2.3)
+[innkeep] sound: Intel HD Audio, to the sound server
+[innkeep] guest agent channel: USB serial port (clipboard: both)
+[innkeep] USB port 5: USB network adapter (CDC-NCM)
+[innkeep] USB port 6: USB serial port (CDC-ACM)
+[innkeep] USB port 7: USB keyboard
+[innkeep] USB port 8: USB tablet
+[innkeep] USB port 9: USB CD-ROM
+[innkeep] USB port 10: USB disk
+[innkeep] VNC display on 127.0.0.1:5905 (no password; connect with any VNC viewer)
+[innkeep] ARM64 guest on the software CPU (emulated, slower than a hypervisor)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000344 esr 0x96000007 far 0xffffae572b805540
+cnt 0xa2a852c0 vtimer ctl 0x2 cval 0xa2a04f05 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0x218231 x13=0x1388 x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600000b far 0xffff8b09c7227a10
+cnt 0xa7f8c2e3 vtimer ctl 0x1 cval 0xa7fe0489 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010d6599f0 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600000b far 0xffff8b09c7241560
+cnt 0xb53eb065 vtimer ctl 0x2 cval 0xb53dd7e4 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: undefined instruction at EL0 pc 0x7ff850fac3f0: 0xd5384250
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0x218231 x13=0x1388 x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600000b far 0xffff8b09c786d000
+cnt 0x1666e055c vtimer ctl 0x1 cval 0x166733f36 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010d6599f0 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x560001e6 far 0x7ff855496eb0
+cnt 0x5b59cf9b6 vtimer ctl 0x2 cval 0x5b593c71d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0xfffff8039540a3e4 x13=0x53ec6 x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x5600003d far 0xffffe48578e40000
+cnt 0x67d04e700 vtimer ctl 0x1 cval 0x67d04cde4 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0xfffff8039540a3e4 x13=0xec82e x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x96000047 far 0xffff8b09d4f8d224
+cnt 0x6cf293928 vtimer ctl 0x1 cval 0x6cf2e5c76 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010e647a50 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8553f1384 spsr 0x40 esr 0x56000034 far 0x243603aa000
+cnt 0x74583bc69 vtimer ctl 0x2 cval 0x7457c72ed ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0xfffff8039540a3e4 x13=0xaf79e x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56000034 far 0xffff8b09d788f2a0
+cnt 0x7865f7267 vtimer ctl 0x1 cval 0x7866550f7 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010e459a50 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8519d9044 spsr 0x40000040 esr 0x56001004 far 0xffffe4857dc40000
+cnt 0x797adb870 vtimer ctl 0x2 cval 0x797a5ad2d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0xfffff8039540a3e4 x13=0x53ec6 x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600004f far 0xffffe485734c0000
+cnt 0x7c218459e vtimer ctl 0x1 cval 0x7c21824ac ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0xffff8b09e2bd9000
+cnt 0x26325ca2f7 vtimer ctl 0x2 cval 0x2632542216 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600000b far 0xffffe4859c080010
+cnt 0x27db9e2e39 vtimer ctl 0x2 cval 0x27db961758 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0xffffe485c7040000
+cnt 0x286c198e60 vtimer ctl 0x2 cval 0x286c1abbc7 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0xffffe485a6a00000
+cnt 0x292821fecf vtimer ctl 0x2 cval 0x292819f428 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x5600000f far 0xffffe485be080000
+cnt 0x2931fc0c43 vtimer ctl 0x2 cval 0x2931fc5c04 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010e2f2580 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039571b478 spsr 0x80000144 esr 0x9600000b far 0xffff8b09ccf01158
+cnt 0x2a737101f8 vtimer ctl 0x2 cval 0x2a7368fe64 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010eb28a50 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8553f2ea4 spsr 0x80000040 esr 0x560001e6 far 0x1de7375d170
+cnt 0x2e0b14dcde vtimer ctl 0x2 cval 0x2e0b11df48 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x96000007 far 0x20a437be000
+cnt 0x2e63a73791 vtimer ctl 0x2 cval 0x2e639f2b8a ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010d6599f0 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x560001e6 far 0x24351cd0010
+cnt 0x2e89080874 vtimer ctl 0x2 cval 0x2e88ff95ba ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010e459a50 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8519d9044 spsr 0x40000040 esr 0x56001004 far 0x7ff5e0974a9d
+cnt 0x2fffd074e4 vtimer ctl 0x2 cval 0x2fffd198ec ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010d6599f0 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x560001e6 far 0x2435fa4d000
+cnt 0x3129be10ff vtimer ctl 0x2 cval 0x3129ba2459 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010e647a50 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8553f1384 spsr 0x40 esr 0x56000034 far 0x24359873000
+cnt 0x3290933932 vtimer ctl 0x2 cval 0x32908b2f21 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x5600005b far 0x2435d6ef000
+cnt 0x3548358189 vtimer ctl 0x2 cval 0x35482d0e24 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000344 esr 0x5600000f far 0x24359a22000
+cnt 0x3769d6c4de vtimer ctl 0x2 cval 0x3769ceb7e6 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0xfffff8039540a3e4 x13=0xec82e x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600004f far 0xffffe485a9b00000
+cnt 0x383aaad5e0 vtimer ctl 0x1 cval 0x383aaff3a2 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x9600004f far 0xffffe4858d700000
+cnt 0x384dcffc8f vtimer ctl 0x2 cval 0x384dc9ce37 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d659b10 sp_el1 0xfffffc010d6599f0 spsel false
+x0=0xffffbf80017c5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a406420 x7=0x0 x8=0xfffff7cdc05a0a58 x9=0xfffff7cdc05a0930 x10=0x1 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017c4000 x19=0xffffd4859a406010 x20=0xffffbf80017c4980 x21=0x0 x22=0x0 x23=0xffffbf80017c5d80
+x24=0x0 x25=0xffffbf80017cd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d659b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x5600005b far 0xffffe48586122000
+cnt 0x389f1b0639 vtimer ctl 0x2 cval 0x389f1b842e ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0x7ff5e0cc24ff
+cnt 0x3ba4f2294b vtimer ctl 0x2 cval 0x3ba4f24c5b ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56000034 far 0x2435b1f2000
+cnt 0x3bafa163ef vtimer ctl 0x2 cval 0x3baf995dca ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56000034 far 0x2436225b000
+cnt 0x3c272ff264 vtimer ctl 0x2 cval 0x3c2727e4e8 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010e28fa50 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8519d90d4 spsr 0x20000040 esr 0x5600100d far 0xffff8b09e98010f8
+cnt 0x3c3a797b55 vtimer ctl 0x2 cval 0x3c3a71666f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0xffff8b09ec7583b8
+cnt 0x3c908e8cb1 vtimer ctl 0x2 cval 0x3c908b1430 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff80391bf8b10 sp_el1 0xfffff80391bf89f0 spsel false
+x0=0xfffff8038d9e1d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd485986c0420 x7=0x1388 x8=0xfffff7cdc05a0930 x9=0xfffff7cdc05a0930 x10=0x0 x11=0x0
+x12=0x218231 x13=0x1388 x14=0x2625a x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xfffff8038d9e0000 x19=0xffffd485986c0010 x20=0xfffff8038d9e0980 x21=0x0 x22=0x0 x23=0xfffff8038d9e1d80
+x24=0x0 x25=0xfffff8038d9e932f x26=0xffffffff x27=0x0 x28=0x40033960 x29=0xfffff80391bf8b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0xffffe4858f643878
+cnt 0x3cbf5dea4c vtimer ctl 0x1 cval 0x3cbf632a1d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0x2435e440000
+cnt 0x3cf89ae5bd vtimer ctl 0x2 cval 0x3cf892c184 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d67db10 sp_el1 0xfffffc010d67d9f0 spsel false
+x0=0xffffbf80017ecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a407420 x7=0x0 x8=0xfffff7cdc05a0b80 x9=0xfffff7cdc05a0930 x10=0x2 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf80017eb000 x19=0xffffd4859a407010 x20=0xffffbf80017eb980 x21=0x0 x22=0x0 x23=0xffffbf80017ecd80
+x24=0x0 x25=0xffffbf80017f432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d67db10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0xffff8b09eb89c543
+cnt 0x3dbaeb0467 vtimer ctl 0x2 cval 0x3dbae27788 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56001004 far 0x2435ce8e000
+cnt 0x3dbbba3c5f vtimer ctl 0x2 cval 0x3dbbb77226 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x5600005b far 0xffff8b09ecc919e0
+cnt 0x3e11ca9094 vtimer ctl 0x2 cval 0x3e11c27419 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010eb1fa50 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8553f2ea4 spsr 0x80000040 esr 0x560001e6 far 0x2435e41a000
+cnt 0x3f9df5de5b vtimer ctl 0x2 cval 0x3f9dedc602 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010d6a19f0 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0xfffff8039590b5ec spsr 0x60000144 esr 0x56000005 far 0xffffe4859857d008
+cnt 0x3fcea4153e vtimer ctl 0x2 cval 0x3fce9ba02c ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff8039587fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffffc010d6a1b10 sp_el1 0xfffffc010e459a50 spsel false
+x0=0xffffbf8001906d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffffd4859a45f420 x7=0x0 x8=0xfffff7cdc05a0ca8 x9=0xfffff7cdc05a0930 x10=0x3 x11=0x0
+x12=0xfffff80396017a00 x13=0x0 x14=0x0 x15=0xfffff803959173b0 x16=0x358d513ea878 x17=0x358d513ea878
+x18=0xffffbf8001905000 x19=0xffffd4859a45f010 x20=0xffffbf8001905980 x21=0x0 x22=0x0 x23=0xffffbf8001906d80
+x24=0x0 x25=0xffffbf800190e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xfffffc010d6a1b10
+x30=0xfffff8039587fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x40000040146000 ttbr1 0x40000040146800 vbar 0xfffff80395a36800 elr 0x7ff8519d9044 spsr 0x40000040 esr 0x56001004 far 0x24359ab8000
+cnt 0x4104dd3b07 vtimer ctl 0x2 cval 0x4104d538b6 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: CPU 0 ran 589665 million instructions in 4667.9 s (126 million/s)
+[innkeep] arm64: 4127093 blocks compiled
+[innkeep] arm64: code invalidations (stores, IC IVAU, IC IALLU): [30791, 11966853, 42407]
+[innkeep] arm64: compiles because (new, other va, other el, page changed, all invalidated), buffer flushes: [4104263, 0, 400, 22430, 0, 0]
+[innkeep] arm64: interp 0x6a9: 319947424
+[innkeep] arm64: interp 0x6a8: 220708616
+[innkeep] arm64: interp 0x5c7: 106576162
+[innkeep] arm64: interp 0x647: 104887635
+[innkeep] arm64: interp 0x1c5: 89423181
+[innkeep] arm64: interp 0x7c5: 71068245
+[innkeep] arm64: interp 0x7c1: 47096406
+[innkeep] arm64: interp 0x1ec: 46190597
+[innkeep] arm64: interp 0x3c7: 39715750
+[innkeep] arm64: interp 0x564: 36416392
+[innkeep] arm64: interp 0x6b4: 35065893
+[innkeep] arm64: interp 0x568: 34290678
+[innkeep] arm64: interp MRS/SYSL op0=3 op1=3 C14 C0 op2=2: 199390119
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=3 C4 C4 op2=0: 77862826
+[innkeep] arm64: interp MRS/SYSL op0=3 op1=3 C9 C13 op2=0: 73260986
+[innkeep] arm64: interp MRS/SYSL op0=2 op1=0 C0 C2 op2=2: 35037097
+[innkeep] arm64: interp MSR/SYS/hint op0=0 op1=0 C4 C0 op2=5: 35036559
+[innkeep] arm64: interp MSR/SYS/hint op0=0 op1=0 C4 C1 op2=5: 24643943
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=3 C14 C3 op2=1: 12793645
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=0 C2 C0 op2=1: 12246249
+[innkeep] arm64: interp MSR/SYS/hint op0=1 op1=3 C7 C5 op2=1: 11966853
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=3 C14 C3 op2=2: 9199353
+[innkeep] arm64: interp MRS/SYSL op0=3 op1=0 C12 C12 op2=0: 8208345
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=0 C12 C12 op2=1: 8208345
+[innkeep] guest reset: restarting
+[innkeep] screen at reset 1 saved to /tmp/win-reset1.ppm
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56000033 far 0x7ff8d86822a0
+cnt 0xca1d757b vtimer ctl 0x2 cval 0xca1572ce ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0x53ec6 x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0x0 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x9600000b far 0xffff9b8104501138
+cnt 0xd8a26a76 vtimer ctl 0x1 cval 0xd8a248d5 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000344 esr 0x56000032 far 0xffff9b81045865a8
+cnt 0x10d7ba34c vtimer ctl 0x2 cval 0x10d73986d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x9600000b far 0xffff9b8104562000
+cnt 0x13a540fbb vtimer ctl 0x2 cval 0x13a4bed08 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bc47d9f0 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x9600000b far 0xffff9b8104a3a518
+cnt 0x1418022ae vtimer ctl 0x2 cval 0x141781b9f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000344 esr 0x9600004b far 0xffff9b81048ef420
+cnt 0x1725a1ea1 vtimer ctl 0x2 cval 0x172520b5c ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bc55f6a0 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6c39428 spsr 0x80000144 esr 0x9600000b far 0xffff9b8104a7a668
+cnt 0x175ee637a vtimer ctl 0x2 cval 0x175e65cce ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x9600000b far 0xffff9b8106000038
+cnt 0x1bd091dbb vtimer ctl 0x2 cval 0x1bd0103eb ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bc47d9f0 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x5600001d far 0xfffff800f3595040
+cnt 0x1e23d9adf vtimer ctl 0x2 cval 0x1e2370fbf ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000344 esr 0x9600000b far 0xffff9b8108101018
+cnt 0x1e631a849 vtimer ctl 0x2 cval 0x1e632568f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0x0 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x96000007 far 0x29da6b1d8f8
+cnt 0x221cd667d vtimer ctl 0x2 cval 0x221c55d9f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0x218231 x13=0x1388 x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0x0 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5a0 spsr 0x40000144 esr 0x9600000b far 0xffff9b8108732080
+cnt 0x2432b47da vtimer ctl 0x1 cval 0x243308baf ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x560001e3 far 0x1a41958b000
+cnt 0x6b56f76c0 vtimer ctl 0x2 cval 0x6b570e98c ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd3c5a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d86115f4 spsr 0x60000040 esr 0x5600005b far 0x19e19cf8000
+cnt 0x71a2c71e3 vtimer ctl 0x2 cval 0x71a256b53 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bd009210 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0x98968 x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f567f000 spsr 0x40000144 esr 0x56001004 far 0x17bad303000
+cnt 0x85b8584cb vtimer ctl 0x1 cval 0x85b8562fa ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0xdd40a x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0x17babaff000
+cnt 0x9614ca3f8 vtimer ctl 0x1 cval 0x96152129a ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd5c1a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d8611044 spsr 0x60000040 esr 0x56000004 far 0x17bab9d8000
+cnt 0x99c6d5bb6 vtimer ctl 0x2 cval 0x99c6daa4e ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59204 spsr 0x60000040 esr 0x56001020 far 0x17babfc2000
+cnt 0x9a7b6fd6c vtimer ctl 0x2 cval 0x9a7adbadf ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] guest fastfail 0x7: pc 0x7ff8d3a9c4dc lr 0x7ff8d3a9c4c0 sp 0x4097bfad60 x1 0x4097bfad74 x2 0x7ff8ab92f9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x4097bfad60: ret 0x7ff8d3a9bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x4097bfad80: ret 0x7ff8ab977ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x4097bfae80: ret 0x7ff8ab9785e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x4097bfaee0: ret 0x7ff8ab976a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x4097bfaf40: ret 0x7ff8ab9760c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x4097bfaf80: ret 0x7ff8d87770a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x4097bfafc0: ret 0x7ff8d86550b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x4097bfb5f0: ret 0x7ff8d8652c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x4097bfbb30: ret 0x7ff8d4244464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x4097bfbc10: ret 0x7ff8ab976e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x4097bfbc20: ret 0x7ff8ab91c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x4097bfd660: ret 0x7ff8ab92eb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0x4097bfd6c0: ret 0x7ff8ab92f9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0x4097bfd8c0: ret 0x7ff8ab929b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x4097bfd8f0: ret 0x7ff8ab926e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x4097bfdb00: ret 0x7ff8ab924ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x4097bfdb20: ret 0x7ff8bfc3c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x4097bfdb50: ret 0x7ff8bf9233ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x4097bfe8a0: ret 0x7ff8bf9270d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x4097bfe900: ret 0x7ff8bf898744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x4097bfe9d0: ret 0x7ff8bf8670ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x4097bfeaa0: ret 0x7ff8bf867228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x4097bfeb00: ret 0x7ff8bfa6f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x4097bfeb20: ret 0x7ff8bfa6fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8d3a9c4dc lr 0x7ff8d3a9c4c0 sp 0xabba67b060 x1 0xabba67b074 x2 0x7ff8bea0f974
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0xabba67b060: ret 0x7ff8d3a9bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0xabba67b080: ret 0x7ff8bea57ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0xabba67b180: ret 0x7ff8bea585e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0xabba67b1e0: ret 0x7ff8bea56a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0xabba67b240: ret 0x7ff8bea560c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0xabba67b280: ret 0x7ff8d87770a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0xabba67b2c0: ret 0x7ff8d86550b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0xabba67b8f0: ret 0x7ff8d8652c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0xabba67be30: ret 0x7ff8d4244464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0xabba67bf10: ret 0x7ff8bea56e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0xabba67bf20: ret 0x7ff8be9fc674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0xabba67d960: ret 0x7ff8bea0ed94  91030323 9103a322 aa1703e1 52800000 97fffb42 d503201f
+  frame 0xabba67daf0: ret 0x7ff8bea0f974  9100e2a1 aa1503e0 940003fc aa1503e0 97fffcc6 394162a8
+  frame 0xabba67dbb0: ret 0x7ff8bea09b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0xabba67dbe0: ret 0x7ff8bea06e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0xabba67ddf0: ret 0x7ff8bea04ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0xabba67de10: ret 0x7ff8bfc3c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0xabba67de40: ret 0x7ff8bf9233ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0xabba67eb90: ret 0x7ff8bf9270d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0xabba67ebf0: ret 0x7ff8bf898744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0xabba67ecc0: ret 0x7ff8bf8670ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0xabba67ed90: ret 0x7ff8bf867228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0xabba67edf0: ret 0x7ff8bfa6f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0xabba67ee10: ret 0x7ff8bfa6fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8d3a9c4dc lr 0x7ff8d3a9c4c0 sp 0xd79497b1a0 x1 0xd79497b1b4 x2 0x7ff8be60f9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0xd79497b1a0: ret 0x7ff8d3a9bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0xd79497b1c0: ret 0x7ff8be657ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0xd79497b2c0: ret 0x7ff8be6585e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0xd79497b320: ret 0x7ff8be656a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0xd79497b380: ret 0x7ff8be6560c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0xd79497b3c0: ret 0x7ff8d87770a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0xd79497b400: ret 0x7ff8d86550b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0xd79497ba30: ret 0x7ff8d8652c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0xd79497bf70: ret 0x7ff8d4244464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0xd79497c050: ret 0x7ff8be656e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0xd79497c060: ret 0x7ff8be5fc674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0xd79497daa0: ret 0x7ff8be60eb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0xd79497db00: ret 0x7ff8be60f9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0xd79497dd00: ret 0x7ff8be609b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0xd79497dd30: ret 0x7ff8be606e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0xd79497df40: ret 0x7ff8be604ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0xd79497df60: ret 0x7ff8bfc3c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0xd79497df90: ret 0x7ff8bf9233ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0xd79497ece0: ret 0x7ff8bf9270d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0xd79497ed40: ret 0x7ff8bf898744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0xd79497ee10: ret 0x7ff8bf8670ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0xd79497eee0: ret 0x7ff8bf867228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0xd79497ef40: ret 0x7ff8bfa6f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0xd79497ef60: ret 0x7ff8bfa6fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8d3a9c4dc lr 0x7ff8d3a9c4c0 sp 0xdca7c7ae30 x1 0xdca7c7ae44 x2 0x7ff8be63f9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0xdca7c7ae30: ret 0x7ff8d3a9bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0xdca7c7ae50: ret 0x7ff8be687ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0xdca7c7af50: ret 0x7ff8be6885e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0xdca7c7afb0: ret 0x7ff8be686a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0xdca7c7b010: ret 0x7ff8be6860c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0xdca7c7b050: ret 0x7ff8d87770a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0xdca7c7b090: ret 0x7ff8d86550b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0xdca7c7b6c0: ret 0x7ff8d8652c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0xdca7c7bc00: ret 0x7ff8d4244464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0xdca7c7bce0: ret 0x7ff8be686e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0xdca7c7bcf0: ret 0x7ff8be62c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0xdca7c7d730: ret 0x7ff8be63eb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0xdca7c7d790: ret 0x7ff8be63f9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0xdca7c7d990: ret 0x7ff8be639b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0xdca7c7d9c0: ret 0x7ff8be636e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0xdca7c7dbd0: ret 0x7ff8be634ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0xdca7c7dbf0: ret 0x7ff8bfc3c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0xdca7c7dc20: ret 0x7ff8bf9233ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000344 esr 0x560001e6 far 0xffff9b8111babeb0
+cnt 0x1ea80d25ee vtimer ctl 0x2 cval 0x1ea808083d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] guest fastfail 0x7: pc 0x7ff8d3a9c4dc lr 0x7ff8d3a9c4c0 sp 0x9f1867ac20 x1 0x9f1867ac34 x2 0x7ff8be6ef9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x9f1867ac20: ret 0x7ff8d3a9bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x9f1867ac40: ret 0x7ff8be737ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x9f1867ad40: ret 0x7ff8be7385e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x9f1867ada0: ret 0x7ff8be736a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x9f1867ae00: ret 0x7ff8be7360c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x9f1867ae40: ret 0x7ff8d87770a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x9f1867ae80: ret 0x7ff8d86550b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x9f1867b4b0: ret 0x7ff8d8652c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x9f1867b9f0: ret 0x7ff8d4244464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x9f1867bad0: ret 0x7ff8be736e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x9f1867bae0: ret 0x7ff8be6dc674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x9f1867d520: ret 0x7ff8be6eeb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0x9f1867d580: ret 0x7ff8be6ef9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0x9f1867d780: ret 0x7ff8be6e9b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x9f1867d7b0: ret 0x7ff8be6e6e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x9f1867d9c0: ret 0x7ff8be6e4ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x9f1867d9e0: ret 0x7ff8bfc3c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x9f1867da10: ret 0x7ff8bf9233ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x9f1867e760: ret 0x7ff8bf9270d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x9f1867e7c0: ret 0x7ff8bf898744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x9f1867e890: ret 0x7ff8bf8670ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x9f1867e960: ret 0x7ff8bf867228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x9f1867e9c0: ret 0x7ff8bfa6f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x9f1867e9e0: ret 0x7ff8bfa6fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bcebc2b0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0xe4e1c x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f70a8184 spsr 0x80000144 esr 0x560001e6 far 0x19e19ccf000
+cnt 0x1fae97b3bc vtimer ctl 0x1 cval 0x1faea55305 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd3c5a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d86115f4 spsr 0x60000040 esr 0x5600005b far 0x19e19c16000
+cnt 0x1fbc61fc18 vtimer ctl 0x2 cval 0x1fbc5b3167 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] guest fastfail 0x7: pc 0x7ff8d3a9c4dc lr 0x7ff8d3a9c4c0 sp 0x2a568faf40 x1 0x2a568faf54 x2 0x7ff8be99f9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x2a568faf40: ret 0x7ff8d3a9bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x2a568faf60: ret 0x7ff8be9e7ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x2a568fb060: ret 0x7ff8be9e85e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x2a568fb0c0: ret 0x7ff8be9e6a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x2a568fb120: ret 0x7ff8be9e60c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x2a568fb160: ret 0x7ff8d87770a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x2a568fb1a0: ret 0x7ff8d86550b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x2a568fb7d0: ret 0x7ff8d8652c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x2a568fbd10: ret 0x7ff8d4244464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x2a568fbdf0: ret 0x7ff8be9e6e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x2a568fbe00: ret 0x7ff8be98c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x2a568fd840: ret 0x7ff8be99eb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0x2a568fd8a0: ret 0x7ff8be99f9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0x2a568fdaa0: ret 0x7ff8be999b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x2a568fdad0: ret 0x7ff8be996e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x2a568fdce0: ret 0x7ff8be994ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x2a568fdd00: ret 0x7ff8bfc3c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x2a568fdd30: ret 0x7ff8bf9233ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x2a568fea80: ret 0x7ff8bf9270d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x2a568feae0: ret 0x7ff8bf898744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x2a568febb0: ret 0x7ff8bf8670ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x2a568fec80: ret 0x7ff8bf867228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x2a568fece0: ret 0x7ff8bfa6f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x2a568fed00: ret 0x7ff8bfa6fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd3c4f00 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f71833b8 spsr 0x144 esr 0x5600005b far 0xffff9b81181ea000
+cnt 0x21230b073e vtimer ctl 0x2 cval 0x2123030636 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0x218231 x13=0x1388 x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0xffff9b8116c73163
+cnt 0x2127b302d3 vtimer ctl 0x1 cval 0x2127bdb94d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x5600005b far 0x19e19cf8000
+cnt 0x214c56b13a vtimer ctl 0x2 cval 0x214c56b778 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bc47d930 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6ab72f8 spsr 0x144 esr 0x56000004 far 0x19e19ac7000
+cnt 0x214fd040ed vtimer ctl 0x2 cval 0x214fc8b9b7 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bd3c5a50 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d86115f4 spsr 0x60000040 esr 0x5600005b far 0x267b7142d80
+cnt 0x2179484137 vtimer ctl 0x2 cval 0x217940dbe9 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x560001e6 far 0xffff9b810a3f6f90
+cnt 0x21c04fa142 vtimer ctl 0x2 cval 0x21c0479154 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59084 spsr 0x80000040 esr 0x56001008 far 0xffffef77bbcfbeb8
+cnt 0x21c76d97ff vtimer ctl 0x2 cval 0x21c765940d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0x19e199f2000
+cnt 0x21f09ac766 vtimer ctl 0x2 cval 0x21f09c0d2d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0x0 x13=0x56b523f0a x14=0x1388 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0xffffc10306b357a3
+cnt 0x221a7262b8 vtimer ctl 0x1 cval 0x221a724745 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0x4 x13=0x2 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0x19e19cd2000
+cnt 0x221d8ae30f vtimer ctl 0x2 cval 0x221d81944f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0x4 x13=0x1 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c5d764 spsr 0x20000040 esr 0x56001476 far 0x24e7f72b000
+cnt 0x2246970870 vtimer ctl 0x2 cval 0x2246943f33 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56000004 far 0xffff9b811146b000
+cnt 0x2282efb292 vtimer ctl 0x2 cval 0x2282ed9e42 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0x19e19ac7000
+cnt 0x22a4281de4 vtimer ctl 0x2 cval 0x22a4201ca7 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd009210 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f567f014 spsr 0x40000144 esr 0x56001004 far 0x4024d3f5e0
+cnt 0x22f67a9620 vtimer ctl 0x2 cval 0x22f6729192 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0xdd40a x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0xffff9b810aafe010
+cnt 0x231497c235 vtimer ctl 0x1 cval 0x2314a1487f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0xfffff800f7619180 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0x1 x13=0x96246 x14=0x5a419ada7 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0x28859d8698f
+cnt 0x237d4cd666 vtimer ctl 0x1 cval 0x237d4f5d35 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:e--p10 1:eP-p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b810a294250
+cnt 0x238ca5040f vtimer ctl 0x2 cval 0x238c9b65c4 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0xfffff800f7619180 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0x1 x13=0x85647 x14=0x5ad11d6bd x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b811a001ffa
+cnt 0x23b55929b7 vtimer ctl 0x1 cval 0x23b55d2f16 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:e--p10 1:eP-p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x560001e6 far 0xffff9b811a001ffa
+cnt 0x23c40347bd vtimer ctl 0x2 cval 0x23c3fbe624 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b811a001ffa
+cnt 0x23d30c922e vtimer ctl 0x2 cval 0x23d3048ed4 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0x0 x13=0x5b9025991 x14=0x1388 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0x19e19cd3000
+cnt 0x23fffea97a vtimer ctl 0x1 cval 0x23fffeff70 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd3c5a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0x4 x13=0x1 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d86115f4 spsr 0x60000040 esr 0x5600005b far 0x19e19cd3000
+cnt 0x240eb2ec69 vtimer ctl 0x2 cval 0x240eb43125 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b8104b17560
+cnt 0x245d3332f5 vtimer ctl 0x2 cval 0x245d2b2eb8 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0x89544 x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x9600000b far 0xffff9b8104b012f8
+cnt 0x245d62836a vtimer ctl 0x1 cval 0x245d626927 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bcebc360 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0x4 x13=0x3 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6a69ff0 spsr 0x80000144 esr 0x56001004 far 0xffff9b811a001ffa
+cnt 0x2461feae15 vtimer ctl 0x2 cval 0x2461f57105 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c593a4 spsr 0x60000040 esr 0x5600103a far 0xffff9b810c839610
+cnt 0x254c29015c vtimer ctl 0x2 cval 0x254c1f9efd ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bcebc170 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6ab75f4 spsr 0x80000144 esr 0x560001e6 far 0x18a0d21e000
+cnt 0x254d3fd603 vtimer ctl 0x2 cval 0x254d37c245 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xfffff800f0f389f0 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0x7270e x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0x15366ffb000
+cnt 0x2685d5e369 vtimer ctl 0x1 cval 0x2685d72a59 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686be6b4a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d8611094 spsr 0x60000040 esr 0x56000009 far 0x15366fffbc8
+cnt 0x29614a2127 vtimer ctl 0x2 cval 0x29614a001b ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd1e8a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d869f59c spsr 0x80000040 esr 0x56001004 far 0xffff9b810d35f638
+cnt 0x2f1c5cb3be vtimer ctl 0x2 cval 0x2f1c569bdb ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffffc1033d5d8030
+cnt 0x2f6719f693 vtimer ctl 0x2 cval 0x2f6711f481 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a19f0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56000009 far 0x15366fffbc8
+cnt 0x31206bfa9b vtimer ctl 0x2 cval 0x31206d526d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bc4599f0 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x560001e6 far 0xffff9b811c87c6b8
+cnt 0x320e25aa79 vtimer ctl 0x2 cval 0x320e1f48c7 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c5d764 spsr 0x20000040 esr 0x56001476 far 0x1fdb30c4a2e
+cnt 0x338e87504c vtimer ctl 0x2 cval 0x338e840660 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd3c5a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d86115f4 spsr 0x60000040 esr 0x5600005b far 0xffff9b810a986d78
+cnt 0x346ad5b3f2 vtimer ctl 0x2 cval 0x346ad6a44a ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0xa037a x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b810cfba093
+cnt 0x34b215027d vtimer ctl 0x1 cval 0x34b215590d ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b8119901158
+cnt 0x3599301983 vtimer ctl 0x2 cval 0x3599281bae ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu0 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xfffff800f0f38b10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xfffff800ed731d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d346b3480 x7=0x1388 x8=0xfffff7afc05a0930 x9=0xfffff7afc05a0930 x10=0x0 x11=0x0
+x12=0xfffff800f680a3e4 x13=0xa7d8c x14=0x2625a x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xfffff800ed730000 x19=0xffff858d346b3070 x20=0xfffff800ed730980 x21=0x0 x22=0x0 x23=0xfffff800ed731d80
+x24=0x0 x25=0xfffff800ed73932f x26=0xffffffff x27=0xffff858d370afe60 x28=0x47847540 x29=0xfffff800f0f38b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b811c3ff010
+cnt 0x35996bbdff vtimer ctl 0x1 cval 0x35996f1cb2 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bc47d9f0 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0x4 x13=0x2 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6d0b5ec spsr 0x60000144 esr 0x56001004 far 0x34a3000
+cnt 0x35a0a8b339 vtimer ctl 0x2 cval 0x35a0a0a932 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu3 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x3c0 nzcv 0x6 sp_el0 0xffffe686bc4a1b10 sp_el1 0xffffe686bc4a14e0 spsel false
+x0=0xffffd480edf06d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37882420 x7=0x0 x8=0xfffff7afc05a0ca8 x9=0xfffff7afc05a0930 x10=0x3 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480edf05000 x19=0xffff858d37882010 x20=0xffffd480edf05980 x21=0x0 x22=0x0 x23=0xffffd480edf06d80
+x24=0x0 x25=0xffffd480edf0e32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc4a1b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0xfffff800f6a9dd4c spsr 0x60000344 esr 0x56000034 far 0x231ad108370
+cnt 0x35c33c2693 vtimer ctl 0x2 cval 0x35c332eb4f ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal false | sgi/ppi 0:e--p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu1 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc459b10 sp_el1 0xffffe686bd009a50 spsel false
+x0=0xffffd480eddc5d80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37880420 x7=0x0 x8=0xfffff7afc05a0a58 x9=0xfffff7afc05a0930 x10=0x1 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddc4000 x19=0xffff858d37880010 x20=0xffffd480eddc4980 x21=0x0 x22=0x0 x23=0xffffd480eddc5d80
+x24=0x0 x25=0xffffd480eddcd32f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc459b10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0x29da6dab6f0
+cnt 0x35f309c928 vtimer ctl 0x2 cval 0x35f30231e1 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: cpu2 stuck for 10 s
+pc 0xfffff800f6c7fe4c el1 daif 0x1c0 nzcv 0x6 sp_el0 0xffffe686bc47db10 sp_el1 0xffffe686bd239a50 spsel false
+x0=0xffffd480eddecd80 x1=0x0 x2=0x0 x3=0xffffffff x4=0x0 x5=0x0
+x6=0xffff858d37881420 x7=0x0 x8=0xfffff7afc05a0b80 x9=0xfffff7afc05a0930 x10=0x2 x11=0x0
+x12=0xfffff800f7417a00 x13=0x0 x14=0x0 x15=0xfffff800f6d173b0 x16=0xb38bb197cab5 x17=0xb38bb197cab5
+x18=0xffffd480eddeb000 x19=0xffff858d37881010 x20=0xffffd480eddeb980 x21=0x0 x22=0x0 x23=0xffffd480eddecd80
+x24=0x0 x25=0xffffd480eddf432f x26=0xffffffff x27=0xffff858d370afe60 x28=0x0 x29=0xffffe686bc47db10
+x30=0xfffff800f6c7fe40 
+sctlr 0x30d0595d tcr 0x15b5513511 ttbr0 0x400000400aa000 ttbr1 0x400000400aa800 vbar 0xfffff800f6e36800 elr 0x7ff8d3c59044 spsr 0x40000040 esr 0x56001004 far 0xffff9b810bd908e8
+cnt 0x35f6bb0a81 vtimer ctl 0x2 cval 0x35f6b5fe46 ptimer ctl 0x0 cval 0x0 pmcr 0x51 cnten 0x80000000
+code: 00000000 d503237f a9bf7bfd 910003fd 94001863 d5033f9f d5033fdf d503207f >a8c17bfd d50323ff d65f03c0 00000000 00000000 d503237f a9bf7bfd 910003fd
+gicd ctlr 0x2 cpu ctlr 0x1 pmr 0xf0 running [] lpis 0 signal true | sgi/ppi 0:eP-p10 1:e--p20 2:e--p0 27:e--p20 | spi 
+[innkeep] arm64: CPU 0 ran 332259 million instructions in 3723.6 s (89 million/s)
+[innkeep] arm64: 74014787 blocks compiled
+[innkeep] arm64: code invalidations (stores, IC IVAU, IC IALLU): [1131187, 37051639, 88958]
+[innkeep] arm64: compiles because (new, other va, other el, page changed, all invalidated), buffer flushes: [58994856, 0, 928, 15019003, 0, 61]
+[innkeep] arm64: interp 0x6a9: 632412851
+[innkeep] arm64: interp 0x6a8: 569134649
+[innkeep] arm64: interp 0x647: 234830912
+[innkeep] arm64: interp 0x5c7: 196728364
+[innkeep] arm64: interp 0x1c5: 170612302
+[innkeep] arm64: interp 0x7c5: 148689696
+[innkeep] arm64: interp 0x7c7: 93399790
+[innkeep] arm64: interp 0x1ec: 90277737
+[innkeep] arm64: interp 0x6b4: 82711908
+[innkeep] arm64: interp 0x7c1: 80977014
+[innkeep] arm64: interp 0x568: 74033226
+[innkeep] arm64: interp 0x56a: 59350277
+[innkeep] arm64: interp MRS/SYSL op0=3 op1=3 C14 C0 op2=2: 356504209
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=3 C4 C4 op2=0: 194474907
+[innkeep] arm64: interp MRS/SYSL op0=3 op1=3 C9 C13 op2=0: 167865685
+[innkeep] arm64: interp MRS/SYSL op0=2 op1=0 C0 C2 op2=2: 82555149
+[innkeep] arm64: interp MSR/SYS/hint op0=0 op1=0 C4 C0 op2=5: 82554342
+[innkeep] arm64: interp MSR/SYS/hint op0=0 op1=0 C4 C1 op2=5: 62953297
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=0 C2 C0 op2=1: 52359110
+[innkeep] arm64: interp MSR/SYS/hint op0=1 op1=3 C7 C5 op2=1: 37051946
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=0 C2 C0 op2=0: 26466246
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=3 C14 C3 op2=1: 24118479
+[innkeep] arm64: interp MRS/SYSL op0=3 op1=0 C12 C12 op2=0: 18052976
+[innkeep] arm64: interp MSR/SYS/hint op0=3 op1=0 C12 C12 op2=1: 18052976
+[innkeep] guest reset: restarting
+[innkeep] screen at reset 2 saved to /tmp/win-reset2.ppm
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C1_C1_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_4 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_5 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_6 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S2_0_C0_C0_7 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] arm64: unknown system register S3_0_C1_C0_1 (read as zero, writes ignored)
+[innkeep] guest fastfail 0x7: pc 0x7ff8c5e2c4dc lr 0x7ff8c5e2c4c0 sp 0x950ab7ad50 x1 0x950ab7ad64 x2 0x7ff8b4c4f974
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x950ab7ad50: ret 0x7ff8c5e2bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x950ab7ad70: ret 0x7ff8b4c97ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x950ab7ae70: ret 0x7ff8b4c985e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x950ab7aed0: ret 0x7ff8b4c96a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x950ab7af30: ret 0x7ff8b4c960c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x950ab7af70: ret 0x7ff8ca8970a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x950ab7afb0: ret 0x7ff8ca7750b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x950ab7b5e0: ret 0x7ff8ca772c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x950ab7bb20: ret 0x7ff8c6364464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x950ab7bc00: ret 0x7ff8b4c96e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x950ab7bc10: ret 0x7ff8b4c3c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x950ab7d650: ret 0x7ff8b4c4ed94  91030323 9103a322 aa1703e1 52800000 97fffb42 d503201f
+  frame 0x950ab7d7e0: ret 0x7ff8b4c4f974  9100e2a1 aa1503e0 940003fc aa1503e0 97fffcc6 394162a8
+  frame 0x950ab7d8a0: ret 0x7ff8b4c49b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x950ab7d8d0: ret 0x7ff8b4c46e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x950ab7dae0: ret 0x7ff8b4c44ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x950ab7db00: ret 0x7ff8b19ec3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x950ab7db30: ret 0x7ff8b16d33ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x950ab7e880: ret 0x7ff8b16d70d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x950ab7e8e0: ret 0x7ff8b1648744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x950ab7e9b0: ret 0x7ff8b16170ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x950ab7ea80: ret 0x7ff8b1617228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x950ab7eae0: ret 0x7ff8b181f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x950ab7eb00: ret 0x7ff8b181fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8c5e2c4dc lr 0x7ff8c5e2c4c0 sp 0x910f2fad80 x1 0x910f2fad94 x2 0x7ff8ad8df9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x910f2fad80: ret 0x7ff8c5e2bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x910f2fada0: ret 0x7ff8ad927ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x910f2faea0: ret 0x7ff8ad9285e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x910f2faf00: ret 0x7ff8ad926a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x910f2faf60: ret 0x7ff8ad9260c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x910f2fafa0: ret 0x7ff8ca8970a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x910f2fafe0: ret 0x7ff8ca7750b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x910f2fb610: ret 0x7ff8ca772c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x910f2fbb50: ret 0x7ff8c6364464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x910f2fbc30: ret 0x7ff8ad926e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x910f2fbc40: ret 0x7ff8ad8cc674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x910f2fd680: ret 0x7ff8ad8deb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0x910f2fd6e0: ret 0x7ff8ad8df9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0x910f2fd8e0: ret 0x7ff8ad8d9b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x910f2fd910: ret 0x7ff8ad8d6e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x910f2fdb20: ret 0x7ff8ad8d4ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x910f2fdb40: ret 0x7ff8b19ec3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x910f2fdb70: ret 0x7ff8b16d33ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x910f2fe8c0: ret 0x7ff8b16d70d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x910f2fe920: ret 0x7ff8b1648744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x910f2fe9f0: ret 0x7ff8b16170ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x910f2feac0: ret 0x7ff8b1617228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x910f2feb20: ret 0x7ff8b181f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x910f2feb40: ret 0x7ff8b181fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8c5e2c4dc lr 0x7ff8c5e2c4c0 sp 0xb4cfffac50 x1 0xb4cfffac64 x2 0x7ff8b734f974
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0xb4cfffac50: ret 0x7ff8c5e2bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0xb4cfffac70: ret 0x7ff8b7397ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0xb4cfffad70: ret 0x7ff8b73985e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0xb4cfffadd0: ret 0x7ff8b7396a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0xb4cfffae30: ret 0x7ff8b73960c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0xb4cfffae70: ret 0x7ff8ca8970a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0xb4cfffaeb0: ret 0x7ff8ca7750b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0xb4cfffb4e0: ret 0x7ff8ca772c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0xb4cfffba20: ret 0x7ff8c6364464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0xb4cfffbb00: ret 0x7ff8b7396e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0xb4cfffbb10: ret 0x7ff8b733c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0xb4cfffd550: ret 0x7ff8b734ed94  91030323 9103a322 aa1703e1 52800000 97fffb42 d503201f
+  frame 0xb4cfffd6e0: ret 0x7ff8b734f974  9100e2a1 aa1503e0 940003fc aa1503e0 97fffcc6 394162a8
+  frame 0xb4cfffd7a0: ret 0x7ff8b7349b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0xb4cfffd7d0: ret 0x7ff8b7346e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0xb4cfffd9e0: ret 0x7ff8b7344ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0xb4cfffda00: ret 0x7ff8b19ec3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0xb4cfffda30: ret 0x7ff8b16d33ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0xb4cfffe780: ret 0x7ff8b16d70d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0xb4cfffe7e0: ret 0x7ff8b1648744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0xb4cfffe8b0: ret 0x7ff8b16170ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0xb4cfffe980: ret 0x7ff8b1617228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0xb4cfffe9e0: ret 0x7ff8b181f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0xb4cfffea00: ret 0x7ff8b181fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8c5e2c4dc lr 0x7ff8c5e2c4c0 sp 0x6359d7b1e0 x1 0x6359d7b1f4 x2 0x7ff8a689f9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x6359d7b1e0: ret 0x7ff8c5e2bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x6359d7b200: ret 0x7ff8a68e7ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x6359d7b300: ret 0x7ff8a68e85e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x6359d7b360: ret 0x7ff8a68e6a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x6359d7b3c0: ret 0x7ff8a68e60c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x6359d7b400: ret 0x7ff8ca8970a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x6359d7b440: ret 0x7ff8ca7750b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x6359d7ba70: ret 0x7ff8ca772c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x6359d7bfb0: ret 0x7ff8c6364464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x6359d7c090: ret 0x7ff8a68e6e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x6359d7c0a0: ret 0x7ff8a688c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x6359d7dae0: ret 0x7ff8a689eb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0x6359d7db40: ret 0x7ff8a689f9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0x6359d7dd40: ret 0x7ff8a6899b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x6359d7dd70: ret 0x7ff8a6896e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x6359d7df80: ret 0x7ff8a6894ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x6359d7dfa0: ret 0x7ff8b19ec3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x6359d7dfd0: ret 0x7ff8b16d33ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x6359d7ed20: ret 0x7ff8b16d70d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x6359d7ed80: ret 0x7ff8b1648744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x6359d7ee50: ret 0x7ff8b16170ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x6359d7ef20: ret 0x7ff8b1617228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x6359d7ef80: ret 0x7ff8b181f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x6359d7efa0: ret 0x7ff8b181fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest agent port opened by the guest
+[innkeep] guest agent port: 111 bytes
+[innkeep] guest agent connected: innkeep-agent 0.1.0 on windows (clipboard, resize)
+[innkeep] guest fastfail 0x7: pc 0x7ff8c5e2c4dc lr 0x7ff8c5e2c4c0 sp 0xca565fab90 x1 0xca565faba4 x2 0x7ff8a392f974
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0xca565fab90: ret 0x7ff8c5e2bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0xca565fabb0: ret 0x7ff8a3977ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0xca565facb0: ret 0x7ff8a39785e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0xca565fad10: ret 0x7ff8a3976a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0xca565fad70: ret 0x7ff8a39760c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0xca565fadb0: ret 0x7ff8ca8970a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0xca565fadf0: ret 0x7ff8ca7750b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0xca565fb420: ret 0x7ff8ca772c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0xca565fb960: ret 0x7ff8c6364464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0xca565fba40: ret 0x7ff8a3976e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0xca565fba50: ret 0x7ff8a391c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0xca565fd490: ret 0x7ff8a392ed94  91030323 9103a322 aa1703e1 52800000 97fffb42 d503201f
+  frame 0xca565fd620: ret 0x7ff8a392f974  9100e2a1 aa1503e0 940003fc aa1503e0 97fffcc6 394162a8
+  frame 0xca565fd6e0: ret 0x7ff8a3929b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0xca565fd710: ret 0x7ff8a3926e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0xca565fd920: ret 0x7ff8a3924ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0xca565fd940: ret 0x7ff88904c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0xca565fd970: ret 0x7ff888d333ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0xca565fe6c0: ret 0x7ff888d370d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0xca565fe720: ret 0x7ff888ca8744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0xca565fe7f0: ret 0x7ff888c770ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0xca565fe8c0: ret 0x7ff888c77228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0xca565fe920: ret 0x7ff888e7f6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0xca565fe940: ret 0x7ff888e7fdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+[innkeep] guest fastfail 0x7: pc 0x7ff8c5e2c4dc lr 0x7ff8c5e2c4c0 sp 0x2231efac80 x1 0x2231efac94 x2 0x7ff8b744f9a0
+  at pc: f0000c88 b94f7d08 36080068 528000e0 d43e0060 52800060
+  frame 0x2231efac80: ret 0x7ff8c5e2bd5c  aa0803ef 97ffa5d3 d63f01e0 14000001 940001d2 d43e0000
+  frame 0x2231efaca0: ret 0x7ff8b7497ff8  97fffcfb f9001014 97fffcf9 f9001418 94000446 d43e0000
+  frame 0x2231efada0: ret 0x7ff8b74985e8  aa1903e3 aa1a03e2 aa1b03e1 aa1c03e0 97fffd35 52800020
+  frame 0x2231efae00: ret 0x7ff8b7496a40  b9400109 f9403008 aa1503e0 8b294104 940006ff a8c27bfd
+  frame 0x2231efae60: ret 0x7ff8b74960c8  aa1403e3 aa1503e2 aa1603e1 aa1703e0 94000243 14000002
+  frame 0x2231efaea0: ret 0x7ff8ca8970a4  a9be7bfd 910003fd f9000ba3 f940186b d63f0160 a8c27bfd
+  frame 0x2231efaee0: ret 0x7ff8ca7750b4  35000a08 f9401342 91014343 aa1303e0 940487f8 b5000a55
+  frame 0x2231efb510: ret 0x7ff8ca772c14  f9000aa8 f9403248 39400908 350002c8 94000854 53001c08
+  frame 0x2231efba50: ret 0x7ff8c6364464  aa0303e1 910083e0 94020605 910003e0 940200c0 910243ff
+  frame 0x2231efbb30: ret 0x7ff8b7496e3c  52800021 180001a0 b0000088 f940a508 d63f0100 a8c47bfd
+  frame 0x2231efbb40: ret 0x7ff8b743c674  97ffff5a 90000508 913a0101 910003e0 940169c8 d43e0000
+  frame 0x2231efd580: ret 0x7ff8b744eb1c  910383a3 910443a2 91010261 52800020 97fffbe0 d503201f
+  frame 0x2231efd5e0: ret 0x7ff8b744f9a0  91000508 d37ff901 94011673 aa1303e0 97fffbd3 910183ff
+  frame 0x2231efd7e0: ret 0x7ff8b7449b1c  b90033bf 3d8007b0 790023bf aa1303e0 94001730 d503201f
+  frame 0x2231efd810: ret 0x7ff8b7446e10  91008261 94000b36 14000004 91008261 94000b33 d503201f
+  frame 0x2231efda20: ret 0x7ff8b7444ea8  aa0103f3 d1004008 f100001f 9a8803e0 940007b1 39000260
+  frame 0x2231efda40: ret 0x7ff88907c3ec  aa0803ef b0002631 f9402231 d63f0220 d63f01e0 910063e2
+  frame 0x2231efda70: ret 0x7ff888d633ec  f9400008 f9400d08 17ffffe9 91004280 940c63f2 53001c08
+  frame 0x2231efe7c0: ret 0x7ff888d670d4  92800030 f9000bb0 aa0003f4 aa0103f5 97ffe82c 2a0003f3
+  frame 0x2231efe820: ret 0x7ff888cd8744  91048360 97fd6b3b f9400a80 aa1503e1 94023a5a f940375e
+  frame 0x2231efe8f0: ret 0x7ff888ca70ec  36f80078 5280c101 17ffffd6 91006340 9400c534 f9403f5e
+  frame 0x2231efe9c0: ret 0x7ff888ca7228  f81f0ff3 a9bf7bfd 910003fd 52800001 97fffe39 2a0003f3
+  frame 0x2231efea20: ret 0x7ff888eaf6b8  aa0803ef d0003491 f9402231 d63f0220 d63f01e0 2a0003f3
+  frame 0x2231efea40: ret 0x7ff888eafdc0  911c22e2 528036e1 97f60d8b 14000004 97fffe2f 2a0003fb
+swtpm: Data client disconnected

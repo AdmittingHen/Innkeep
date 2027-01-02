@@ -1,0 +1,5 @@
+total 412
+drwxr-xr-x  1 root root      0 Jan  2 01:33 .
+drwxrwxrwx  1 root root   8192 Jan  2 01:33 ..
+-rwxr-xr-x  1 root root     84 Jan  2 01:33 agent.log
+-rwxr-xr-x+ 1 root root 410112 Jan  1 22:41 innkeep-agent.exe
