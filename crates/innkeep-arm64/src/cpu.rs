@@ -1206,6 +1206,21 @@ impl Cpu {
                 break;
             };
             line += &format!("\n  frame {fp:#x}: ret {ret:#x}  {}", code(self, ret));
+            // A call that never returns (the next instruction is BRK
+            // #0xF000) is a throw: dump the stack just above its frame,
+            // where the thrown object (an HRESULT and the like) lives.
+            if self.read(ret, 4).ok() == Some(0xD43E_0000) {
+                for row in 0..16u64 {
+                    let a = fp + 16 + row * 32;
+                    let w: Vec<String> = (0..4u64)
+                        .map(|k| {
+                            self.read(a + k * 8, 8)
+                                .map_or("????????????????".into(), |v| format!("{v:016x}"))
+                        })
+                        .collect();
+                    line += &format!("\n    {a:#x}: {}", w.join(" "));
+                }
+            }
             if next <= fp {
                 break;
             }
