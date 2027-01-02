@@ -8,6 +8,12 @@ on:
       results_branch:
         description: Results branch whose win-innkeep.log holds the trace
         required: true
+      throwinfo:
+        description: 'Optional: dll:rva of ThrowInfo records to name (comma-separated)'
+        default: ''
+      disasm_at:
+        description: 'Optional: dll:rva:len ranges to disassemble (comma-separated, hex)'
+        default: ''
 jobs:
   find:
     runs-on: ubuntu-latest
@@ -31,4 +37,4 @@ jobs:
             wimextract "$wim" 1 "$p" --dest-dir=/tmp/sys32 --no-acls --nullglob >/dev/null 2>&1
           done
           find /tmp/sys32 -iname '*.dll' | wc -l; df -h / | tail -1
-          DISASM=1 python3 tools/windows/find-code.py /tmp/win-innkeep.log /tmp/sys32 | tee /tmp/found.txt
+          THROWINFO="${{ inputs.throwinfo }}" DISASM_AT="${{ inputs.disasm_at }}" DISASM=1 python3 tools/windows/find-code.py /tmp/win-innkeep.log /tmp/sys32 | tee /tmp/found.txt

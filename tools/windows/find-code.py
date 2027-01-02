@@ -101,10 +101,55 @@ def main():
             done.add((p, rva))
             base = struct.unpack_from("<Q", d, pe + 24 + 24)[0]
             before = int(os.environ.get("DISASM_BEFORE", "0x100"), 16)
-            print(f"\n==== {os.path.basename(p)}+{rva:#x} (return address {ret:#x})")
+            print(f"\n==== {os.path.basename(p)}+{rva:#x} (return address {ret:#x})", flush=True)
             subprocess.run(["llvm-objdump", "-d", "--no-show-raw-insn",
                             f"--start-address={base + rva - before:#x}",
                             f"--stop-address={base + rva + 8:#x}", p])
 
 
+def extras(dirs):
+    """THROWINFO="dll:rva,..." prints the C++ type names a ThrowInfo
+    throws; DISASM_AT="dll:rva:len,..." disassembles those ranges."""
+    want = {}
+    for spec in filter(None, os.environ.get("THROWINFO", "").split(",")):
+        dll, rva = spec.split(":")
+        want.setdefault(dll.lower(), []).append(("ti", int(rva, 16), 0))
+    for spec in filter(None, os.environ.get("DISASM_AT", "").split(",")):
+        dll, rva, n = spec.split(":")
+        want.setdefault(dll.lower(), []).append(("da", int(rva, 16), int(n, 16)))
+    if not want:
+        return
+    import subprocess
+    for top in dirs:
+        for root, _, files in os.walk(top):
+            for f in files:
+                if f.lower() not in want:
+                    continue
+                p = os.path.join(root, f)
+                d = open(p, "rb").read()
+                pe, secs = sections(d)
+                base = struct.unpack_from("<Q", d, pe + 24 + 24)[0]
+                def off(r):
+                    for va, ro, rs in secs:
+                        if va <= r < va + rs:
+                            return ro + r - va
+                    raise ValueError(hex(r))
+                for kind, rva, n in want.pop(f.lower()):
+                    if kind == "ti":
+                        _, _, _, cta = struct.unpack_from("<IiiI", d, off(rva))
+                        count = struct.unpack_from("<i", d, off(cta))[0]
+                        for k in range(count):
+                            ct = struct.unpack_from("<I", d, off(cta) + 4 + 4 * k)[0]
+                            td = struct.unpack_from("<I", d, off(ct) + 4)[0]
+                            o = off(td) + 16
+                            print(f"{f} throwinfo {rva:#x}: {d[o:d.index(b'\0', o)].decode()}")
+                    else:
+                        print(f"\n==== {f}+{rva:#x}", flush=True)
+                        subprocess.run(["llvm-objdump", "-d", "--no-show-raw-insn",
+                                        f"--start-address={base + rva:#x}",
+                                        f"--stop-address={base + rva + n:#x}", p])
+                        sys.stdout.flush()
+
+
 main()
+extras(sys.argv[2:])
