@@ -9,6 +9,7 @@
 pub mod audio;
 pub mod backend;
 pub mod bus;
+pub mod clock;
 pub mod devices;
 pub mod disk;
 pub mod display;

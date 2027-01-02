@@ -398,6 +398,9 @@ pub struct Config {
     /// Run the guest's code on the host CPU through KVM (Linux on ARM64
     /// hosts) rather than the software CPU.
     pub kvm: bool,
+    /// The real-time clock's distance from UTC, in seconds (the host's
+    /// local-time offset for Windows guests; 0 keeps it in UTC).
+    pub rtc_offset: i64,
 }
 
 /// Whether ARM64 guests can run on KVM on this host, and if not, why.
@@ -497,7 +500,11 @@ impl Machine {
         }
         let uart = pl011::Pl011::new(Arc::new(GicLines(Arc::clone(&gic))), UART_SPI, console);
         mmio.insert(UART_BASE, 0x1000, Box::new(uart.clone()));
-        mmio.insert(RTC_BASE, 0x1000, Box::new(pl031::Pl031::new()));
+        mmio.insert(
+            RTC_BASE,
+            0x1000,
+            Box::new(pl031::Pl031::with_offset(config.rtc_offset)),
+        );
         let (ged_dev, power_button) = ged::Ged::new(Arc::clone(&gic), GED_SPI);
         mmio.insert(GED_BASE, 0x1000, Box::new(ged_dev));
         if config.gic_version == 2 {

@@ -125,6 +125,11 @@ pub fn boot(args: &BootArgs) -> Result<ExitCode, String> {
     );
     let config = Config {
         kvm,
+        rtc_offset: if args.rtc_local {
+            innkeep_core::clock::local_offset_secs()
+        } else {
+            0
+        },
         memory: (args.memory_mib as u64) << 20,
         cpus: args.cpus as usize,
         // Firmware boots: virtio on PCI, where the firmware looks for disks,

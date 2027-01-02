@@ -21,6 +21,14 @@ impl Pl031 {
         Self::default()
     }
 
+    /// A clock starting `offset` seconds ahead of the host's UTC time.
+    pub fn with_offset(offset: i64) -> Self {
+        Self {
+            offset,
+            ..Self::default()
+        }
+    }
+
     fn now(&self) -> u32 {
         let host = SystemTime::now()
             .duration_since(UNIX_EPOCH)

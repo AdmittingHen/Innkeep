@@ -98,6 +98,17 @@ impl Cmos {
         })
     }
 
+    /// A clock `offset` seconds ahead of the host's UTC time (see
+    /// [`crate::clock::local_offset_secs`] for one in local time).
+    pub fn with_offset(offset: i64) -> Self {
+        Self::with_clock(move || {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            (now + offset).max(0) as u64
+        })
+    }
+
     /// A clock reading Unix time from `clock` (for tests).
     pub fn with_clock(clock: impl Fn() -> u64 + Send + 'static) -> Self {
         Self {

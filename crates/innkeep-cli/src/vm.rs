@@ -70,6 +70,10 @@ pub struct VmConfig {
     /// guest-to-host or off.
     #[serde(default = "default_clipboard")]
     pub clipboard: String,
+    /// Keep the real-time clock in the host's local time rather than UTC:
+    /// what Windows expects of a PC's clock.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rtc_local: bool,
     /// Host folders shared with the guest.
     #[serde(default, rename = "share", skip_serializing_if = "Vec::is_empty")]
     pub shares: Vec<Share>,
@@ -407,6 +411,9 @@ impl VmConfig {
         if self.usb {
             a.push("--usb".into());
         }
+        if self.rtc_local {
+            a.push("--rtc-local".into());
+        }
         for d in &self.usb_disks {
             a.extend(["--usb-disk".into(), file(d)]);
         }
@@ -569,6 +576,9 @@ impl VmConfig {
         if self.usb {
             a.push("--usb".into());
         }
+        if self.rtc_local {
+            a.push("--rtc-local".into());
+        }
         for d in &self.usb_disks {
             a.extend(["--usb-disk".into(), file(d)]);
         }
@@ -604,6 +614,7 @@ impl VmConfig {
             audio: default_audio(),
             agent: true,
             clipboard: default_clipboard(),
+            rtc_local: false,
         };
         match os {
             // Windows 11 needs TPM 2.0 and Secure Boot, and its installer
@@ -614,6 +625,7 @@ impl VmConfig {
                 memory_mib: 4096,
                 cpus: 4,
                 tpm: true,
+                rtc_local: true,
                 disks: vec![Disk {
                     path: "disk.qcow2".into(),
                     bus: "sata".into(),
@@ -640,6 +652,7 @@ impl VmConfig {
                 // The agent's channel on a USB serial port: Windows on Arm
                 // has no virtio-console driver without virtio-win.
                 agent_device: "usb".into(),
+                rtc_local: true,
                 ..base
             }),
             // An ARM64 Linux distro (virtio disk and graphics).
@@ -821,6 +834,7 @@ mod tests {
         has("--display-device ramfb --window".into());
         has("--audio host".into());
         has("--agent --clipboard both --agent-device usb".into());
+        has("--rtc-local".into());
         assert!(!s.contains("--sata") && !s.contains("--resolution"));
         cfg.resolution = "1920x1080".into();
         let s = cfg

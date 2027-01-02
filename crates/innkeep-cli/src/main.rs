@@ -879,6 +879,11 @@ struct BootArgs {
     #[arg(long, default_value = "both", value_name = "MODE")]
     clipboard: String,
 
+    /// Keep the real-time clock in this computer's local time rather than
+    /// UTC, as Windows expects of a PC (the Windows presets turn it on).
+    #[arg(long)]
+    rtc_local: bool,
+
     /// Where the interrupt controller runs: `kernel` (all of it in KVM) or
     /// `split` (local APICs in KVM, the I/O APIC in Innkeep, as on the
     /// Windows Hypervisor Platform; no PIC or PIT).
@@ -1490,7 +1495,16 @@ fn cmd_boot(args: BootArgs) -> Result<ExitCode, String> {
         Some(feed) => input.connect(Arc::new(devices::KeyboardRouter::new(feed, keyboard))),
         None => input.connect(Arc::new(I8042Keyboard(keyboard))),
     }
-    pio.insert(CMOS_PORT, CMOS_PORT_LEN, Box::new(Cmos::new()));
+    let rtc_offset = if args.rtc_local {
+        innkeep_core::clock::local_offset_secs()
+    } else {
+        0
+    };
+    pio.insert(
+        CMOS_PORT,
+        CMOS_PORT_LEN,
+        Box::new(Cmos::with_offset(rtc_offset)),
+    );
     if let Some(path) = &args.firmware_log {
         let file = std::fs::OpenOptions::new()
             .create(true)
