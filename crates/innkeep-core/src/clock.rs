@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! The host's clock as virtual real-time clocks show it.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 /// How far the host's local time is ahead of UTC, in seconds (negative
 /// west of Greenwich). Windows reads a PC's real-time clock as local time,
 /// so its VMs' clocks are set this far from UTC, as VirtualBox does.
 pub fn local_offset_secs() -> i64 {
     #[cfg(unix)]
     {
+        use std::time::{SystemTime, UNIX_EPOCH};
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as libc::time_t);
