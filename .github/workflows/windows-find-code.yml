@@ -1,0 +1,39 @@
+# Which Windows DLL does each return address in an Innkeep "guest fastfail"
+# trace belong to? Searches every DLL in the cached ISO's System32 for the
+# instruction bytes the trace logged (tools/windows/find-code.py).
+name: Find code in Windows DLLs
+on:
+  workflow_dispatch:
+    inputs:
+      results_branch:
+        description: Results branch whose win-innkeep.log holds the trace
+        required: true
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: /tmp/win.iso
+          key: windows11-arm64-iso-v1
+          fail-on-cache-miss: true
+      - name: Search System32
+        run: |
+          sudo apt-get install -y -qq wimtools >/dev/null
+          git fetch -q origin "${{ inputs.results_branch }}"
+          git show FETCH_HEAD:win-innkeep.log > /tmp/win-innkeep.log
+          mkdir -p /tmp/iso /tmp/sys32
+          sudo mount -o loop,ro /tmp/win.iso /tmp/iso
+          wim=$(ls /tmp/iso/sources/install.wim /tmp/iso/sources/install.esd | head -1)
+          wimextract "$wim" 1 '/Windows/System32/*.dll' --dest-dir=/tmp/sys32 --no-acls --nullglob >/dev/null
+          ls /tmp/sys32 | wc -l
+          python3 tools/windows/find-code.py /tmp/win-innkeep.log /tmp/sys32 | tee /tmp/found.txt
+          # Keep the DLLs the trace runs through, for disassembly.
+          mkdir -p /tmp/keep
+          for f in $(grep -o '[A-Za-z0-9_.-]*\.dll' /tmp/found.txt | sort -u); do cp "/tmp/sys32/$f" /tmp/keep/ 2>/dev/null; done
+          cp /tmp/found.txt /tmp/keep/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: found
+          path: /tmp/keep
