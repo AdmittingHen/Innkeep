@@ -136,7 +136,13 @@ def extras(dirs):
                     raise ValueError(hex(r))
                 for kind, rva, n in want.pop(f.lower()):
                     if kind == "ti":
-                        _, _, _, cta = struct.unpack_from("<IiiI", d, off(rva))
+                        words = struct.unpack_from("<8I", d, off(rva))
+                        print(f"{f} throwinfo {rva:#x} raw: " + " ".join(f"{w:08x}" for w in words))
+                        cta = next((w for w in words[1:4] if w and w < len(d) * 4), 0)
+                        try:
+                            off(cta)
+                        except ValueError:
+                            continue
                         count = struct.unpack_from("<i", d, off(cta))[0]
                         for k in range(count):
                             ct = struct.unpack_from("<I", d, off(cta) + 4 + 4 * k)[0]
