@@ -65,6 +65,7 @@ def main():
             pat = b"".join(struct.pack("<I", int(w, 16)) for w in m.group(2).split())
             wanted.append((ret, pat))
     found = {r: [] for r, _ in wanted}
+    hits = []
     for top in sys.argv[2:]:
         for root, _, files in os.walk(top):
             for f in files:
@@ -85,9 +86,25 @@ def main():
                                 near = [x for x in exports(d, pe, secs) if x[0] <= rva]
                                 sym = f" ({near[-1][1]}+{rva - near[-1][0]:#x})" if near else ""
                                 found[ret].append(f"{f}+{rva:#x}{sym}")
+                                hits.append((ret, p, d, pe, rva))
     print(trace[0])
     for ret, _ in wanted:
         print(f"  {ret:#x}  {', '.join(found[ret]) or '?'}")
+    # With DISASM=1, the code before each return address (the call and
+    # what led to it), for DLLs other than the usual runtime ones.
+    if os.environ.get("DISASM"):
+        import subprocess
+        done = set()
+        for ret, p, d, pe, rva in hits:
+            if (p, rva) in done or os.path.basename(p).lower() in ("ntdll.dll", "kernelbase.dll"):
+                continue
+            done.add((p, rva))
+            base = struct.unpack_from("<Q", d, pe + 24 + 24)[0]
+            before = int(os.environ.get("DISASM_BEFORE", "0x100"), 16)
+            print(f"\n==== {os.path.basename(p)}+{rva:#x} (return address {ret:#x})")
+            subprocess.run(["llvm-objdump", "-d", "--no-show-raw-insn",
+                            f"--start-address={base + rva - before:#x}",
+                            f"--stop-address={base + rva + 8:#x}", p])
 
 
 main()
