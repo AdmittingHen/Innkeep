@@ -1,0 +1,39 @@
+﻿2027-01-02 03:03:32, Error                 MOUPG  CMoSetupOneSettingsHelperT<class CEmptyType>::InitializeSettings(324): Result = 0x80072EE7
+2027-01-02 03:03:32, Error                 MOUPG  CSetupHost::InitializeOneSettings(1628): Result = 0x80072EE7
+2027-01-02 03:03:32, Error                 MOUPG  SetupHost: OneSettings initialization failed: [0x80072EE7]
+2027-01-02 03:03:33, Error                 MOUPG  CSetupManager::GetWuIdFromRegistry(14127): Result = 0x80070002
+2027-01-02 03:03:39, Error                 MOUPG  CDlpActionProductKeyValidate::ReportDownlevelInstallChannel(3648): Result = 0x80070490
+2027-01-02 03:03:39, Error                 MOUPG  ProductKey: Failed to report Host OS channel to telemetry.
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,Windows::Compat::HardwareRequirements::HardwareRequirementSettings::IsMeteredConnection,37,Failed to get NetworkCostType assuming metered network [0x80040154].
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,Windows::Compat::HardwareRequirements::HardwareRequirementSettings::GetSettingsFromEndpoint,252,Failed to retrieve Sqm DeviceId: [0x80070002].
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,Windows::Compat::HardwareRequirements::HardwareRequirementSettings::GetSettings,102,Failed to get settings from endpoint [0x80070002].
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,ProcessJson,606,Unable to GetSettings [0x80070002]
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,Windows::Compat::HardwareRequirements::HardwareRequirementSettings::IsMeteredConnection,37,Failed to get NetworkCostType assuming metered network [0x80040154].
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,Windows::Compat::HardwareRequirements::HardwareRequirementSettings::GetSettingsFromEndpoint,252,Failed to retrieve Sqm DeviceId: [0x80070002].
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,Windows::Compat::HardwareRequirements::HardwareRequirementSettings::GetSettings,102,Failed to get settings from endpoint [0x80070002].
+
+2027-01-02 03:04:28, Error                 CONX   hwreqchk: ERROR,ProcessJson,606,Unable to GetSettings [0x80070002]
+
+2027-01-02 03:06:15, Error                 SP     CNewSystem::PreInitialize: FveCheckSuspendBitLockerOnUpgrade failed: 0x8031004a, assuming auto-unlock is not supported
+2027-01-02 04:00:57, Error                 IBSLIB     BCD: Failed to add system store from file. File: \Device\HarddiskVolume2\EFI\Microsoft\Boot\BCD Status: c000000f[gle=0x00000002]
+2027-01-02 04:00:59, Error                 SP         BFSVC: AddBootmgrLast and PreserveBootOrder options are ignored when custom volume is specified
+2027-01-02 04:01:04, Error                 SP         BFSVC: AddBootmgrLast and PreserveBootOrder options are ignored when custom volume is specified
+2027-01-02 04:01:06, Error                            PITR::RemoveAllSnapshots: X:\windows\System32\OOBE\PITR.dll not found. Error: 0x80070490[gle=0x00000002]
+2027-01-02 04:01:06, Error                 SP         Failed to remove PITR snapshots. Error: 0x80070490[gle=0x00000002]
+2027-01-02 04:01:09, Error                        Service DiagTrack is not available
+2027-01-02 04:08:34, Error                            [SetupPlatform.exe] System disks found
+2027-01-02 04:08:42, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2027-01-02 04:48:19, Error                        [setup.exe] System disks found
+2027-01-02 04:48:20, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2027-01-02 04:50:18, Error                 CONX   ApphelpDebug: ERROR,ApphelpChpeModSettingsFromQueryResult,893,SdbQueryResults was null or not the correct size.
+
+2027-01-02 04:52:14, Error                 SP     SPRestoreBootTimeout: Failed to read the boot manager timeout from file: C:\$WINDOWS.~BT\Sources\SetupPlatform.ini. Error: 0x80070002[gle=0x00000002]
+2027-01-02 04:52:16, Error                        SppDeleteSnapshots failed. hr = 0x800401f0
